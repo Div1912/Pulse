@@ -217,8 +217,13 @@ async function ranking(): Promise<Ranking> {
  * returns an empty map, so the feed never waits on it.
  */
 export function smartHoldersNow(): Map<string, number> {
+  return new Map(smartTokensNow().map((t) => [t.mint, t.smartHolders]))
+}
+
+/** The tokens smart wallets hold, from the last ranking (empty on a cold server, which starts the ranking). */
+export function smartTokensNow(): HeldToken[] {
   if (!cache) void ranking().catch(() => undefined)
-  return new Map((cache?.value.heldTokens ?? []).map((t) => [t.mint, t.smartHolders]))
+  return cache?.value.heldTokens ?? []
 }
 
 /** The ranking is rebuilt every 15 min; the recent buys are recomputed from 60 s cached trades on each call. */

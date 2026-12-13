@@ -63,7 +63,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Push straight through Firebase FCM (D-75)
 - [x] 🧪 **Lock-screen action buttons** (Sell all / Sell half, Buy $20) on the notification itself: FCM data-only messages, so expo-notifications builds the notification with its category and tap data (13 Dec)
 - [x] 🧪 Held-token price / liquidity alerts from the CoinGecko **WebSocket** `OnchainSimpleTokenPrice` (live price + most-liquid-pool reserve), checked the moment a tick arrives; 60 s REST poll kept as the backup (plan §08)
-- [ ] ❌ `OnchainTrade` WebSocket for live dumps / whale buys on held pools (price + liquidity ticks cover the drop and pull alerts)
+- [x] 🧪 `OnchainTrade` WebSocket on held tokens' pools and the pools smart wallets trade (≤ 100): whale sell / whale buy alerts on held tokens (one trade ≥ $10k and ≥ 2% of pool liquidity, "$KITE whale sold $25k · 5% of the pool · you hold $40", Sell half / Sell all), and followed-wallet buys alerted the moment they land (the 60 s poll skips buys already alerted live)
 - [x] 🧪 CoinGecko WebSocket client on the server (`wss://stream.coingecko.com/v1`, up to 100 tokens, reconnect with backoff; paid plan only)
 - [ ] ❌ Credit usage watched with `/key`
 - [ ] 🧪 Held-token alert arrives within 10 s; followed-wallet buy within 60 s; Sell half opens a ready sell (fingerprint)

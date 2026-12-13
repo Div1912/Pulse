@@ -1,14 +1,25 @@
 import { exitAlertText, hit, nextPeak, trailHit } from '../rules/exits'
 import { activeExit, markHit, setPeak } from './exit-store'
-import { buildAlert, followedBuyAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
+import {
+  buildAlert,
+  followedBuyAlert,
+  FOLLOWED_BUY_WINDOW_MS,
+  inCooldown,
+  MIN_FOLLOWED_BUY_USD,
+  MIN_HELD_USD,
+  priceDrop,
+} from '../rules/alerts'
 import { shortAddress } from '../rules/format'
 import { buildSummary, isSummaryTime, istDay } from '../rules/summary'
-import { followedBuys } from './smart-money'
+import { followedBuys, smartTokensNow } from './smart-money'
+import { skrNameOf } from './seeker-identity'
 import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
 import { startOhlcvStream } from './coingecko/ohlcv-stream'
 import { TokenStream, type TokenTick } from './coingecko/stream'
+import { TradeStream, type LiveTrade } from './coingecko/trade-stream'
+import { isWhale, whaleAlert } from '../rules/trade-alerts'
 import { env } from '../env'
 import {
   addAlert,
@@ -36,6 +47,9 @@ interface Held {
   priceUsd: number
 }
 const held = new Map<string, Map<string, Held>>()
+
+/** Pools streamed over OnchainTrade: the most liquid pool of each held token and of each token smart wallets hold. */
+const poolInfo = new Map<string, { mint: string; liquidityUsd: number | null }>()
 
 /**
  * One held token at one price: exits (TP / SL / trailing), the −15 % drop and the liquidity pull. Called by the 60 s
@@ -87,7 +101,7 @@ function evaluate(user: string, mint: string, h: Held, price: number, pullPct: n
     })
 }
 
-async function checkUser(user: string) {
+export async function checkUser(user: string) {
   const balances = (await walletBalances(user)).value.data.attributes.balances
   const now = Date.now()
   const mine = new Map<string, Held>()
@@ -109,6 +123,7 @@ async function checkUser(user: string) {
       )[0]
       const liquidity = top ? num(top.attributes.reserve_in_usd) : null
       if (top && liquidity !== null) recordLiquidity(top.attributes.address, liquidity, now)
+      if (top) poolInfo.set(top.attributes.address, { liquidityUsd: liquidity, mint: b.address })
       pullPct = top ? liquidityChange1h(top.attributes.address) : null
     } catch {
       pullPct = null
@@ -139,6 +154,101 @@ export function onTick(tick: TokenTick) {
 }
 
 let stream: TokenStream | null = null
+let tradeStream: TradeStream | null = null
+
+/** A key per wallet, token and 10-minute slot, so a buy alerted live is not alerted again by the 60 s poll. */
+const liveBuyKey = (wallet: string, mint: string, at: number) =>
+  `live:${wallet}:${mint}:${Math.floor(at / FOLLOWED_BUY_WINDOW_MS)}`
+const seenLive = (user: string, wallet: string, mint: string, at: number) =>
+  [at - FOLLOWED_BUY_WINDOW_MS, at, at + FOLLOWED_BUY_WINDOW_MS].some((t) =>
+    hasSeenBuy(user, liveBuyKey(wallet, mint, t)),
+  )
+
+/**
+ * One trade from the CoinGecko OnchainTrade stream: a whale sell or buy on a token someone holds, and a followed
+ * wallet's buy the moment it lands.
+ */
+export function onTrade(trade: LiveTrade) {
+  const pool = poolInfo.get(trade.pool)
+  if (!pool) return
+  const now = trade.at
+
+  if (isWhale(trade.volumeUsd, pool.liquidityUsd)) {
+    for (const [user, mine] of held) {
+      const h = mine.get(pool.mint)
+      if (!h || !alertPrefs(user).drop) continue
+      const text = whaleAlert({
+        heldUsd: h.valueUsd,
+        kind: trade.kind,
+        liquidityUsd: pool.liquidityUsd,
+        symbol: h.symbol,
+        volumeUsd: trade.volumeUsd,
+      })
+      const earlier = recentFor(user, pool.mint).map((a) => ({ at: a.at, type: a.type }))
+      if (inCooldown(earlier, text.type, now)) continue
+      addAlert({ ...text, at: now, mint: pool.mint, symbol: h.symbol, user })
+      const to = pushTokenOf(user)
+      if (to)
+        void sendPush({
+          body: text.caption,
+          categoryId: 'held_drop',
+          data: { mint: pool.mint, symbol: h.symbol },
+          title: text.title,
+          to,
+        })
+    }
+  }
+
+  if (trade.kind !== 'buy' || !trade.wallet || trade.volumeUsd < MIN_FOLLOWED_BUY_USD) return
+  const token = smartTokensNow().find((t) => t.mint === pool.mint)
+  if (!token) return
+  for (const user of watchedUsers()) {
+    if (!alertPrefs(user).followed || !listFollows(user).includes(trade.wallet)) continue
+    if (seenLive(user, trade.wallet, pool.mint, now)) continue
+    markSeenBuy(user, liveBuyKey(trade.wallet, pool.mint, now))
+    // Seconds after their buy, the price is their entry.
+    const text = followedBuyAlert({
+      amountUsd: trade.volumeUsd,
+      latePct: 0,
+      symbol: token.symbol,
+      wallet: skrNameOf(trade.wallet) ?? shortAddress(trade.wallet),
+    })
+    addAlert({
+      ...text,
+      at: now,
+      label: token.label,
+      mint: pool.mint,
+      symbol: token.symbol,
+      type: 'followed_buy',
+      user,
+    })
+    const to = pushTokenOf(user)
+    if (to)
+      void sendPush({
+        body: text.caption,
+        categoryId: token.label === 'danger' ? undefined : 'followed_buy',
+        data: { mint: pool.mint, symbol: token.symbol },
+        title: text.title,
+        to,
+      })
+  }
+}
+
+/** Most liquid pool of each token smart wallets hold, so followed-wallet buys there stream live. */
+async function refreshSmartPools() {
+  for (const token of smartTokensNow()) {
+    try {
+      const pools = (await tokenPools(token.mint)).value.data
+      const top = [...pools].sort(
+        (a, c) => (num(c.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0),
+      )[0]
+      if (top)
+        poolInfo.set(top.attributes.address, { liquidityUsd: num(top.attributes.reserve_in_usd), mint: token.mint })
+    } catch {
+      // Skip this token until the next tick.
+    }
+  }
+}
 
 /** N3: a followed wallet bought. One lookup for everyone's follows, then each person gets each buy once. */
 async function checkFollowed() {
@@ -151,7 +261,7 @@ async function checkFollowed() {
     for (const buy of buys) {
       if (!mine.has(buy.wallet)) continue
       const key = `${buy.wallet}:${buy.mint}:${buy.at}`
-      if (hasSeenBuy(user, key)) continue
+      if (hasSeenBuy(user, key) || seenLive(user, buy.wallet, buy.mint, buy.at)) continue
       markSeenBuy(user, key)
       const text = followedBuyAlert({
         amountUsd: buy.amountUsd,
@@ -220,6 +330,15 @@ async function tick() {
     }
     // Stream live prices for every token someone holds (up to 100).
     stream?.setTokens([...held.values()].flatMap((m) => [...m.keys()]))
+    // Stream trades on held tokens' pools and on the pools smart wallets trade (up to 100).
+    if (tradeStream) {
+      await refreshSmartPools()
+      const heldMints = new Set([...held.values()].flatMap((m) => [...m.keys()]))
+      const smartMints = new Set(smartTokensNow().map((t) => t.mint))
+      for (const [pool, info] of poolInfo)
+        if (!heldMints.has(info.mint) && !smartMints.has(info.mint)) poolInfo.delete(pool)
+      tradeStream.setPools(poolInfo.keys())
+    }
     const now = Date.now()
     if (isSummaryTime(now)) {
       for (const user of watchedUsers()) {
@@ -238,6 +357,9 @@ export function startAlertEngine() {
     stream = new TokenStream(env.coingeckoKey, onTick)
     stream.start()
     startOhlcvStream(env.coingeckoKey)
+    tradeStream = new TradeStream(env.coingeckoKey, onTrade)
+    tradeStream.start()
+    console.log('Alerts: live trades (whale sells / buys, followed-wallet buys) from the CoinGecko WebSocket')
     console.log('Alerts: live prices from the CoinGecko WebSocket, 60 s poll as backup')
     console.log('Predict: live candles from the CoinGecko WebSocket')
   } else {

@@ -267,6 +267,8 @@ export type AlertType =
   | 'stop_loss'
   | 'followed_buy'
   | 'morning_summary'
+  | 'whale_sell'
+  | 'whale_buy'
 
 export interface AlertItem {
   id: string

@@ -27,20 +27,24 @@ export function priceDrop(samples: PriceSample[], now: number): { minutes: numbe
 
 export const liquidityPulled = (changePct: number | null) => changePct !== null && changePct <= PULL_PCT
 
-const typesOf = (type: AlertType): ('drop' | 'pull' | 'tp' | 'sl' | 'follow' | 'summary')[] =>
-  type === 'morning_summary'
-    ? ['summary']
-    : type === 'followed_buy'
-      ? ['follow']
-      : type === 'held_drop'
-        ? ['drop']
-        : type === 'liquidity_pull'
-          ? ['pull']
-          : type === 'take_profit'
-            ? ['tp']
-            : type === 'stop_loss'
-              ? ['sl']
-              : ['drop', 'pull']
+const typesOf = (
+  type: AlertType,
+): ('drop' | 'pull' | 'tp' | 'sl' | 'follow' | 'summary' | 'whale_sell' | 'whale_buy')[] =>
+  type === 'whale_sell' || type === 'whale_buy'
+    ? [type]
+    : type === 'morning_summary'
+      ? ['summary']
+      : type === 'followed_buy'
+        ? ['follow']
+        : type === 'held_drop'
+          ? ['drop']
+          : type === 'liquidity_pull'
+            ? ['pull']
+            : type === 'take_profit'
+              ? ['tp']
+              : type === 'stop_loss'
+                ? ['sl']
+                : ['drop', 'pull']
 
 /** True when an earlier alert for this token already covered one of the wanted types less than 30 min ago. */
 export function inCooldown(earlier: { at: number; type: AlertType }[], wanted: AlertType, now: number): boolean {
