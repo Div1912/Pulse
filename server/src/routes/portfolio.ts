@@ -5,6 +5,7 @@ import { fail, upstreamDown } from '../http'
 import type { Holding, PortfolioResponse } from '../api-types'
 import { buildPositions } from '../rules/positions'
 import { tradesOf } from '../services/trade-store'
+import { walletFromRequest } from './auth'
 import { walletBalances } from '../services/coingecko/rest'
 import { num } from '../services/token-safety'
 
@@ -17,6 +18,9 @@ export const portfolio = new Hono()
 portfolio.get('/portfolio/:address', async (c) => {
   const address = c.req.param('address')
   if (!ADDRESS.test(address)) return fail(c, 400, 'bad_address', 'That is not a valid wallet address.')
+
+  // Pulse trade history is shown only to the wallet's own signed-in session; lookups of other wallets get holdings only.
+  const isOwner = (await walletFromRequest(c.req.header('authorization'))) === address
 
   try {
     const res = await walletBalances(address)
@@ -55,10 +59,12 @@ portfolio.get('/portfolio/:address', async (c) => {
         .filter((t) => Date.now() - t.at < SETTLE_MS && !values.has(t.mint))
         .map((t) => t.mint),
     )
-    const positions = buildPositions(
-      tradesOf(address).filter((t) => !settling.has(t.mint)),
-      values,
-    )
+    const positions = !isOwner
+      ? []
+      : buildPositions(
+          tradesOf(address).filter((t) => !settling.has(t.mint)),
+          values,
+        )
 
     return c.json({
       address,

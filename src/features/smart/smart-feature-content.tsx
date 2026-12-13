@@ -11,6 +11,7 @@ import { formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
+import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -20,9 +21,10 @@ export function SmartMoneyContent() {
   const session = useStore($session)
   const smart = useSmartMoney()
   const { canFollow, following, max, toggle } = useFollows()
+  const { gate, open: openGate } = useGuestGate()
 
   function onToggle(wallet: string) {
-    if (!session || !canFollow) return router.push(ROUTES.connect)
+    if (!session || !canFollow) return openGate()
     const follow = !following.has(wallet)
     if (follow && following.size >= max) {
       Alert.alert('Follow limit reached', `You can follow up to ${max} wallets. Unfollow one first.`)
@@ -62,72 +64,75 @@ export function SmartMoneyContent() {
   const featured = recentBuys.find((buy) => following.has(buy.wallet)) ?? recentBuys[0] ?? null
 
   return (
-    <ScrollView
-      contentContainerStyle={{ gap: 16, paddingBottom: 16, paddingTop: 16 }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
-        <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[text.headline, { color: colors.text }]}>Top smart wallets</Text>
-          <Text style={[text.micro, { color: colors.textFaint }]}>beta</Text>
-        </View>
-        <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
-          Realized profit on today’s trending tokens
-        </Text>
-        {wallets.length === 0 ? (
-          <Text style={[text.body, { color: colors.textMuted, paddingVertical: 12 }]}>
-            No wallet stands out right now. Check back later.
-          </Text>
-        ) : (
-          wallets.map((wallet, index) => (
-            <WalletRow
-              following={following.has(wallet.address)}
-              key={wallet.address}
-              onToggle={() => onToggle(wallet.address)}
-              rank={index + 1}
-              wallet={wallet}
-            />
-          ))
-        )}
-      </View>
-
-      {featured ? (
-        <RecentBuyCard
-          buy={featured}
-          onReview={() => router.push(ROUTES.review(featured.mint, featured.symbol, 20))}
-          onView={() => router.push(ROUTES.token(featured.mint))}
-        />
-      ) : null}
-
-      {heldTokens.length > 0 ? (
+    <>
+      {gate}
+      <ScrollView
+        contentContainerStyle={{ gap: 16, paddingBottom: 16, paddingTop: 16 }}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
-          <Text style={[text.headline, { color: colors.text }]}>Held by smart wallets</Text>
+          <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.headline, { color: colors.text }]}>Top smart wallets</Text>
+            <Text style={[text.micro, { color: colors.textFaint }]}>beta</Text>
+          </View>
           <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
-            Tokens these wallets still hold
+            Realized profit on today’s trending tokens
           </Text>
-          {heldTokens.map((token) => (
-            <AppPressable
-              key={token.mint}
-              onPress={() => router.push(ROUTES.token(token.mint))}
-              style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 64 }}
-            >
-              <TokenAvatar imageUrl={token.imageUrl} size={44} symbol={token.symbol} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[text.bodyStrong, { color: colors.text }]}>{token.symbol}</Text>
-                <Text style={[text.caption, { color: colors.textMuted }]}>
-                  {token.smartHolders} smart {token.smartHolders === 1 ? 'wallet holds' : 'wallets hold'} this
-                </Text>
-              </View>
-              <Text style={[text.body, tabular, { color: colors.textMuted }]}>{formatUsdPrice(token.priceUsd)}</Text>
-            </AppPressable>
-          ))}
+          {wallets.length === 0 ? (
+            <Text style={[text.body, { color: colors.textMuted, paddingVertical: 12 }]}>
+              No wallet stands out right now. Check back later.
+            </Text>
+          ) : (
+            wallets.map((wallet, index) => (
+              <WalletRow
+                following={following.has(wallet.address)}
+                key={wallet.address}
+                onToggle={() => onToggle(wallet.address)}
+                rank={index + 1}
+                wallet={wallet}
+              />
+            ))
+          )}
         </View>
-      ) : null}
 
-      <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-        Profit data by CoinGecko (beta) · from {tokensChecked} tokens ·{' '}
-        {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      </Text>
-    </ScrollView>
+        {featured ? (
+          <RecentBuyCard
+            buy={featured}
+            onReview={() => router.push(ROUTES.review(featured.mint, featured.symbol, 20))}
+            onView={() => router.push(ROUTES.token(featured.mint))}
+          />
+        ) : null}
+
+        {heldTokens.length > 0 ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
+            <Text style={[text.headline, { color: colors.text }]}>Held by smart wallets</Text>
+            <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
+              Tokens these wallets still hold
+            </Text>
+            {heldTokens.map((token) => (
+              <AppPressable
+                key={token.mint}
+                onPress={() => router.push(ROUTES.token(token.mint))}
+                style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 64 }}
+              >
+                <TokenAvatar imageUrl={token.imageUrl} size={44} symbol={token.symbol} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[text.bodyStrong, { color: colors.text }]}>{token.symbol}</Text>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>
+                    {token.smartHolders} smart {token.smartHolders === 1 ? 'wallet holds' : 'wallets hold'} this
+                  </Text>
+                </View>
+                <Text style={[text.body, tabular, { color: colors.textMuted }]}>{formatUsdPrice(token.priceUsd)}</Text>
+              </AppPressable>
+            ))}
+          </View>
+        ) : null}
+
+        <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
+          Profit data by CoinGecko (beta) · from {tokensChecked} tokens ·{' '}
+          {new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </Text>
+      </ScrollView>
+    </>
   )
 }

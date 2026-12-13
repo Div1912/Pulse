@@ -5,6 +5,7 @@ export const ROUTES = {
   account: '/account' as Href,
   connect: '/connect' as Href,
   discover: '/discover' as Href,
+  lookup: '/lookup' as Href,
   review: (mint: string, symbol: string, amountUsd: number) =>
     `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}` as Href,
   sell: (mint: string, symbol: string, percent: 25 | 50 | 75 | 100) =>
