@@ -8,6 +8,7 @@ import {
   ScanLine,
   FlaskConical,
   Ghost,
+  ChartCandlestick,
   History as HistoryIcon,
   Search,
   Send,
@@ -192,6 +193,7 @@ export function AppDrawer() {
             {user ? <Row Icon={Send} label="Send" onPress={() => go(ROUTES.send)} /> : null}
             {user ? <Row Icon={QrCode} label="Receive · my QR" onPress={() => go(ROUTES.receive)} /> : null}
             {user ? <Row Icon={ScanLine} label="Scan & Pay" onPress={() => go(ROUTES.scan)} /> : null}
+            <Row Icon={ChartCandlestick} label="Perps" onPress={() => go(ROUTES.perps)} />
             <Row Icon={Zap} label="Predict" onPress={() => go(ROUTES.predictHub)} />
             <Row Icon={Users} label="Smart money" onPress={() => go(ROUTES.smartMoney)} />
             <Row Icon={Search} label="Look up a wallet" onPress={() => go(ROUTES.lookup)} />

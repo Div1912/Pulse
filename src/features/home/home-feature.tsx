@@ -1,6 +1,15 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ArrowLeftRight, FlaskConical, QrCode, ScanLine, Send, X, Zap, type LucideIcon } from 'lucide-react-native'
+import {
+  ArrowLeftRight,
+  ChartCandlestick,
+  FlaskConical,
+  QrCode,
+  ScanLine,
+  Send,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 
@@ -203,7 +212,7 @@ export function HomeFeature() {
 
         <View style={{ flexDirection: 'row' }}>
           <Tile Icon={ArrowLeftRight} label="Trade" onPress={() => router.push(ROUTES.trade)} />
-          <Tile Icon={Zap} label="Predict" onPress={() => router.push(ROUTES.predictHub)} />
+          <Tile Icon={ChartCandlestick} label="Perps" onPress={() => router.push(ROUTES.perps)} />
           <Tile Icon={ScanLine} label="Scan & Pay" onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.connect)} />
           <Tile Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
         </View>
