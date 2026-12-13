@@ -38,7 +38,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [ ] ❌ Jupiter Trigger V2: vault deposit + JWT sign-in, create OCO order, show it, cancel it, trailing order
 - [ ] ❌ TP/SL toggle **inside the buy screen** ("Buy $20 · TP/SL on", second signature right after the buy). Now set separately on the token / exits screen after buying
 - [x] ✅ Exits screen lists and cancels exits (S10)
-- [ ] ❌ Portfolio nudge "$X has no stop loss · Tap to set one"
+- [x] 🧪 Portfolio nudge "$X has no stop loss · Tap to set one"
 
 ## 4. Smart wallets with a late meter (plan §04 #4, §06)
 
@@ -71,7 +71,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Read-only portfolio for any wallet address
 - [x] ✅ Morning summary push ("you made ₹X overnight")
 - [ ] 🟡 Today / all-time profit comes from Pulse's own trades and 24h change. Plan: from CoinGecko **wallet PnL** (`/onchain/wallets/{address}/pnl`)
-- [ ] ❌ Each holding shows its exit (e.g. "TP +50% · SL −20%", "Trailing stop 15%", "No exit set")
+- [x] 🧪 Each holding shows its exit ("TP +50% · SL −20%", "Trailing stop 15%", "No exit set") on your own portfolio
 - [ ] ❌ **Home-screen widget** (today's profit, streak, alerts; `react-native-android-widget`)
 - [ ] 🟡 Share card shares **text**. Plan: a daily profit and accuracy **card image** (view-shot + expo-sharing)
 - [ ] ❌ Profit on the **lock screen** (plan §01)
@@ -122,7 +122,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 - [x] ✅ 1 Live feed · 2 Token + buy (chart, safety, late meter, amounts) · 3 Follow wallets · 4 Live profit · Predict
 - [ ] 🟡 Token + buy: TP/SL switches and "App fee $0.00 / Buy $20 · TP/SL on" missing from the buy screen (see §3)
-- [ ] 🟡 Portfolio: per-holding exits and "no stop loss" nudge missing (see §6)
+- [x] 🧪 Portfolio: per-holding exits and "no stop loss" nudge (see §6)
 - [ ] ❌ Lock screen with action buttons (see §5)
 - [ ] ❌ Widget (see §6)
 

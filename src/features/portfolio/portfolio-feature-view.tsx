@@ -1,17 +1,19 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 
+import { useExits } from '@/features/exits/data-access/use-exits'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { PositionRow } from '@/features/portfolio/ui/portfolio-ui-position'
 import { HoldingRow } from '@/features/portfolio/ui/portfolio-ui-row'
 import { ApiError } from '@/shared/api/client'
-import type { Holding, Position } from '@/shared/api/types'
+import type { ExitAlert, Holding, Position } from '@/shared/api/types'
 import { formatChange } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, tabular, text } from '@/shared/tokens'
+import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
+import { AppPressable } from '@/shared/ui/pressable'
 import { useMoney } from '@/shared/use-money'
 
 /** Holdings, today's move and Pulse positions for one wallet. Shared by T4 (own wallet) and S15 (read-only lookup). */
@@ -23,6 +25,22 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
   const openPosition = useCallback((position: Position) => router.push(ROUTES.token(position.mint)), [router])
 
   const data = portfolio.data
+  const exits = useExits()
+  // Exits belong to the signed-in trader, so they only show on your own portfolio.
+  const showExits = !readOnly && exits.signedIn
+  const activeExits = useMemo(() => {
+    const map = new Map<string, ExitAlert>()
+    for (const e of exits.query.data?.exits ?? []) if (e.status === 'active') map.set(e.mint, e)
+    return map
+  }, [exits.query.data])
+  // Plan §05 screen 4: the first token you hold without a stop loss gets a nudge.
+  const unprotected = showExits
+    ? (data?.holdings.find((h) => {
+        if (h.mint === WRAPPED_SOL) return false
+        const e = activeExits.get(h.mint)
+        return !e || (e.slPct === null && e.trailPct === null)
+      }) ?? null)
+    : null
   const up = (data?.change24hUsd ?? 0) >= 0
   const subject = readOnly ? 'this wallet' : 'your holdings'
 
@@ -82,6 +100,22 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             </Text>
           ) : null}
           {data.note ? <Text style={[text.caption, { color: colors.riskyFg, paddingTop: 8 }]}>{data.note}</Text> : null}
+          {unprotected ? (
+            <AppPressable
+              accessibilityLabel={`${unprotected.symbol} has no stop loss. Tap to set one.`}
+              onPress={() => router.push(ROUTES.exits(unprotected.mint, unprotected.symbol))}
+              style={{
+                backgroundColor: colors.surface,
+                borderRadius: radius.card,
+                gap: 2,
+                marginTop: 16,
+                padding: 16,
+              }}
+            >
+              <Text style={[text.bodyStrong, { color: colors.riskyFg }]}>{unprotected.symbol} has no stop loss</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Tap to set one</Text>
+            </AppPressable>
+          ) : null}
           {data.positions.length > 0 ? (
             <View style={{ paddingTop: 20 }}>
               <Text style={[text.headline, { color: colors.text }]}>Positions</Text>
@@ -97,11 +131,21 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
       keyExtractor={(holding) => holding.mint}
       onRefresh={() => void portfolio.refetch()}
       refreshing={portfolio.isRefetching}
-      renderItem={({ item }) => <HoldingRow holding={item} onPress={openToken} />}
+      extraData={activeExits}
+      renderItem={({ item }) => (
+        <HoldingRow
+          exit={activeExits.get(item.mint) ?? null}
+          holding={item}
+          onPress={openToken}
+          showExit={showExits && item.mint !== WRAPPED_SOL}
+        />
+      )}
       showsVerticalScrollIndicator={false}
     />
   )
 }
+
+const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (

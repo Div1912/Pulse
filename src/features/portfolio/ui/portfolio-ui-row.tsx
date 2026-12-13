@@ -1,20 +1,36 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
 
-import type { Holding } from '@/shared/api/types'
+import type { ExitAlert, Holding } from '@/shared/api/types'
 import { formatChange, formatTokenAmount, formatUsdPrice } from '@/shared/format'
 import { colors, tabular, text } from '@/shared/tokens'
 import { useMoney } from '@/shared/use-money'
 import { AppPressable } from '@/shared/ui/pressable'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
-/** Wallet-home style row: icon · symbol · price + change · value · amount. */
+/** "TP +50% · SL −20%", "Trailing stop 15%" or "No exit set" (plan §05 screen 4). */
+export function exitText(exit: ExitAlert | null): string {
+  if (!exit) return 'No exit set'
+  const parts = [
+    exit.tpPct !== null ? `TP +${exit.tpPct}%` : null,
+    exit.slPct !== null ? `SL −${exit.slPct}%` : null,
+    exit.trailPct !== null ? `Trailing stop ${exit.trailPct}%` : null,
+  ].filter((p): p is string => p !== null)
+  return parts.length > 0 ? parts.join(' · ') : 'No exit set'
+}
+
+/** Wallet-home style row: icon · symbol · price + change · value · amount, and its exits on your own wallet. */
 export const HoldingRow = memo(function HoldingRow({
+  exit,
   holding,
   onPress,
+  showExit = false,
 }: {
+  /** The active exit for this token, or null. Only used when `showExit` is on. */
+  exit?: ExitAlert | null
   holding: Holding
   onPress: (holding: Holding) => void
+  showExit?: boolean
 }) {
   const money = useMoney()
   const change = holding.change24hPct
@@ -36,6 +52,11 @@ export const HoldingRow = memo(function HoldingRow({
           {change === null ? '' : ` · `}
           {change === null ? null : <Text style={{ color: changeColor }}>{formatChange(change)}</Text>}
         </Text>
+        {showExit ? (
+          <Text numberOfLines={1} style={[text.caption, { color: exit ? colors.accent : colors.textFaint }]}>
+            {exitText(exit ?? null)}
+          </Text>
+        ) : null}
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{money(holding.valueUsd)}</Text>
