@@ -1,8 +1,7 @@
 import { Hono } from 'hono'
 
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
-import { evaluateSafety } from '../rules/safety'
-import { liquidityChange1h, recordLiquidity } from '../services/liquidity-history'
+import { assess, num } from '../services/token-safety'
 import {
   newPools,
   tokenInfo,
@@ -10,20 +9,6 @@ import {
   type PoolsResponse,
   type TokenInfoResponse,
 } from '../services/coingecko/rest'
-
-/** Known programs and stablecoins: authority checks are skipped (D-06). */
-const MAJOR_MINTS = new Set([
-  'So11111111111111111111111111111111111111112', // wSOL
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
-  'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', // JUP
-])
-
-const num = (value: string | null | undefined) => {
-  if (value === null || value === undefined) return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
-}
 
 async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = []
@@ -54,24 +39,8 @@ async function buildCards(pools: { at: number; value: PoolsResponse }): Promise<
   return rows.map(({ pool, token }, index) => {
     const a = pool.attributes
     const info: { at: number; value: TokenInfoResponse } | null = infos[index] ?? null
+    const { result: safety } = assess({ info, mint: token.address, pool: a, poolFetchedAt: pools.at })
     const liquidityUsd = num(a.reserve_in_usd)
-    if (liquidityUsd !== null) recordLiquidity(a.address, liquidityUsd)
-    const attrs = info?.value.data.attributes
-    const now = Date.now()
-
-    const safety = evaluateSafety({
-      createdAt: a.pool_created_at,
-      dataAgeMs: now - Math.min(pools.at, info?.at ?? 0),
-      freezeAuthority: attrs?.freeze_authority ?? null,
-      gtScore: attrs?.gt_score ?? null,
-      isHoneypot: attrs?.is_honeypot ?? null,
-      isMajor: MAJOR_MINTS.has(token.address),
-      liquidityChange1hPct: liquidityChange1h(a.address),
-      liquidityUsd,
-      mintAuthority: attrs?.mint_authority ?? null,
-      now,
-      top10Pct: num(attrs?.holders?.distribution_percentage?.top_10),
-    })
 
     const tx = a.transactions.h1
     const context =

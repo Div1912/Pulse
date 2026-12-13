@@ -28,3 +28,12 @@ export function formatChange(pct: number | null) {
   if (Number(body) === 0) return '0%'
   return `${pct > 0 ? '+' : '−'}${body}%`
 }
+
+/** "$1.2M" / "$45k" / "$830" for liquidity and volume. */
+export function formatCompactUsd(n: number | null) {
+  if (n === null) return '—'
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1_000) return `$${Math.round(n / 1_000)}k`
+  return `$${Math.round(n)}`
+}

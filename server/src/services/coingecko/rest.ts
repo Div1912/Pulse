@@ -54,6 +54,9 @@ export interface PoolAttributes {
     Record<'m5' | 'm15' | 'm30' | 'h1' | 'h6' | 'h24', { buys: number; sells: number; buyers: number; sellers: number }>
   >
   pool_created_at: string | null
+  fdv_usd?: string | null
+  market_cap_usd?: string | null
+  volume_usd?: Partial<Record<'m5' | 'm15' | 'm30' | 'h1' | 'h6' | 'h24', string>>
 }
 
 export interface PoolsResponse {
@@ -65,9 +68,16 @@ export interface PoolsResponse {
   }[]
 }
 
+export interface OhlcvResponse {
+  data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } }
+}
+
 export interface TokenInfoResponse {
   data: {
     attributes: {
+      name?: string
+      symbol?: string
+      image_url?: string | null
       gt_score: number | null
       holders: { count: number | null; distribution_percentage: { top_10: string | null } | null } | null
       mint_authority: string | null
@@ -79,6 +89,8 @@ export interface TokenInfoResponse {
 
 const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
+const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
+const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
 
 export function trendingPools() {
   return poolsCache.get('trending', () =>
@@ -92,4 +104,18 @@ export function newPools() {
 
 export function tokenInfo(mint: string) {
   return infoCache.get(mint, () => cg<TokenInfoResponse>(`/onchain/networks/solana/tokens/${mint}/info`))
+}
+
+/** Pools of a token; the caller picks the one with the most liquidity. */
+export function tokenPools(mint: string) {
+  return tokenPoolsCache.get(mint, () => cg<PoolsResponse>(`/onchain/networks/solana/tokens/${mint}/pools?page=1`))
+}
+
+export function poolOhlcv(pool: string, timeframe: 'minute' | 'hour' | 'day', aggregate: number, limit: number) {
+  const key = `${pool}:${timeframe}:${aggregate}:${limit}`
+  return ohlcvCache.get(key, () =>
+    cg<OhlcvResponse>(
+      `/onchain/networks/solana/pools/${pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd`,
+    ),
+  )
 }

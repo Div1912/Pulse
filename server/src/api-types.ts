@@ -29,3 +29,42 @@ export interface FeedResponse {
   /** ISO time the data was fetched from CoinGecko. */
   updatedAt: string
 }
+
+export type ChecklistStatus = 'ok' | 'warn' | 'bad' | 'unknown'
+
+export interface ChecklistItem {
+  id: string
+  title: string
+  detail: string
+  status: ChecklistStatus
+}
+
+export interface TokenDetail {
+  mint: string
+  symbol: string
+  name: string
+  imageUrl: string | null
+  priceUsd: string | null
+  change1hPct: number | null
+  change24hPct: number | null
+  poolAddress: string
+  liquidityUsd: number | null
+  volume24hUsd: number | null
+  fdvUsd: number | null
+  top10Pct: number | null
+  holders: number | null
+  label: SafetyLabel
+  reason: string | null
+  score: number | null
+  checklist: ChecklistItem[]
+  updatedAt: string
+}
+
+export type ChartRange = '1h' | '4h' | '1d' | '7d' | '30d'
+
+export interface ChartResponse {
+  range: ChartRange
+  /** Oldest first: [unixSeconds, open, high, low, close, volume]. */
+  candles: [number, number, number, number, number, number][]
+  updatedAt: string
+}

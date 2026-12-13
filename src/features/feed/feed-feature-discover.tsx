@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ActivityIndicator, Alert, Text, View } from 'react-native'
 
 import { $session, clearSession, updatePrefs } from '@/features/auth/session-store'
@@ -10,7 +10,7 @@ import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
 import { ApiError } from '@/shared/api/client'
-import type { FeedTab } from '@/shared/api/types'
+import type { FeedCard, FeedTab } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
@@ -45,6 +45,8 @@ export function FeedFeatureDiscover() {
       { onPress: () => void signOut(), style: 'destructive', text: 'Sign out' },
     ])
   }
+
+  const openToken = useCallback((card: FeedCard) => router.push(ROUTES.token(card.mint)), [router])
 
   const cards = feed.data?.cards ?? []
   const updated = feed.data ? new Date(feed.data.updatedAt) : null
@@ -91,7 +93,7 @@ export function FeedFeatureDiscover() {
             }
             onRefresh={() => void feed.refetch()}
             refreshing={feed.isRefetching}
-            renderItem={({ item }) => <FeedRow card={item} />}
+            renderItem={({ item }) => <FeedRow card={item} onPress={openToken} />}
             showsVerticalScrollIndicator={false}
           />
         )}

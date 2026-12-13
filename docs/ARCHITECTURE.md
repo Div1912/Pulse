@@ -130,7 +130,7 @@ S13 is merged into `(tabs)/alerts.tsx`. Deep links: `pulse://trade/sell?mint=…
 | POST `/me/push-token` | user | store Expo push token |
 | GET `/feed?tab=trending\|new\|smart` | public | cards with safety + context line + `updatedAt` |
 | GET `/tokens/:mint` | public | token info, main pool, safety checklist, smart buys, `updatedAt` |
-| GET `/tokens/:mint/ohlcv?tf=1m\|5m\|15m\|1h\|4h\|1d` | public | candles for chart |
+| GET `/tokens/:mint/ohlcv?tf=1h\|4h\|1d\|7d\|30d` | public | candles for chart |
 | GET `/fx` | public | USD→INR rate + age |
 | POST `/swap/order` | user | `{side, mint, amount, amountUnit}` → `{requestId, transaction(b64), cost{…}, priceCheck{ok, diffPct}, quoteExpiresAt}` |
 | POST `/swap/execute` | user | `{requestId, signedTransaction(b64)}` → `{signature, status}`; records trade |

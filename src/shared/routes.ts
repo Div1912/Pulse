@@ -6,5 +6,6 @@ export const ROUTES = {
   discover: '/discover' as Href,
   setup: '/setup' as Href,
   signIn: '/sign-in' as Href,
+  token: (mint: string) => `/token/${mint}` as Href,
   welcome: '/welcome' as Href,
 }

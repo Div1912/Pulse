@@ -105,4 +105,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut li
 - D-34: CoinGecko key lives only in `server/.env` (gitignored); `COINGECKO_PLAN=pro|demo` picks base URL + header. Not yet verified live: this sandbox cannot reach CoinGecko, so run `npm run dev` in `server/` and open `/feed?tab=trending` once on your machine.
 - D-35: Discover shows USD until the `/fx` endpoint exists (₹ preference is stored but not applied yet). Row tap is a no-op until the token screen exists.
 - **13 Dec ~15:30** — P3 (partial): `server/` scaffold, `rules/safety.ts` (20 tests pass), CoinGecko REST client + cache, liquidity history, `GET /feed`. P4 step 6: Discover screen (tabs, rows, pull-to-refresh, loading/error/empty states). No DB/auth/Railway yet.
+- D-36: chart ranges are 1h/4h/1d/7d/30d (minute×1, minute×5, minute×15, hour×1, hour×4 candles). The header change % is computed from the drawn candles.
+- D-37: token screen's Review buy is disabled with an honest caption until the swap flow (S6) exists; TP/SL rows, contract copy and the late meter come with later steps.
+- **13 Dec ~16:00** — P4 step 7: token screen (header, price + range change, line chart, stats card with expandable safety checklist, buy amount chips), `GET /tokens/:mint` and `/tokens/:mint/ohlcv`, checklist rules + tests (23 server tests pass).
 
