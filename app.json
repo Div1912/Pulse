@@ -8,7 +8,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.pulse",
+      "package": "com.div1912.pulse",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {
