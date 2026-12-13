@@ -192,7 +192,22 @@ export interface User {
   isGenesis: boolean
   lossLimitUsd: number | null
   skrName: string | null
+  /** Pulse username without the suffix ("zack" for zack@pulse), or null until the person picks one. */
+  handle: string | null
   wallet: string
+}
+
+export interface HandleLookup {
+  handle: string
+  wallet: string
+  skrName: string | null
+}
+
+export interface HandleCheck {
+  handle: string
+  available: boolean
+  /** Plain-words reason when it is not available, else null. */
+  reason: string | null
 }
 
 export interface SmartWallet {

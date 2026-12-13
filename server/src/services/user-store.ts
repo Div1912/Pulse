@@ -25,7 +25,9 @@ function save() {
 }
 
 export function findUser(wallet: string): User | null {
-  return load()[wallet] ?? null
+  const user = load()[wallet]
+  // Users saved before usernames existed have no `handle` field.
+  return user ? { ...user, handle: user.handle ?? null } : null
 }
 
 /** A Seeker owner, as Pulse can prove it on chain: holds a Genesis Token or a `.skr` name. */
@@ -37,7 +39,15 @@ export function isSeekerUser(wallet: string): boolean {
 export function upsertUser(wallet: string): { isNew: boolean; user: User } {
   const existing = findUser(wallet)
   if (existing) return { isNew: false, user: existing }
-  const user: User = { currency: 'USD', id: wallet, isGenesis: false, lossLimitUsd: null, skrName: null, wallet }
+  const user: User = {
+    currency: 'USD',
+    handle: null,
+    id: wallet,
+    isGenesis: false,
+    lossLimitUsd: null,
+    skrName: null,
+    wallet,
+  }
   load()[wallet] = user
   save()
   return { isNew: true, user }
@@ -58,6 +68,52 @@ export function setSeekerIdentity(wallet: string, identity: Partial<Pick<User, '
   if (!user) return null
   const next = { ...user, ...identity }
   if (next.isGenesis === user.isGenesis && next.skrName === user.skrName) return user
+  load()[wallet] = next
+  save()
+  return next
+}
+
+// ---- Pulse usernames (name@pulse) ----
+const HOLDS_FILE = FILE.replace(/users\.json$/, 'handle-holds.json')
+/** Names someone left recently, kept for them for 30 days: name → { wallet, until }. */
+let holds: Record<string, { until: number; wallet: string }> | null = null
+
+function loadHolds() {
+  if (holds) return holds
+  try {
+    holds = readJson<Record<string, { until: number; wallet: string }>>(HOLDS_FILE)
+  } catch {
+    holds = {}
+  }
+  return holds
+}
+
+export function walletOfHandle(name: string): string | null {
+  for (const user of Object.values(load())) if (user.handle === name) return user.wallet
+  return null
+}
+
+/** Whether `wallet` may take `name`: free, or already its own, or held for it. */
+export function handleFreeFor(name: string, wallet: string, now = Date.now()): boolean {
+  const owner = walletOfHandle(name)
+  if (owner && owner !== wallet) return false
+  const hold = loadHolds()[name]
+  return !hold || hold.until < now || hold.wallet === wallet
+}
+
+/** Set the username. The old one is held for its owner for 30 days. Null when the user does not exist. */
+export function setHandle(wallet: string, name: string, holdMs: number, now = Date.now()): User | null {
+  const user = findUser(wallet)
+  if (!user) return null
+  if (user.handle && user.handle !== name) {
+    loadHolds()[user.handle] = { until: now + holdMs, wallet }
+    writeJson(HOLDS_FILE, holds)
+  }
+  if (loadHolds()[name]) {
+    delete loadHolds()[name]
+    writeJson(HOLDS_FILE, holds)
+  }
+  const next = { ...user, handle: name }
   load()[wallet] = next
   save()
   return next
