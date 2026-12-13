@@ -7,6 +7,7 @@ import { followedBuys } from './smart-money'
 import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
+import { startOhlcvStream } from './coingecko/ohlcv-stream'
 import { TokenStream, type TokenTick } from './coingecko/stream'
 import { env } from '../env'
 import {
@@ -236,7 +237,9 @@ export function startAlertEngine() {
   if (env.coingeckoHeader === 'x-cg-pro-api-key' && process.env.COINGECKO_STREAM !== 'off') {
     stream = new TokenStream(env.coingeckoKey, onTick)
     stream.start()
+    startOhlcvStream(env.coingeckoKey)
     console.log('Alerts: live prices from the CoinGecko WebSocket, 60 s poll as backup')
+    console.log('Predict: live candles from the CoinGecko WebSocket')
   } else {
     console.log('Alerts: 60 s poll (CoinGecko WebSocket needs a paid plan)')
   }

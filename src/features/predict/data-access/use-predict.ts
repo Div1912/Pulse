@@ -60,12 +60,15 @@ export function useCountdown(state: PredictState | undefined, fetchedAt: number)
   return { lockInMs: state.lockAt - serverNow, opensInMs: state.candleOpen - serverNow }
 }
 
-/** Candles of the chosen length, re-read every 5 s so the forming candle keeps moving. */
+/**
+ * Candles of the chosen length. Re-read every 2 s while the server streams them from the CoinGecko WebSocket (no extra
+ * CoinGecko calls), every 5 s when it falls back to REST.
+ */
 export function usePredictCandles(mint: string, tf: PredictTf) {
   return useQuery({
     queryFn: () => fetchPredictCandles(mint, tf),
     queryKey: ['predict-candles', mint, tf],
-    refetchInterval: 5_000,
+    refetchInterval: (query) => (query.state.data?.live ? 2_000 : 5_000),
     retry: 1,
     staleTime: 0,
   })

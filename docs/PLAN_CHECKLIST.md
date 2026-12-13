@@ -92,7 +92,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Points only, never cashable; "Buy $X instead"; Momentum (buyers %)
 - [x] 🧪 Genesis Token holders get 2x points: server checks the Genesis Token on chain at sign-in (and refreshes on app open)
 - [ ] 🟡 Weekly rank is across all Pulse users. Plan: "Weekly rank (Seeker)"
-- [ ] 🟡 Live candles from REST. Plan: `OnchainOHLCV` WebSocket (1m, 5m) on the prediction screen
+- [x] ✅🧪 Live candles from the `OnchainOHLCV` WebSocket (1m, 5m) on the prediction screen; pool streamed while viewed, dropped after 3 idle min; REST history + backup; settlement stays on REST
 - [ ] 🧪 20 calls on 1 and 5 min match the candles by hand; late calls refused; no-trade candle refunds
 
 ---

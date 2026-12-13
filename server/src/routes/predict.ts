@@ -81,7 +81,12 @@ predict.get('/predict/candles', async (c) => {
     const live = await liveCandles(pool, tf)
     // CoinGecko returns newest first.
     const candles = toTimeframe(live.candles, tf).slice(-40)
-    return c.json({ candles, tf, updatedAt: new Date(live.at).toISOString() } satisfies PredictCandles)
+    return c.json({
+      candles,
+      live: live.live,
+      tf,
+      updatedAt: new Date(live.at).toISOString(),
+    } satisfies PredictCandles)
   } catch (error) {
     console.error('predict candles failed', error)
     return upstreamDown(c)

@@ -350,6 +350,8 @@ export interface PredictCandles {
   /** Oldest first: [open time in seconds, open, high, low, close, volume]. Minutes without trades have no candle. */
   candles: [number, number, number, number, number, number][]
   updatedAt: string
+  /** True when the forming candle comes from the CoinGecko WebSocket (seconds old), false for the 5 s REST read. */
+  live: boolean
 }
 
 /**

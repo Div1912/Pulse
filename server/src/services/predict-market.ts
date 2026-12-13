@@ -1,5 +1,6 @@
 import type { PredictTf } from '../api-types'
 import { assess, num } from './token-safety'
+import { mergeCandles, ohlcvStream } from './coingecko/ohlcv-stream'
 import { poolOhlcv, poolOhlcvLive, tokenInfo, tokenPools } from './coingecko/rest'
 
 /** PRODUCT §7.5 / D-09: liquidity ≥ $100k, 24 h volume ≥ $50k, safety label not Danger. */
@@ -69,8 +70,21 @@ export async function bestPool(mint: string): Promise<string | null> {
   return best?.attributes.address ?? null
 }
 
-/** Recent candles of the chosen length for the live chart, including the one still forming. */
+/**
+ * Recent candles of the chosen length for the live chart, including the one still forming. With the CoinGecko
+ * WebSocket on, the streamed candles are laid over 30 s-cached REST history; until the stream has the current candle,
+ * the 5 s REST read is used.
+ */
 export async function liveCandles(pool: string, tf: PredictTf) {
-  const res = await poolOhlcvLive(pool, tf === 1 ? 1 : 5, tf === 10 ? 80 : 40)
-  return { at: res.at, candles: res.value.data.attributes.ohlcv_list }
+  const aggregate = tf === 1 ? 1 : 5
+  const limit = tf === 10 ? 80 : 40
+  const streamed = ohlcvStream()?.watch(pool, aggregate === 1 ? '1m' : '5m') ?? []
+  const last = streamed.at(-1)
+  const intervalS = aggregate * 60
+  if (last && last[0] >= Math.floor(Date.now() / 1000 / intervalS) * intervalS - intervalS) {
+    const history = await poolOhlcv(pool, 'minute', aggregate, limit)
+    return { at: Date.now(), candles: mergeCandles(history.value.data.attributes.ohlcv_list, streamed), live: true }
+  }
+  const res = await poolOhlcvLive(pool, aggregate, limit)
+  return { at: res.at, candles: res.value.data.attributes.ohlcv_list, live: false }
 }
