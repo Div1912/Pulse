@@ -131,7 +131,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Widget (see §6)
 - [x] 🧪 Feed card line (§05 mock-up): Safe cards show the strongest real signal — "3 smart wallets in", "Whale bought 40 SOL" (biggest ≥ $5k buy in the last hour, from CoinGecko token trades), "Volume up 4x" (1 h volume vs 24 h hourly average), else buys/sells; Risky/Danger/Unknown show the reason ("Top 10 hold 58%")
 - [x] 🧪 Smart wallets row (§05): "71% win · 212 trades" from the same 30-day trades; wallet profile shows 30-day profit, win rate and trades
-- [ ] 🟡 Smart buy card (§05): plan buttons "Copy $20" + "Alert me"; built "Review $20 buy" only
+- [x] 🧪 Smart buy card (§05): "Copy $20" (opens the $20 buy review) and "Alert me" (follows the wallet so its next buy alerts; shows "Alerts on ✓"); a Danger token shows "View (Danger)" instead of Copy
 - [ ] 🟡 Predict screen (§05): plan shows "Weekly rank (Seeker) #N" and "Candles by CoinGecko" on the call screen; built shows rank only on the Predict hub and "Data by CoinGecko"
 - [ ] 🟡 Widget (§05): plan has an "Open" button; built opens Pulse on tap anywhere
 

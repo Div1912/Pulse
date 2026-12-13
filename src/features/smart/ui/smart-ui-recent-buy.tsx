@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import type { SmartBuy } from '@/shared/api/types'
 import { formatCompactUsd, shortAddress, timeAgo } from '@/shared/format'
 import { colors, radius, text } from '@/shared/tokens'
-import { PrimaryButton } from '@/shared/ui/button'
+import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 /** Late meter colours: under 5 % green, 5–20 % amber, over 20 % red (PRODUCT §7.3). */
@@ -21,8 +21,23 @@ export function lateText(pct: number) {
   return `${rounded}% ${pct > 0 ? 'above' : 'below'} entry`
 }
 
-/** "Recent smart trade": who bought what, how late you would be, and a way in. */
-export function RecentBuyCard({ buy, onReview, onView }: { buy: SmartBuy; onReview: () => void; onView: () => void }) {
+/**
+ * "Recent smart trade": who bought what, how late you would be, and a way in (plan §05: "Copy $20" and "Alert me",
+ * which follows the wallet so its next buy arrives as an alert).
+ */
+export function RecentBuyCard({
+  alerting,
+  buy,
+  onAlert,
+  onReview,
+  onView,
+}: {
+  alerting: boolean
+  buy: SmartBuy
+  onAlert: () => void
+  onReview: () => void
+  onView: () => void
+}) {
   const t = tone(buy.latePct)
   const danger = buy.label === 'danger'
 
@@ -62,11 +77,14 @@ export function RecentBuyCard({ buy, onReview, onView }: { buy: SmartBuy; onRevi
       <Text style={[text.micro, { color: colors.textFaint }]}>
         Their average buy in the last 24 h vs the price now. Not financial advice.
       </Text>
-      {danger ? (
-        <PrimaryButton label="View token (marked Danger)" onPress={onView} />
-      ) : (
-        <PrimaryButton label="Review $20 buy" onPress={onReview} />
-      )}
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        {danger ? (
+          <PrimaryButton label="View (Danger)" onPress={onView} style={{ flex: 1 }} />
+        ) : (
+          <PrimaryButton label="Copy $20" onPress={onReview} style={{ flex: 1 }} />
+        )}
+        <SecondaryButton label={alerting ? 'Alerts on ✓' : 'Alert me'} onPress={onAlert} style={{ flex: 1 }} />
+      </View>
     </View>
   )
 }

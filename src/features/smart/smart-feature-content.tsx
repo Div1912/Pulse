@@ -107,7 +107,9 @@ export function SmartMoneyContent() {
 
         {featured ? (
           <RecentBuyCard
+            alerting={following.has(featured.wallet)}
             buy={featured}
+            onAlert={() => onToggle(featured.wallet)}
             onReview={() => router.push(ROUTES.review(featured.mint, featured.symbol, 20))}
             onView={() => router.push(ROUTES.token(featured.mint))}
           />

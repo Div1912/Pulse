@@ -40,6 +40,31 @@ export function PrimaryButton({ disabled, label, loading, onPress, style }: Butt
   )
 }
 
+/** Outlined companion to the main action, same size (e.g. "Alert me" next to "Copy $20"). */
+export function SecondaryButton({ disabled, label, onPress, style }: Omit<ButtonProps, 'loading'>) {
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        {
+          alignItems: 'center',
+          borderColor: colors.surface3,
+          borderRadius: radius.button,
+          borderWidth: 1,
+          height: 52,
+          justifyContent: 'center',
+          opacity: disabled ? 0.4 : 1,
+        },
+        style,
+      ]}
+    >
+      <Text style={[text.button, { color: colors.text }]}>{label}</Text>
+    </AppPressable>
+  )
+}
+
 /** Quiet text-only action (Skip, Look around first, Use a different wallet). */
 export function TextButton({ disabled, label, onPress, style }: Omit<ButtonProps, 'loading'>) {
   return (
