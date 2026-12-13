@@ -35,7 +35,8 @@ interface StoredClusterState {
   clusters?: StoredCluster[]
 }
 
-const DEFAULT_CLUSTER_ID = 'solana:devnet' as SolanaClusterId
+/** Pulse trades real money on Solana mainnet; a wallet on mainnet refuses a devnet or testnet request. */
+const DEFAULT_CLUSTER_ID = 'solana:mainnet' as SolanaClusterId
 
 export const DEFAULT_CLUSTERS = [
   {
@@ -56,7 +57,7 @@ export const DEFAULT_CLUSTERS = [
   {
     id: 'solana:mainnet' as SolanaClusterId,
     label: 'Mainnet',
-    url: '',
+    url: 'https://api.mainnet-beta.solana.com',
   },
 ] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
 
@@ -137,10 +138,11 @@ function normalizeState(value: unknown) {
     const storedCluster = stored.clusters?.find((item) => item.id === cluster.id)
     return createAppCluster({
       ...cluster,
-      url: storedCluster?.url ?? cluster.url,
+      url: storedCluster?.url || cluster.url,
     })
   })
-  const fallbackCluster = findFallbackCluster(clusters, stored.clusterId)
+  // A devnet or testnet choice saved by an earlier build is dropped: the wallet would refuse it on mainnet.
+  const fallbackCluster = findFallbackCluster(clusters, DEFAULT_CLUSTER_ID)
 
   return fallbackCluster ? { clusterId: fallbackCluster.id, clusters } : createDefaultState()
 }
