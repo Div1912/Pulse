@@ -3,11 +3,13 @@ import { Hono } from 'hono'
 import { fail, upstreamDown } from '../http'
 
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
-import { getSmartMoney } from '../services/smart-money'
+import { getSmartMoney, smartHoldersNow } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
+import { feedContext } from '../rules/feed-context'
 import {
   feedPools,
   tokenInfo,
+  tokenTrades,
   tokenPools,
   type PoolsResponse,
   type TokenInfoResponse,
@@ -81,6 +83,16 @@ async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = 
       return null
     }
   })
+  // Whale buys come from the token's recent trades (cached 60 s); smart holders from the smart-money ranking.
+  const trades = await inBatches(rows, 5, async ({ token }) => {
+    try {
+      return (await tokenTrades(token.address)).value.data
+    } catch {
+      return null
+    }
+  })
+  const smartHolders = smartHoldersNow()
+  const now = Date.now()
 
   return rows.map(({ pool, token }, index) => {
     const a = pool.attributes
@@ -89,12 +101,18 @@ async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = 
     const liquidityUsd = num(a.reserve_in_usd)
 
     const tx = a.transactions.h1
-    const context =
-      safety.label === 'safe'
-        ? tx
-          ? `${tx.buys} buys · ${tx.sells} sells in 1 h`
-          : 'Checked just now'
-        : (safety.reason ?? '')
+    const context = feedContext({
+      buysH1: tx?.buys ?? null,
+      label: safety.label,
+      mint: token.address,
+      now,
+      reason: safety.reason,
+      sellsH1: tx?.sells ?? null,
+      smartHolders: smartHolders.get(token.address) ?? 0,
+      trades: trades[index] ?? null,
+      volumeH1: num(a.volume_usd?.h1),
+      volumeH24: num(a.volume_usd?.h24),
+    })
 
     return {
       change1hPct: num(a.price_change_percentage.h1),

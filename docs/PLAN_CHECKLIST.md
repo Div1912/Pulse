@@ -129,7 +129,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Portfolio: per-holding exits and "no stop loss" nudge (see §6)
 - [x] 🧪 Lock screen with action buttons (see §5)
 - [x] 🧪 Widget (see §6)
-- [ ] 🟡 Feed card line (§05 mock-up): plan shows "Whale bought 40 SOL", "Volume up 4x", "3 smart wallets in" on Trending/New cards; built shows "N buys · M sells in 1 h" for Safe, the reason otherwise
+- [x] 🧪 Feed card line (§05 mock-up): Safe cards show the strongest real signal — "3 smart wallets in", "Whale bought 40 SOL" (biggest ≥ $5k buy in the last hour, from CoinGecko token trades), "Volume up 4x" (1 h volume vs 24 h hourly average), else buys/sells; Risky/Danger/Unknown show the reason ("Top 10 hold 58%")
 - [ ] 🟡 Smart wallets row (§05): plan "71% win · 212 trades"; built "Profit on N of M tokens"
 - [ ] 🟡 Smart buy card (§05): plan buttons "Copy $20" + "Alert me"; built "Review $20 buy" only
 - [ ] 🟡 Predict screen (§05): plan shows "Weekly rank (Seeker) #N" and "Candles by CoinGecko" on the call screen; built shows rank only on the Predict hub and "Data by CoinGecko"

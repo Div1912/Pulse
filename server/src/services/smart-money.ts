@@ -177,6 +177,15 @@ async function ranking(): Promise<Ranking> {
   return inflight
 }
 
+/**
+ * Smart holders per token from the last ranking, without waiting: a cold server starts the ranking in the background and
+ * returns an empty map, so the feed never waits on it.
+ */
+export function smartHoldersNow(): Map<string, number> {
+  if (!cache) void ranking().catch(() => undefined)
+  return new Map((cache?.value.heldTokens ?? []).map((t) => [t.mint, t.smartHolders]))
+}
+
 /** The ranking is rebuilt every 15 min; the recent buys are recomputed from 60 s cached trades on each call. */
 export async function getSmartMoney(): Promise<Omit<SmartMoneyResponse, 'topPredictors'>> {
   const base = await ranking()
