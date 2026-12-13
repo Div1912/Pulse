@@ -8,6 +8,7 @@ import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native'
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
 import { patchMe } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { disconnectSeeker } from '@/features/wallet/seeker-connect'
 import { isBackendConfigured } from '@/shared/api/client'
 import { shortAddress, type Currency } from '@/shared/format'
@@ -35,6 +36,7 @@ export function AccountFeatureSheet() {
   const router = useRouter()
   const session = useStore($session)
   const prefs = useStore($prefs)
+  const practiceOn = useStore($practiceOn)
   const { disconnect } = useMobileWallet()
   const { query, setPrefs, turnOn } = useAlerts()
 
@@ -184,6 +186,16 @@ export function AccountFeatureSheet() {
               />
             </>
           )}
+        </Card>
+
+        <Card>
+          <Title>Practice mode</Title>
+          {synced ? <ToggleRow label="Trade with practice money" onChange={setPracticeOn} value={practiceOn} /> : null}
+          <Note>
+            {synced
+              ? 'Buys and sells use Jupiter’s real price but fill into a $1,000 practice book. Nothing is signed and no real money moves. Practice trades never count for real profit or leaderboards.'
+              : 'Practice mode needs a signed-in wallet and the Pulse server.'}
+          </Note>
         </Card>
 
         <Card>

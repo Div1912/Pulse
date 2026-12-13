@@ -9,6 +9,7 @@ import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
+import { PracticeBanner } from '@/features/practice/practice-banner'
 import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
@@ -34,6 +35,7 @@ export function FeedFeatureDiscover() {
   return (
     <Screen tabbed>
       <AppHeader connected={signedIn} />
+      <PracticeBanner />
       <AppPressable
         accessibilityLabel="Open Predict"
         onPress={() => router.push(ROUTES.predictHub)}

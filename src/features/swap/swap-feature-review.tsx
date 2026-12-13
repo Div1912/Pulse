@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
@@ -12,6 +12,8 @@ import { createJupiterOrder } from '@/features/exits/data-access/jupiter-orders'
 import { useExits } from '@/features/exits/data-access/use-exits'
 import { useWalletSigner } from '@/features/wallet/use-wallet-signer'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
+import { practiceFill, practiceOrder } from '@/features/practice/practice-api'
+import { usePracticeActive } from '@/features/practice/use-practice'
 import { executeSwap, requestOrder, requestSellOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
@@ -77,7 +79,10 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [tpPct, setTpPct] = useState(50)
   const [slPct, setSlPct] = useState(20)
   const [trailPct, setTrailPct] = useState(15)
-  const withExits = side === 'buy' && exits.signedIn && exitMode !== 'off'
+  // Practice mode: same quote and receipt, but the fill goes into the practice book. No wallet, no real money.
+  const practice = usePracticeActive()
+  const queryClient = useQueryClient()
+  const withExits = !practice && side === 'buy' && exits.signedIn && exitMode !== 'off'
   const signer = useWalletSigner()
   // After the buy: turn the exits into a real Jupiter order (second signature, plan §07 trade flow 1).
   const [jupiter, setJupiter] = useState<
@@ -109,13 +114,18 @@ export function SwapFeatureReview(props: ReviewProps) {
   }
 
   const order = useQuery({
-    enabled: taker !== null,
+    enabled: practice || taker !== null,
     gcTime: 0,
     queryFn: () =>
-      props.side === 'buy'
-        ? requestOrder({ amountUsd: props.amountUsd, mint, payWith: asset, taker: taker as string })
-        : requestSellOrder({ mint, percent, receiveIn: asset, taker: taker as string }),
-    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, asset, taker],
+      practice
+        ? practiceOrder(
+            props.side === 'buy' ? { amountUsd: props.amountUsd, mint, side: 'buy' } : { mint, percent, side: 'sell' },
+            session?.token as string,
+          )
+        : props.side === 'buy'
+          ? requestOrder({ amountUsd: props.amountUsd, mint, payWith: asset, taker: taker as string })
+          : requestSellOrder({ mint, percent, receiveIn: asset, taker: taker as string }),
+    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, asset, taker, practice],
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: Infinity,
@@ -132,6 +142,22 @@ export function SwapFeatureReview(props: ReviewProps) {
     if (Date.now() > data.quoteExpiresAt - STALE_AFTER_MS) {
       await order.refetch()
       setNotice('The price moved, so Pulse got a fresh quote. Check it and confirm again.')
+      return
+    }
+
+    if (practice && session) {
+      try {
+        setPhase({ kind: 'sending' })
+        await practiceFill(data.requestId, session.token)
+        void queryClient.invalidateQueries({ queryKey: ['practice'] })
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        setPhase({ exits: null, kind: 'done', outputAmountRaw: null, signature: null })
+      } catch (error) {
+        setPhase({
+          kind: 'failed',
+          message: error instanceof ApiError ? error.message : 'The practice trade did not go through.',
+        })
+      }
       return
     }
 
@@ -198,9 +224,11 @@ export function SwapFeatureReview(props: ReviewProps) {
           </View>
           <Text style={[text.title, { color: colors.text, textAlign: 'center' }]}>
             {ok && data
-              ? side === 'buy'
-                ? `Bought ${formatTokenAmount(data.receiveAmount)} ${symbol}`
-                : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
+              ? `${practice ? 'Practice: ' : ''}${
+                  side === 'buy'
+                    ? `Bought ${formatTokenAmount(data.receiveAmount)} ${symbol}`
+                    : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
+                }`
               : 'Swap did not go through'}
           </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
@@ -212,6 +240,11 @@ export function SwapFeatureReview(props: ReviewProps) {
                 ? phase.message
                 : ''}
           </Text>
+          {ok && practice ? (
+            <Text style={[text.caption, { color: colors.riskyFg, textAlign: 'center' }]}>
+              Practice money at Jupiter’s real price. Nothing was signed or sent.
+            </Text>
+          ) : null}
           {ok && phase.kind === 'done' && phase.exits ? (
             <Text style={[text.bodyStrong, { color: colors.accent, textAlign: 'center' }]}>Exits: {phase.exits}</Text>
           ) : null}
@@ -265,7 +298,9 @@ export function SwapFeatureReview(props: ReviewProps) {
   return (
     <Screen>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
-        <Text style={[text.headline, { color: colors.text }]}>{side === 'buy' ? 'Review buy' : `Sell ${symbol}`}</Text>
+        <Text style={[text.headline, { color: colors.text }]}>
+          {`${practice ? 'Practice · ' : ''}${side === 'buy' ? 'Review buy' : `Sell ${symbol}`}`}
+        </Text>
         <AppPressable
           accessibilityLabel="Close"
           disabled={busy}
@@ -276,7 +311,15 @@ export function SwapFeatureReview(props: ReviewProps) {
         </AppPressable>
       </View>
 
-      {taker !== null ? (
+      {practice ? (
+        <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.card, padding: 12 }}>
+          <Text style={[text.caption, { color: colors.riskyFg }]}>
+            Practice mode: real Jupiter price, practice USDC. No wallet signs and no real money moves.
+          </Text>
+        </View>
+      ) : null}
+
+      {taker !== null && !practice ? (
         <View style={{ gap: 8, paddingTop: 4 }}>
           <Text style={[text.caption, { color: colors.textMuted }]}>{side === 'buy' ? 'Pay with' : 'Receive in'}</Text>
           <ChoiceChips
@@ -290,7 +333,7 @@ export function SwapFeatureReview(props: ReviewProps) {
         </View>
       ) : null}
 
-      {side === 'sell' && taker !== null ? (
+      {side === 'sell' && (taker !== null || practice) ? (
         <View style={{ paddingTop: 8 }}>
           <ChoiceChips
             choices={PERCENTS}
@@ -303,7 +346,7 @@ export function SwapFeatureReview(props: ReviewProps) {
         </View>
       ) : null}
 
-      {taker === null ? (
+      {taker === null && !practice ? (
         <Centered>
           <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
             {side === 'buy' ? 'Connect a wallet to buy' : 'Connect a wallet to sell'}
@@ -376,7 +419,7 @@ export function SwapFeatureReview(props: ReviewProps) {
               </>
             )}
 
-            {side === 'buy' && exits.signedIn ? (
+            {side === 'buy' && exits.signedIn && !practice ? (
               <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 10, padding: 16 }}>
                 <Text style={[text.bodyStrong, { color: colors.text }]}>Exits with this buy</Text>
                 <ChoiceChips choices={EXIT_MODES} onChange={setExitMode} value={exitMode} />
@@ -406,7 +449,7 @@ export function SwapFeatureReview(props: ReviewProps) {
             <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
               <Row label="Jupiter fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
               <Row label="Pulse fee" value="$0.00" />
-              <Row label="Network fee" value="Paid in SOL by your wallet" />
+              <Row label="Network fee" value={practice ? 'None (practice)' : 'Paid in SOL by your wallet'} />
               {data.priorityFeeSol !== null ? (
                 <Row
                   label="Priority fee (fast sell)"
@@ -444,15 +487,21 @@ export function SwapFeatureReview(props: ReviewProps) {
           <View style={{ gap: 4 }}>
             <PrimaryButton
               label={
-                phase.kind === 'signing'
-                  ? 'Waiting for your wallet…'
-                  : phase.kind === 'sending'
-                    ? 'Sending…'
+                practice
+                  ? phase.kind === 'sending'
+                    ? 'Filling…'
                     : side === 'buy'
-                      ? withExits
-                        ? `Buy ${formatUsd(data.amountUsd)} · ${exitMode === 'trail' ? 'trailing stop on' : 'TP/SL on'}`
-                        : `Buy ${formatUsd(data.amountUsd)} · confirm in wallet`
-                      : `Sell ${percent === 100 ? 'all' : `${percent}%`} · confirm in wallet`
+                      ? `Practice buy ${formatUsd(data.amountUsd)}`
+                      : `Practice sell ${percent === 100 ? 'all' : `${percent}%`}`
+                  : phase.kind === 'signing'
+                    ? 'Waiting for your wallet…'
+                    : phase.kind === 'sending'
+                      ? 'Sending…'
+                      : side === 'buy'
+                        ? withExits
+                          ? `Buy ${formatUsd(data.amountUsd)} · ${exitMode === 'trail' ? 'trailing stop on' : 'TP/SL on'}`
+                          : `Buy ${formatUsd(data.amountUsd)} · confirm in wallet`
+                        : `Sell ${percent === 100 ? 'all' : `${percent}%`} · confirm in wallet`
               }
               loading={busy}
               onPress={() => void confirm()}
