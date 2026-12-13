@@ -4,6 +4,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react
 
 import { useExits } from '@/features/exits/data-access/use-exits'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
+import { useTokenImages } from '@/features/trade/use-token-images'
 import { PositionRow } from '@/features/portfolio/ui/portfolio-ui-position'
 import { HoldingRow } from '@/features/portfolio/ui/portfolio-ui-row'
 import { ApiError } from '@/shared/api/client'
@@ -25,6 +26,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
   const openPosition = useCallback((position: Position) => router.push(ROUTES.token(position.mint)), [router])
 
   const data = portfolio.data
+  const images = useTokenImages([...(data?.holdings ?? []), ...(data?.positions ?? [])].map((x) => x.mint))
   const exits = useExits()
   // Exits belong to the signed-in trader, so they only show on your own portfolio.
   const showExits = !readOnly && exits.signedIn
@@ -131,7 +133,12 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             <SectionHeading title="Positions" />
             <GroupCard>
               {data.positions.map((position) => (
-                <PositionRow key={position.mint} onPress={openPosition} position={position} />
+                <PositionRow
+                  imageUrl={images[position.mint] ?? null}
+                  key={position.mint}
+                  onPress={openPosition}
+                  position={position}
+                />
               ))}
             </GroupCard>
           </View>
@@ -150,6 +157,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             <HoldingRow
               exit={activeExits.get(holding.mint) ?? null}
               holding={holding}
+              imageUrl={images[holding.mint] ?? null}
               key={holding.mint}
               onPress={openToken}
               showExit={showExits && holding.mint !== WRAPPED_SOL}

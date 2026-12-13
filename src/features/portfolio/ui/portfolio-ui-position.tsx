@@ -8,7 +8,15 @@ import { AppPressable } from '@/shared/ui/pressable'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 /** A token bought through Pulse: profit so far, what went in, and the average price paid. */
-export function PositionRow({ onPress, position }: { onPress: (position: Position) => void; position: Position }) {
+export function PositionRow({
+  imageUrl = null,
+  onPress,
+  position,
+}: {
+  imageUrl?: string | null
+  onPress: (position: Position) => void
+  position: Position
+}) {
   const money = useMoney()
   const up = position.pnlUsd >= 0
   const color = up ? colors.up : colors.down
@@ -19,7 +27,7 @@ export function PositionRow({ onPress, position }: { onPress: (position: Positio
       onPress={() => onPress(position)}
       style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 72, paddingVertical: 12 }}
     >
-      <TokenAvatar imageUrl={null} symbol={position.symbol} />
+      <TokenAvatar imageUrl={imageUrl} symbol={position.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
           {position.symbol}

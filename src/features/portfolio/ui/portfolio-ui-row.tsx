@@ -25,12 +25,14 @@ export function exitText(exit: ExitAlert | null): string {
 export const HoldingRow = memo(function HoldingRow({
   exit,
   holding,
+  imageUrl = null,
   onPress,
   showExit = false,
 }: {
   /** The active exit for this token, or null. Only used when `showExit` is on. */
   exit?: ExitAlert | null
   holding: Holding
+  imageUrl?: string | null
   onPress: (holding: Holding) => void
   showExit?: boolean
 }) {
@@ -44,7 +46,7 @@ export const HoldingRow = memo(function HoldingRow({
       onPress={() => onPress(holding)}
       style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 72, paddingVertical: 12 }}
     >
-      <TokenAvatar imageUrl={null} symbol={holding.symbol} />
+      <TokenAvatar imageUrl={imageUrl} symbol={holding.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
           {holding.symbol}

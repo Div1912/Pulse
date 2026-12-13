@@ -16,6 +16,7 @@ import { ScrollView, Text, View } from 'react-native'
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
+import { useTokenImages } from '@/features/trade/use-token-images'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { isBackendConfigured } from '@/shared/api/client'
@@ -143,6 +144,7 @@ export function HomeFeature() {
   const [promoGone, setPromoGone] = useState(kv.getBoolean(PROMO_KEY) === true)
 
   const data = portfolio.data
+  const holdingImages = useTokenImages((data?.holdings ?? []).slice(0, 3).map((h) => h.mint))
   const change = data?.change24hPct ?? null
   const up = (data?.change24hUsd ?? 0) >= 0
   const shown = wallet !== null && list === 'holdings' ? 'holdings' : list === 'trending' ? 'trending' : 'top'
@@ -302,6 +304,7 @@ export function HomeFeature() {
                   .slice(0, 3)
                   .map((h) => (
                     <Line
+                      imageUrl={holdingImages[h.mint] ?? null}
                       key={h.mint}
                       onPress={() => router.push(ROUTES.token(h.mint))}
                       right={money(h.valueUsd)}
