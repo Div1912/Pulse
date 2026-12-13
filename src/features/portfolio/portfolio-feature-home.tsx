@@ -4,6 +4,9 @@ import { Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { PortfolioView } from '@/features/portfolio/portfolio-feature-view'
+import { PracticeBanner } from '@/features/practice/practice-banner'
+import { PracticePortfolio } from '@/features/practice/practice-portfolio'
+import { usePracticeActive } from '@/features/practice/use-practice'
 import { ROUTES } from '@/shared/routes'
 import { colors, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
@@ -14,10 +17,12 @@ import { Screen } from '@/shared/ui/screen'
 export function PortfolioFeatureHome() {
   const router = useRouter()
   const wallet = useStore($session)?.user.wallet ?? null
+  const practice = usePracticeActive()
 
   return (
     <Screen tabbed>
       <AppHeader connected={wallet !== null} />
+      <PracticeBanner />
 
       {wallet === null ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center', paddingHorizontal: 12 }}>
@@ -29,6 +34,10 @@ export function PortfolioFeatureHome() {
             <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
           </View>
           <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
+        </View>
+      ) : practice ? (
+        <View style={{ flex: 1 }}>
+          <PracticePortfolio />
         </View>
       ) : (
         <>
