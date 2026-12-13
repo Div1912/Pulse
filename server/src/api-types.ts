@@ -205,6 +205,8 @@ export interface SmartMoneyResponse {
   recentBuys: SmartBuy[]
   /** How many tokens the ranking was built from. */
   tokensChecked: number
+  /** This week's best Pulse predictors (plan §04 #7), so traders can follow them too. */
+  topPredictors: PredictLeaderboardEntry[]
   updatedAt: string
 }
 

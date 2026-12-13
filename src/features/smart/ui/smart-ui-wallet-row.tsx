@@ -1,41 +1,47 @@
 import { Text, View } from 'react-native'
 
-import type { SmartWallet } from '@/shared/api/types'
-import { formatCompactUsd, shortAddress } from '@/shared/format'
+import { shortAddress } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 
+/** A ranked wallet with a Follow button: smart wallets (profit) and top predictors (points). */
 export function WalletRow({
+  address,
+  caption,
   following,
+  label,
   onOpen,
   onToggle,
   rank,
-  wallet,
+  value,
+  valueColor = colors.up,
 }: {
+  address: string
+  caption: string
   following: boolean
+  label: string | null
   onOpen: () => void
   onToggle: () => void
   rank: number
-  wallet: SmartWallet
+  value: string
+  valueColor?: string
 }) {
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60 }}>
       <Text style={[text.label, tabular, { color: colors.textFaint, width: 20 }]}>{rank}</Text>
       <AppPressable
-        accessibilityLabel={`Open wallet ${wallet.label ?? shortAddress(wallet.address)}`}
+        accessibilityLabel={`Open wallet ${label ?? shortAddress(address)}`}
         onPress={onOpen}
         style={{ alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 60 }}
         wrapperStyle={{ flex: 1 }}
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
-            {wallet.label ?? shortAddress(wallet.address)}
+            {label ?? shortAddress(address)}
           </Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>
-            Profit on {wallet.tokensInProfit} of {wallet.tokensTraded} {wallet.tokensTraded === 1 ? 'token' : 'tokens'}
-          </Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>{caption}</Text>
         </View>
-        <Text style={[text.bodyStrong, tabular, { color: colors.up }]}>+{formatCompactUsd(wallet.realizedPnlUsd)}</Text>
+        <Text style={[text.bodyStrong, tabular, { color: valueColor }]}>{value}</Text>
       </AppPressable>
       <AppPressable
         accessibilityLabel={following ? 'Following, tap to unfollow' : 'Follow'}

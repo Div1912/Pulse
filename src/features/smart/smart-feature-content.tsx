@@ -7,7 +7,7 @@ import { useFollows, useSmartMoney } from '@/features/smart/data-access/use-smar
 import { RecentBuyCard } from '@/features/smart/ui/smart-ui-recent-buy'
 import { WalletRow } from '@/features/smart/ui/smart-ui-wallet-row'
 import { ApiError } from '@/shared/api/client'
-import { formatUsdPrice } from '@/shared/format'
+import { formatCompactUsd, formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
@@ -59,7 +59,7 @@ export function SmartMoneyContent() {
     )
   }
 
-  const { heldTokens, recentBuys, tokensChecked, updatedAt, wallets } = smart.data
+  const { heldTokens, recentBuys, tokensChecked, topPredictors, updatedAt, wallets } = smart.data
   // A followed wallet's newest buy comes first; with no follows, the newest buy by any ranked wallet.
   const featured = recentBuys.find((buy) => following.has(buy.wallet)) ?? recentBuys[0] ?? null
 
@@ -85,12 +85,15 @@ export function SmartMoneyContent() {
           ) : (
             wallets.map((wallet, index) => (
               <WalletRow
+                address={wallet.address}
+                caption={`Profit on ${wallet.tokensInProfit} of ${wallet.tokensTraded} ${wallet.tokensTraded === 1 ? 'token' : 'tokens'}`}
                 following={following.has(wallet.address)}
                 key={wallet.address}
+                label={wallet.label}
                 onOpen={() => router.push(ROUTES.wallet(wallet.address))}
                 onToggle={() => onToggle(wallet.address)}
                 rank={index + 1}
-                wallet={wallet}
+                value={`+${formatCompactUsd(wallet.realizedPnlUsd)}`}
               />
             ))
           )}
@@ -102,6 +105,32 @@ export function SmartMoneyContent() {
             onReview={() => router.push(ROUTES.review(featured.mint, featured.symbol, 20))}
             onView={() => router.push(ROUTES.token(featured.mint))}
           />
+        ) : null}
+
+        {topPredictors.length > 0 ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
+            <Text style={[text.headline, { color: colors.text }]}>Top predictors this week</Text>
+            <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
+              Pulse traders who called the candles best · points only
+            </Text>
+            {topPredictors.map((p) => (
+              <WalletRow
+                address={p.wallet}
+                caption={
+                  p.accuracyPct !== null ? `${p.accuracyPct}% right · ${p.calls} calls` : `${p.calls} calls this week`
+                }
+                following={following.has(p.wallet)}
+                key={p.wallet}
+                label={p.label}
+                onOpen={() => router.push(ROUTES.wallet(p.wallet))}
+                onToggle={() => onToggle(p.wallet)}
+                rank={p.rank}
+                value={`${p.points} pts`}
+                valueColor={colors.text}
+              />
+            ))}
+            <TextButton label="Full leaderboard" onPress={() => router.push(ROUTES.predictLeaderboard)} />
+          </View>
         ) : null}
 
         {heldTokens.length > 0 ? (

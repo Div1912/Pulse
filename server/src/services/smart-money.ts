@@ -101,7 +101,7 @@ async function build(): Promise<Ranking> {
   return { heldTokens, tokensChecked: checked.length, updatedAt: new Date().toISOString(), wallets }
 }
 
-type Ranking = Omit<SmartMoneyResponse, 'recentBuys'>
+type Ranking = Omit<SmartMoneyResponse, 'recentBuys' | 'topPredictors'>
 
 /** Smallest buy that counts as a "smart trade" (the N3 alert bar is $500; the card shows smaller ones too). */
 const MIN_BUY_USD = 100
@@ -176,7 +176,7 @@ async function ranking(): Promise<Ranking> {
 }
 
 /** The ranking is rebuilt every 15 min; the recent buys are recomputed from 60 s cached trades on each call. */
-export async function getSmartMoney(): Promise<SmartMoneyResponse> {
+export async function getSmartMoney(): Promise<Omit<SmartMoneyResponse, 'topPredictors'>> {
   const base = await ranking()
   return { ...base, recentBuys: await recentBuys(base) }
 }
