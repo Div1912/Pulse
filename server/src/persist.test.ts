@@ -30,12 +30,12 @@ describe('persistence', () => {
     expect(readJson('/any/where/users.json')).toEqual({ a: 1 })
     expect(() => readJson('/any/where/alerts.json')).toThrow()
 
-    writeJson('/any/where/alerts.json', { alerts: [] })
+    writeJson('/any/where/trades.json', { trades: [] })
     await flushPersistence()
-    const [url, init] = fetchMock.mock.calls[1] as [string, { body: string; headers: Record<string, string> }]
+    const [url, init] = fetchMock.mock.calls.at(-1) as [string, { body: string; headers: Record<string, string> }]
     expect(url).toBe('https://example.supabase.co/rest/v1/kv?on_conflict=name')
     expect(init.headers.apikey).toBe('sb_secret_test')
-    expect(JSON.parse(init.body)[0]).toMatchObject({ data: { alerts: [] }, name: 'alerts' })
+    expect(JSON.parse(init.body)[0]).toMatchObject({ data: { trades: [] }, name: 'trades' })
   })
 
   it('refuses to start empty when Supabase is configured but unreadable', async () => {
@@ -48,16 +48,61 @@ describe('persistence', () => {
   it('keeps a failed write to retry', async () => {
     process.env.SUPABASE_URL = 'https://example.supabase.co'
     process.env.SUPABASE_SECRET_KEY = 'x'
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(ok())
-      .mockResolvedValueOnce({ ok: false, status: 500 })
-      .mockResolvedValue(ok())
+    let writes = 0
+    const fetchMock = vi.fn((url: string, init?: { method?: string }) => {
+      if (init?.method !== 'POST') return Promise.resolve(url.includes('/kv?') ? ok() : { ok: false, status: 404 })
+      writes += 1
+      return Promise.resolve(writes === 1 ? { ok: false, status: 500 } : ok())
+    })
     vi.stubGlobal('fetch', fetchMock)
     await startPersistence()
     writeJson('/x/trades.json', [1])
     await flushPersistence()
     await flushPersistence()
-    expect(fetchMock).toHaveBeenCalledTimes(3) // load, failed write, retried write
+    expect(writes).toBe(2) // failed write, retried write
+  })
+})
+
+describe('persistence with tables', () => {
+  it('reads follows from its table and writes only the changed rows', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_SECRET_KEY = 'x'
+    const calls: [string, { method?: string; body?: string }][] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init: { method?: string; body?: string }) => {
+        calls.push([url, init])
+        if (url.includes('/kv?')) return Promise.resolve(ok([]))
+        if (url.includes('/follows?select'))
+          return Promise.resolve(ok([{ followed_wallet: 'A', id: 'U:A', position: 0, user_wallet: 'U' }]))
+        return Promise.resolve(ok([]))
+      }),
+    )
+    expect(await startPersistence()).toBe('supabase')
+    expect(readJson('/d/follows.json')).toEqual({ U: ['A'] })
+
+    calls.length = 0
+    writeJson('/d/follows.json', { U: ['B'] })
+    await flushPersistence()
+    expect(calls.map(([url, init]) => `${init.method} ${url.split('/rest/v1/')[1]}`)).toEqual([
+      'POST follows?on_conflict=id',
+      `DELETE follows?id=in.(${encodeURIComponent('"U:A"')})`,
+    ])
+    expect(JSON.parse(calls[0]![1].body!)).toEqual([{ followed_wallet: 'B', id: 'U:B', position: 0, user_wallet: 'U' }])
+  })
+
+  it('keeps follows in kv when the tables do not exist yet', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_SECRET_KEY = 'x'
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/kv?') ? ok([{ data: { U: ['A'] }, name: 'follows' }]) : { ok: false, status: 404 },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await startPersistence()
+    writeJson('/d/follows.json', { U: ['A', 'B'] })
+    await flushPersistence()
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('https://example.supabase.co/rest/v1/kv?on_conflict=name')
   })
 })

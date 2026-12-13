@@ -4,7 +4,7 @@ import { dataFile } from '../data-dir'
 import { readJson, writeJson } from '../persist'
 import type { AlertType, SafetyLabel } from '../api-types'
 
-/** Stand-in for the `alerts` and `push_tokens` tables until Postgres is set up (same idea as user-store). */
+/** Alerts, push tokens and alert state. With Supabase on they live in the `alerts`, `push_tokens` and `alert_state` tables (persist-tables.ts). */
 const FILE = dataFile('alerts.json', process.env.ALERTS_FILE)
 const KEEP_MS = 7 * 24 * 60 * 60_000
 

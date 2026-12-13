@@ -117,7 +117,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
-- [ ] 🟡 Database: Supabase `kv` table (one JSON row per store). Plan: Postgres tables for push tokens, follows, alert state
+- [x] 🧪 Database: Postgres (Supabase) tables `follows`, `push_tokens`, `alerts`, `alert_state` for push tokens, follows and alert state (changed rows upserted, removed rows deleted; old `kv` rows moved over on first start); users, exits, trades and predictions stay in `kv`. Needs the new SQL in `server/supabase.sql` run once
 - [ ] ❌ Backend deployed on Railway or Render (now runs on the laptop over LAN `http://`)
 - [ ] 🟡 RPC: public mainnet endpoint. Plan: Helius or QuickNode
 - [x] ✅ Firebase Cloud Messaging for push
