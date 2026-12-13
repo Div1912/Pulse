@@ -1,3 +1,4 @@
+import { megafilterQuery } from '../../rules/feed-filter'
 import { env } from '../../env'
 
 /** Small TTL cache with in-flight de-duplication, so concurrent requests share one CoinGecko call. */
@@ -158,6 +159,28 @@ export function trendingPools() {
 export function newPools() {
   return poolsCache.get('new', () => cg<PoolsResponse>('/onchain/networks/solana/new_pools?include=base_token&page=1'))
 }
+
+/**
+ * Feed pools through the megafilter (Analyst plan and up). If the plan does not include it, or it fails, the plain
+ * trending / new lists are used so the feed still loads. `filtered` says which one answered.
+ */
+export async function feedPools(tab: 'trending' | 'new') {
+  // After a failure, wait 10 min before trying the megafilter again, so a plan without it costs no extra calls.
+  if (Date.now() < megafilterRetryAt) {
+    return { ...(await (tab === 'trending' ? trendingPools() : newPools())), filtered: false }
+  }
+  try {
+    const res = await poolsCache.get(`mega:${tab}`, () => cg<PoolsResponse>(megafilterQuery(tab)))
+    return { ...res, filtered: true }
+  } catch (error) {
+    if (!megafilterWarned) console.error('megafilter unavailable, using plain lists', String(error))
+    megafilterWarned = true
+    megafilterRetryAt = Date.now() + 10 * 60_000
+    return { ...(await (tab === 'trending' ? trendingPools() : newPools())), filtered: false }
+  }
+}
+let megafilterWarned = false
+let megafilterRetryAt = 0
 
 export function tokenInfo(mint: string) {
   return infoCache.get(mint, () => cg<TokenInfoResponse>(`/onchain/networks/solana/tokens/${mint}/info`))

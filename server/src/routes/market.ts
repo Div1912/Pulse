@@ -5,10 +5,9 @@ import { fail, upstreamDown } from '../http'
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
 import { assess, num } from '../services/token-safety'
 import {
-  newPools,
+  feedPools,
   tokenInfo,
   tokenPools,
-  trendingPools,
   type PoolsResponse,
   type TokenInfoResponse,
 } from '../services/coingecko/rest'
@@ -96,7 +95,7 @@ market.get('/feed', async (c) => {
   }
 
   try {
-    const pools = await (tab === 'trending' ? trendingPools() : newPools())
+    const pools = await feedPools(tab)
     let cards = await buildCards(pools)
     if (tab === 'trending') {
       // SKR is always on Trending, first, with its own safety label. If CoinGecko has no SKR pool, it is left out.
