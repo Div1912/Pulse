@@ -1,7 +1,7 @@
 import { BlurView } from 'expo-blur'
 import { memo } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { colors } from '@/shared/tokens'
 
@@ -94,14 +94,14 @@ export const AppBackdrop = memo(function AppBackdrop() {
   return (
     <Svg height="100%" pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} width="100%">
       <Defs>
-        <RadialGradient cx="0.4" cy="0" id="glow" rx="1.15" ry="0.4">
-          <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.4} />
-          <Stop offset="0.6" stopColor="#13524F" stopOpacity={0.14} />
+        <LinearGradient id="glow" x1="0" x2="0" y1="0" y2="1">
+          <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.34} />
+          <Stop offset="0.5" stopColor="#13524F" stopOpacity={0.12} />
           <Stop offset="1" stopColor="#13524F" stopOpacity={0} />
-        </RadialGradient>
+        </LinearGradient>
       </Defs>
       <Rect fill={colors.bg} height="100%" width="100%" />
-      <Rect fill="url(#glow)" height="100%" width="100%" />
+      <Rect fill="url(#glow)" height="42%" width="100%" />
       {SPECKS.map(([x, y, size]) => (
         <Circle cx={`${x}%`} cy={`${y}%`} fill="#FFFFFF" fillOpacity={0.32} key={`${x}-${y}`} r={size} />
       ))}

@@ -191,7 +191,9 @@ export function HomeFeature() {
                     ? `${up ? '+' : '−'}${money(Math.abs(data.change24hUsd))} (${formatChange(change)})`
                     : portfolio.isError
                       ? 'Could not load'
-                      : 'Loading…'}
+                      : data
+                        ? 'No change yet'
+                        : 'Loading…'}
                 </Text>
                 <Text style={[text.bodyStrong, { color: colors.textMuted }]}>1D ›</Text>
               </AppPressable>
