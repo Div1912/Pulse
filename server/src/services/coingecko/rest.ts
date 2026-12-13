@@ -142,6 +142,7 @@ const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
 const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
 const fxCache = new TtlCache<{ 'usd-coin'?: { inr?: number } }>(5 * 60_000)
+const solCache = new TtlCache<{ solana?: { usd?: number } }>(30_000)
 const tradesCache = new TtlCache<TokenTradesResponse>(60_000)
 const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
@@ -202,6 +203,11 @@ export function tokenTrades(mint: string) {
 /** Rupees per USDC (≈ per US dollar), refreshed every 5 min (PRODUCT §7.8). */
 export function inrPerUsdc() {
   return fxCache.get('inr', () => cg('/simple/price?ids=usd-coin&vs_currencies=inr'))
+}
+
+/** SOL in US dollars, cached 30 s; turns a dollar amount into lamports when someone pays or is paid in SOL. */
+export function solPriceUsd() {
+  return solCache.get('sol', () => cg('/simple/price?ids=solana&vs_currencies=usd'))
 }
 
 /** Minute candles for a live chart: cached only 5 s so the forming candle keeps moving. */

@@ -2,16 +2,17 @@ import { Hono } from 'hono'
 
 import type { SwapOrder, SwapResult } from '../api-types'
 import { fail, upstreamDown } from '../http'
-import { percentOfRaw, rawToDecimal } from '../rules/amount'
+import { lamportsToUsd, percentOfRaw, rawToDecimal, SOL_FEE_RESERVE, usdToLamports } from '../rules/amount'
 import { priceCheck } from '../rules/price-check'
-import { tokenPools } from '../services/coingecko/rest'
+import { solPriceUsd, tokenPools } from '../services/coingecko/rest'
 import { execute, getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
-import { mintDecimals, tokenBalanceRaw } from '../services/solana-rpc'
+import { mintDecimals, solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
 import { lossLimitReached } from '../rules/loss-limit'
 import { logTrade, tradesOf } from '../services/trade-store'
 import { findUser } from '../services/user-store'
 import { num } from '../services/token-safety'
 
+const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const QUOTE_LIFETIME_MS = 30_000
 const MIN_USD = 1
@@ -35,9 +36,15 @@ function remember(requestId: string, entry: Omit<NonNullable<ReturnType<typeof p
 const symbolOf = (pools: { included?: { attributes: { address: string; symbol: string } }[] }, mint: string) =>
   pools.included?.find((t) => t.attributes.address === mint)?.attributes.symbol ?? 'TOKEN'
 
-/** Buy `mint` with `amountUsd` of USDC. The wallet signs; Pulse never holds keys. */
+/** Buy `mint` with `amountUsd` paid in USDC (default) or SOL. The wallet signs; Pulse never holds keys. */
 swap.post('/swap/order', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { amountUsd?: unknown; mint?: unknown; taker?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as {
+    amountUsd?: unknown
+    mint?: unknown
+    payWith?: unknown
+    taker?: unknown
+  } | null
+  const withSol = body?.payWith === 'sol'
   const mint = typeof body?.mint === 'string' ? body.mint : ''
   const taker = typeof body?.taker === 'string' ? body.taker : ''
   const amountUsd = typeof body?.amountUsd === 'number' ? body.amountUsd : Number.NaN
@@ -60,16 +67,36 @@ swap.post('/swap/order', async (c) => {
     if (cgPrice === null)
       return fail(c, 422, 'no_price', 'Pulse could not get a market price to check this swap against.')
 
-    // USDC has 6 decimals; amountUsd is whole cents at most.
-    const amount = String(Math.round(amountUsd * 1_000_000))
-    const order = await getOrder({ amount, inputMint: USDC_MINT, outputMint: mint, taker })
+    // USDC has 6 decimals; amountUsd is whole cents at most. SOL is converted at CoinGecko's SOL price.
+    let amountRaw: bigint
+    let spentUsd = amountUsd
+    if (withSol) {
+      const sol = (await solPriceUsd()).value.solana?.usd
+      if (typeof sol !== 'number' || !(sol > 0)) {
+        return fail(c, 422, 'no_price', 'Pulse could not get the SOL price, so it cannot size this swap.')
+      }
+      amountRaw = usdToLamports(amountUsd, sol)
+      spentUsd = lamportsToUsd(amountRaw, sol)
+      const balance = await solBalanceLamports(taker)
+      if (balance < amountRaw + SOL_FEE_RESERVE) {
+        return fail(c, 409, 'low_sol', 'Not enough SOL. Keep about 0.01 SOL in your wallet for network fees.')
+      }
+    } else {
+      amountRaw = BigInt(Math.round(amountUsd * 1_000_000))
+    }
+    const order = await getOrder({
+      amount: amountRaw.toString(),
+      inputMint: withSol ? WRAPPED_SOL : USDC_MINT,
+      outputMint: mint,
+      taker,
+    })
     if (!order.transaction) {
       return fail(c, 422, 'no_route', order.errorMessage ?? 'No route found for this swap right now.')
     }
 
     const receiveAmount = rawToDecimal(order.outAmount, decimals)
     const received = Number(order.outAmount) / 10 ** decimals
-    const check = priceCheck(amountUsd / received, cgPrice)
+    const check = priceCheck(spentUsd / received, cgPrice)
     if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
     if (!check.ok) {
       return fail(
@@ -86,15 +113,17 @@ swap.post('/swap/order', async (c) => {
       symbol: symbolOf(pools.value, mint),
       taker,
       tokens: received,
-      usd: amountUsd,
+      usd: spentUsd,
     })
     return c.json({
       amountUsd,
       coingeckoPriceUsd: cgPrice,
       diffPct: check.diffPct,
       feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
-      jupiterPriceUsd: amountUsd / received,
+      jupiterPriceUsd: spentUsd / received,
       mint,
+      payAmount: rawToDecimal(amountRaw.toString(), withSol ? 9 : 6),
+      quoteAsset: withSol ? 'sol' : 'usdc',
       quoteExpiresAt: Date.now() + QUOTE_LIFETIME_MS,
       receiveAmount,
       requestId: order.requestId,
@@ -112,15 +141,22 @@ swap.post('/swap/order', async (c) => {
 
 const SELL_PERCENTS = [25, 50, 75, 100]
 
-/** Sell `percent` % of what the wallet holds of `mint`, for USDC. Sells skip the safety confirm (PRODUCT S9). */
+/** Sell `percent` % of what the wallet holds of `mint`, for USDC (default) or SOL. Sells skip the safety confirm (PRODUCT S9). */
 swap.post('/swap/sell-order', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { mint?: unknown; percent?: unknown; taker?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as {
+    mint?: unknown
+    percent?: unknown
+    receiveIn?: unknown
+    taker?: unknown
+  } | null
+  const toSol = body?.receiveIn === 'sol'
   const mint = typeof body?.mint === 'string' ? body.mint : ''
   const taker = typeof body?.taker === 'string' ? body.taker : ''
   const percent = typeof body?.percent === 'number' ? body.percent : Number.NaN
   if (!BASE58.test(mint) || !BASE58.test(taker)) return fail(c, 400, 'bad_request', 'Missing token or wallet address.')
   if (!SELL_PERCENTS.includes(percent)) return fail(c, 400, 'bad_amount', 'Choose 25%, 50%, 75% or 100%.')
-  if (mint === USDC_MINT) return fail(c, 400, 'bad_request', 'USDC cannot be sold for USDC.')
+  if (mint === USDC_MINT && !toSol) return fail(c, 400, 'bad_request', 'USDC cannot be sold for USDC.')
+  if (mint === WRAPPED_SOL) return fail(c, 400, 'bad_request', 'SOL is the asset you pay fees in; sell other tokens.')
 
   try {
     const [decimals, pools, balance] = await Promise.all([
@@ -138,13 +174,26 @@ swap.post('/swap/sell-order', async (c) => {
 
     const sellRaw = percentOfRaw(balance, percent)
     if (sellRaw <= 0n) return fail(c, 409, 'nothing_to_sell', 'That amount is too small to sell.')
-    const order = await getOrder({ amount: sellRaw.toString(), inputMint: mint, outputMint: USDC_MINT, taker })
+    let solUsd = 0
+    if (toSol) {
+      const sol = (await solPriceUsd()).value.solana?.usd
+      if (typeof sol !== 'number' || !(sol > 0)) {
+        return fail(c, 422, 'no_price', 'Pulse could not get the SOL price, so it cannot check this swap.')
+      }
+      solUsd = sol
+    }
+    const order = await getOrder({
+      amount: sellRaw.toString(),
+      inputMint: mint,
+      outputMint: toSol ? WRAPPED_SOL : USDC_MINT,
+      taker,
+    })
     if (!order.transaction) {
       return fail(c, 422, 'no_route', order.errorMessage ?? 'No route found for this swap right now.')
     }
 
     const sellAmount = rawToDecimal(sellRaw.toString(), decimals)
-    const receivedUsd = Number(order.outAmount) / 1_000_000
+    const receivedUsd = toSol ? lamportsToUsd(BigInt(order.outAmount), solUsd) : Number(order.outAmount) / 1_000_000
     const soldTokens = Number(sellRaw) / 10 ** decimals
     const check = priceCheck(receivedUsd / soldTokens, cgPrice)
     if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
@@ -172,8 +221,10 @@ swap.post('/swap/sell-order', async (c) => {
       feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
       jupiterPriceUsd: receivedUsd / soldTokens,
       mint,
+      payAmount: sellAmount,
+      quoteAsset: toSol ? 'sol' : 'usdc',
       quoteExpiresAt: Date.now() + QUOTE_LIFETIME_MS,
-      receiveAmount: rawToDecimal(order.outAmount, 6),
+      receiveAmount: rawToDecimal(order.outAmount, toSol ? 9 : 6),
       requestId: order.requestId,
       router: order.router ?? null,
       sellAmount,

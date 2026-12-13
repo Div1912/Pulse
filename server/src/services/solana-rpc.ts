@@ -52,3 +52,17 @@ export async function tokenBalanceRaw(owner: string, mint: string): Promise<bigi
   }
   return total
 }
+
+/** Lamports in `owner`'s main (SOL) balance, read live from the RPC. */
+export async function solBalanceLamports(owner: string): Promise<bigint> {
+  const response = await fetch(env.solanaRpc, {
+    body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'getBalance', params: [owner] }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error(`RPC ${response.status}`)
+  const json = (await response.json()) as { result?: { value?: number } }
+  if (typeof json.result?.value !== 'number') throw new Error('balance not found')
+  return BigInt(json.result.value)
+}
