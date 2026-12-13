@@ -19,6 +19,7 @@ export function AlertRow({
 }) {
   const followed = alert.type === 'followed_buy'
   const summary = alert.type === 'morning_summary'
+  const perp = alert.type === 'perp_funding'
   return (
     <View style={{ gap: 10, paddingVertical: 12 }}>
       <AppPressable
@@ -45,6 +46,8 @@ export function AlertRow({
       <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 20 }}>
         {summary ? (
           <Pill label="Open portfolio" onPress={onPress} />
+        ) : perp ? (
+          <Pill label="Open perps" onPress={onPress} primary />
         ) : followed ? (
           <>
             {alert.label === 'danger' ? null : <Pill label="Buy $20" onPress={onBuy} primary />}

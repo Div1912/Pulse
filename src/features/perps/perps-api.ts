@@ -4,6 +4,8 @@ import type {
   PerpMarketsResponse,
   PerpMode,
   PerpOpenQuote,
+  PerpPrefsView,
+  PerpShadowResponse,
   PerpSide,
   PerpSubmitResult,
   PerpTxResponse,
@@ -11,8 +13,13 @@ import type {
 } from '@/shared/api/types'
 
 export const fetchPerpMarkets = () => api<PerpMarketsResponse>('/perps/markets', { timeoutMs: 15_000 })
-export const fetchPerpAccount = (token: string) =>
-  api<PerpAccountResponse>('/perps/account', { timeoutMs: 15_000, token })
+export const fetchPerpAccount = (token: string, mode: PerpMode) =>
+  api<PerpAccountResponse>(`/perps/account?mode=${mode}`, { timeoutMs: 15_000, token })
+
+export const savePerpPrefs = (token: string, body: { execution?: 'market' | 'limit'; feeBudgetUsd?: number | null }) =>
+  api<PerpPrefsView>('/perps/prefs', { body, method: 'PUT', token })
+
+export const fetchPerpShadow = (token: string) => api<PerpShadowResponse>('/perps/shadow', { token })
 
 const post = <T>(path: string, token: string, body: unknown = {}, timeoutMs = 20_000) =>
   api<T>(path, { body, method: 'POST', timeoutMs, token })
@@ -26,6 +33,8 @@ export const buildWithdraw = (token: string, amountUsd: number) =>
   post<PerpTxResponse>('/perps/withdraw/build', token, { amountUsd })
 export const buildClose = (token: string, symbol: string, subaccountIndex: number) =>
   post<PerpTxResponse>('/perps/close/build', token, { subaccountIndex, symbol })
+export const buildCancel = (token: string, symbol: string, subaccountIndex: number) =>
+  post<PerpTxResponse>('/perps/cancel/build', token, { subaccountIndex, symbol })
 export const submitPerp = (token: string, body: { requestId: string; signedTransaction: string }) =>
   post<PerpSubmitResult>('/perps/submit', token, body, 60_000)
 

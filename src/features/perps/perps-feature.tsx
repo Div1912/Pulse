@@ -9,6 +9,7 @@ import { $session } from '@/features/auth/session-store'
 import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
 import { formatFunding, formatPerpPrice, signedPct } from '@/features/perps/perp-format'
 import {
+  buildCancel,
   buildClose,
   buildDeposit,
   buildRegister,
@@ -17,6 +18,7 @@ import {
   fetchPerpAccount,
   fetchPerpMarkets,
   fetchPracticePerps,
+  savePerpPrefs,
 } from '@/features/perps/perps-api'
 import { usePerpTx } from '@/features/perps/use-perp-tx'
 import { PracticeBanner } from '@/features/practice/practice-banner'
@@ -39,10 +41,17 @@ const MODE_CHOICES: readonly Choice<PerpMode>[] = [
 ]
 
 const MODE_NOTE: Record<PerpMode, string> = {
-  pro: 'Up to the market’s own leverage. Stop-loss optional.',
-  protect: 'Isolated margin, up to 3x, and every position needs a stop-loss.',
-  smart: 'Isolated margin, up to 10x. Stop-loss suggested.',
+  pro: 'Up to the market’s own leverage, stop-loss optional, market or post-only limit orders. Fee budget is shown only. Funding alert at 2% of margin a day.',
+  protect:
+    'Isolated margin, up to 3x, a stop-loss on every position, market orders only. A fee budget stops new positions. Funding alert at 0.5% of margin a day.',
+  smart:
+    'Isolated margin, up to 10x, market or post-only limit orders. A fee budget warns before you sign. Funding alert at 1% of margin a day.',
 }
+
+const EXECUTION: readonly Choice<'market' | 'limit'>[] = [
+  { id: 'market', label: 'Market', value: 'market' },
+  { id: 'limit', label: 'Post-only limit', value: 'limit' },
+]
 
 function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
   const up = (m.change24hPct ?? 0) >= 0
@@ -89,8 +98,8 @@ export function PerpsFeature() {
   const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 20_000 })
   const account = useQuery({
     enabled: signedIn && !practice,
-    queryFn: () => fetchPerpAccount(session?.token ?? ''),
-    queryKey: ['perp-account', session?.user.wallet],
+    queryFn: () => fetchPerpAccount(session?.token ?? '', mode),
+    queryKey: ['perp-account', session?.user.wallet, mode],
     refetchInterval: 20_000,
   })
   const paper = useQuery({
@@ -102,6 +111,16 @@ export function PerpsFeature() {
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
   const usd = Number(amount)
   const amountOk = Number.isFinite(usd) && usd >= 1
+
+  async function savePrefs(body: { execution?: 'market' | 'limit'; feeBudgetUsd?: number | null }) {
+    if (!session) return
+    try {
+      await savePerpPrefs(session.token, body)
+      void queryClient.invalidateQueries({ queryKey: ['perp-account'] })
+    } catch (error) {
+      Alert.alert('Couldn’t save', error instanceof ApiError ? error.message : 'Please try again.')
+    }
+  }
 
   async function closePaper(id: string) {
     if (!session) return
@@ -126,6 +145,19 @@ export function PerpsFeature() {
         <ChoiceChips choices={MODE_CHOICES} onChange={setPerpMode} value={mode} />
         <Text style={[text.caption, { color: colors.textMuted }]}>{MODE_NOTE[mode]}</Text>
       </GroupCard>
+      {signedIn && !practice ? (
+        <AppPressable
+          accessibilityLabel="Open Shadow Trade"
+          onPress={() => router.push(ROUTES.perpShadow)}
+          style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 4, padding: 16 }}
+        >
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Shadow Trade</Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            Each perp order you place is compared with filling it at once, maker-first, or in two halves, on Phoenix’s
+            recorded book and trades.
+          </Text>
+        </AppPressable>
+      ) : null}
 
       {!signedIn ? (
         <GroupCard style={{ gap: 10 }}>
@@ -150,6 +182,9 @@ export function PerpsFeature() {
               </View>
               <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
                 {`Entry ${formatPerpPrice(p.entry)} · now ${formatPerpPrice(p.markPrice)} · liquidation ${formatPerpPrice(p.liquidation)}`}
+              </Text>
+              <Text style={[text.caption, tabular, { color: colors.textFaint }]}>
+                {`Funding ${p.fundingUsd >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.fundingUsd))}${p.fundingGap ? ' · some hours had no Phoenix rate' : ''}`}
               </Text>
               <TextButton
                 label="Close"
@@ -231,6 +266,47 @@ export function PerpsFeature() {
               style={{ flex: 1 }}
             />
           </View>
+          <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
+            <Text style={[text.label, { color: colors.textMuted }]}>
+              {`Phoenix fees this month ${money(account.data.feesThisMonthUsd)}${account.data.prefs.feeBudgetUsd === null ? '' : ` of ${money(account.data.prefs.feeBudgetUsd)} budget`}`}
+            </Text>
+            <ChoiceChips
+              choices={[
+                { id: 'off', label: 'No budget', value: null },
+                ...account.data.prefs.budgets.map((b) => ({ id: String(b), label: `$${b}`, value: b })),
+              ]}
+              onChange={(feeBudgetUsd) => void savePrefs({ feeBudgetUsd })}
+              value={account.data.prefs.feeBudgetUsd}
+            />
+            {mode === 'protect' ? null : (
+              <>
+                <Text style={[text.label, { color: colors.textMuted }]}>How new positions are placed</Text>
+                <ChoiceChips
+                  choices={EXECUTION}
+                  onChange={(execution) => void savePrefs({ execution })}
+                  value={account.data.prefs.execution}
+                />
+                <Text style={[text.caption, { color: colors.textFaint }]}>
+                  Post-only limit rests at the best bid or ask and never pays the taker fee, but it may not fill.
+                </Text>
+              </>
+            )}
+          </View>
+          {account.data.orders.map((o) => (
+            <View
+              key={`${o.symbol}-${o.subaccountIndex}-${o.priceUsd}`}
+              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 2, paddingTop: 8 }}
+            >
+              <Text style={[text.label, { color: colors.text }]}>
+                {`Limit ${o.side} ${o.symbol} · ${o.size} at ${formatPerpPrice(o.priceUsd)}`}
+              </Text>
+              <TextButton
+                label={tx.busy === `Cancel ${o.symbol}` ? 'Cancelling…' : 'Cancel order · sign in wallet'}
+                onPress={() => void tx.run(`Cancel ${o.symbol}`, (t) => buildCancel(t, o.symbol, o.subaccountIndex))}
+                style={{ alignItems: 'flex-start', height: 36 }}
+              />
+            </View>
+          ))}
           {account.data.positions.map((p) => (
             <View
               key={`${p.symbol}-${p.subaccountIndex}`}
@@ -247,6 +323,11 @@ export function PerpsFeature() {
               <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
                 {`${p.size} @ ${formatPerpPrice(p.entryPrice)} · now ${formatPerpPrice(p.markPrice)} · liquidation ${formatPerpPrice(p.liquidationPrice)}`}
               </Text>
+              {p.funding ? (
+                <Text style={[text.caption, tabular, { color: p.funding.alert ? colors.riskyFg : colors.textMuted }]}>
+                  {`Funding ${p.funding.against ? 'costs you' : 'pays you'} about ${money(Math.abs(p.funding.dailyUsd))} a day${p.funding.alert ? ' · over your mode’s alert line' : ''}`}
+                </Text>
+              ) : null}
               {p.takeProfit !== null || p.stopLoss !== null ? (
                 <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
                   {`Take-profit ${formatPerpPrice(p.takeProfit)} · stop-loss ${formatPerpPrice(p.stopLoss)}`}

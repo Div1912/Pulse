@@ -25,6 +25,7 @@ export const ROUTES = {
   history: '/history' as Href,
   shadow: '/shadow' as Href,
   perps: '/perps' as Href,
+  perpShadow: '/perps/shadow' as Href,
   perp: (symbol: string) => `/perps/${encodeURIComponent(symbol)}` as Href,
   review: (mint: string, symbol: string, amountUsd: number) =>
     `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}` as Href,

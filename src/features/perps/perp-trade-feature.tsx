@@ -200,7 +200,11 @@ export function PerpTradeFeature() {
         {Header}
         <View style={{ flex: 1, gap: 10, justifyContent: 'center' }}>
           <Text style={[text.title, { color: phase.ok ? colors.text : colors.dangerFg }]}>
-            {phase.ok ? 'Position opened' : 'The order did not go through'}
+            {phase.ok
+              ? phase.quote?.execution === 'limit'
+                ? 'Limit order placed'
+                : 'Position opened'
+              : 'The order did not go through'}
           </Text>
           {phase.message ? <Text style={[text.body, { color: colors.textMuted }]}>{phase.message}</Text> : null}
           {phase.signature ? (
@@ -228,14 +232,39 @@ export function PerpTradeFeature() {
             <Row label="Your margin" value={money(q.marginUsd)} />
             <Row label="Position size" value={money(q.notionalUsd)} />
             <Row label="Price now" value={formatPerpPrice(q.markPrice)} />
+            <Row
+              label="Order type"
+              value={
+                q.execution === 'limit'
+                  ? `Post-only limit at ${formatPerpPrice(q.limitPrice)}`
+                  : 'Market, all or nothing'
+              }
+            />
             {q.worstPrice !== null ? <Row label="Worst fill price" value={formatPerpPrice(q.worstPrice)} /> : null}
             <Row label="Liquidation price" tone={colors.dangerFg} value={formatPerpPrice(q.liquidationPrice)} />
             <Row label="Take-profit" value={formatPerpPrice(q.takeProfit)} />
             <Row label="Stop-loss" value={formatPerpPrice(q.stopLoss)} />
-            <Row label="Phoenix fee (taker)" value={money(q.feeUsd)} />
+            <Row
+              label={q.execution === 'limit' ? 'Phoenix fee (maker)' : 'Phoenix fee (taker)'}
+              value={money(q.feeUsd)}
+            />
             <Row label="Funding" value={formatFunding(q.fundingPerInterval, q.fundingIntervalHours)} />
             <Row label="Pulse fee" value="$0.00" />
           </GroupCard>
+          {q.feeBudgetWarning ? (
+            <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.card, padding: 12 }}>
+              <Text style={[text.caption, { color: colors.riskyFg }]}>{q.feeBudgetWarning}</Text>
+            </View>
+          ) : null}
+          {q.execution === 'limit' ? (
+            <Text style={[text.caption, { color: colors.textMuted }]}>
+              The order rests on the book and only fills if the price comes to it. Cancel it from Perps any time.
+            </Text>
+          ) : q.shadowed ? (
+            <Text style={[text.caption, { color: colors.textMuted }]}>
+              Shadow Trade recorded the order book now; its report is ready about 6 minutes after the order fills.
+            </Text>
+          ) : null}
           <Text style={[text.caption, { color: colors.textMuted }]}>
             Isolated margin: only this ${q.marginUsd.toFixed(2)} is at risk. Positive funding means longs pay shorts
             every interval. Not financial advice.

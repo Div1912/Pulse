@@ -93,7 +93,15 @@ export function AlertsFeatureHome() {
             <AlertRow
               alert={item}
               onBuy={() => router.push(ROUTES.review(item.mint, item.symbol, 20))}
-              onPress={() => router.push(item.type === 'morning_summary' ? ROUTES.portfolio : ROUTES.token(item.mint))}
+              onPress={() =>
+                router.push(
+                  item.type === 'morning_summary'
+                    ? ROUTES.portfolio
+                    : item.type === 'perp_funding'
+                      ? ROUTES.perps
+                      : ROUTES.token(item.mint),
+                )
+              }
               onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}
             />
           )}

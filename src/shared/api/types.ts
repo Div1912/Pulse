@@ -284,6 +284,7 @@ export type AlertType =
   | 'morning_summary'
   | 'whale_sell'
   | 'whale_buy'
+  | 'perp_funding'
 
 export interface AlertItem {
   id: string
@@ -637,6 +638,29 @@ export interface PerpMarketsResponse {
   updatedAt: string
 }
 
+export interface PerpFundingView {
+  /** Funding per day at the last settled rate, in USD; positive = you pay. */
+  dailyUsd: number
+  pctOfMarginPerDay: number | null
+  against: boolean
+  /** True when it crosses your mode's alert line. */
+  alert: boolean
+}
+
+export interface PerpOrderView {
+  symbol: string
+  side: PerpSide
+  priceUsd: number
+  size: number
+  subaccountIndex: number
+}
+
+export interface PerpPrefsView {
+  feeBudgetUsd: number | null
+  execution: 'market' | 'limit'
+  budgets: number[]
+}
+
 export interface PerpPositionView {
   symbol: string
   side: PerpSide
@@ -648,6 +672,8 @@ export interface PerpPositionView {
   takeProfit: number | null
   stopLoss: number | null
   subaccountIndex: number
+  marginUsd: number | null
+  funding: PerpFundingView | null
 }
 
 export interface PerpAccountResponse {
@@ -655,7 +681,11 @@ export interface PerpAccountResponse {
   /** USDC in the Phoenix account that is free to fund a new position or withdraw. */
   freeUsd: number | null
   positions: PerpPositionView[]
+  orders: PerpOrderView[]
   walletUsdc: number | null
+  /** Phoenix fees on your perps trades this month (IST): from your verified fills, estimated where not yet verified. */
+  feesThisMonthUsd: number
+  prefs: PerpPrefsView
 }
 
 export interface PerpTxResponse {
@@ -681,12 +711,21 @@ export interface PerpOpenQuote extends PerpTxResponse {
   /** True when the app must ask a second time before signing. */
   secondConfirm: boolean
   expiresAt: number
+  /** 'market' fills now; 'limit' rests post-only at `limitPrice` until it fills or you cancel it. */
+  execution: 'market' | 'limit'
+  limitPrice: number | null
+  /** Smart mode: shown before signing when this order takes the month's fees over budget. */
+  feeBudgetWarning: string | null
+  /** True when Shadow Trade recorded the arrival book for this order. */
+  shadowed: boolean
 }
 
 export interface PerpSubmitResult {
   status: 'success' | 'failed' | 'unknown'
   signature: string | null
   message: string | null
+  /** For deposits and withdrawals: true when Phoenix's balance moved by the amount, false when not (yet), else null. */
+  reconciled?: boolean | null
 }
 
 export interface PracticePerpView {
@@ -703,6 +742,10 @@ export interface PracticePerpView {
   openedAt: number
   markPrice: number | null
   pnlUsd: number | null
+  /** Funding paid so far (positive) or received (negative), from Phoenix's settled rates. */
+  fundingUsd: number
+  /** True when an interval passed without a Phoenix rate, so funding is incomplete. */
+  fundingGap: boolean
 }
 
 export interface PracticePerpsResponse {
@@ -726,4 +769,41 @@ export interface ExploreItem {
 export interface ExploreResponse {
   groups: { title: string; items: ExploreItem[] }[]
   updatedAt: string
+}
+
+export interface PerpMethodView {
+  costUsd: number | null
+  markout1mUsd: number | null
+  markout5mUsd: number | null
+  adjustedUsd: number | null
+  note: string | null
+}
+
+/** One real perp market order compared with three other ways of filling it (USD, against the arrival mid). */
+export interface PerpShadowReport {
+  id: string
+  at: number
+  symbol: string
+  kind: 'open' | 'close'
+  side: 'buy' | 'sell'
+  size: number
+  arrivalMid: number
+  signature: string
+  done: boolean
+  verified: boolean
+  actual: PerpMethodView
+  immediate: PerpMethodView
+  makerFirst: PerpMethodView & { status: 'full' | 'partial' | 'none' | null }
+  split: PerpMethodView
+}
+
+export interface PerpShadowResponse {
+  reports: PerpShadowReport[]
+  verified: number
+  needed: number
+  method: 'immediate' | 'maker_first' | 'split' | null
+  medianSavingUsd: number | null
+  rangeUsd: [number, number] | null
+  makerFullPct: number | null
+  reason: string | null
 }
