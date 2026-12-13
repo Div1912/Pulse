@@ -101,3 +101,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut li
 - D-31: in-app brand splash (src/shared/ui/brand-splash.tsx) shows 2.4s after the native splash: pulse line draws, wordmark rises, then fades into the boot target. Native splash hides immediately; app boots underneath.
 - D-32: supersedes D-30: signed out and not guest → always start at onboarding (/welcome), not Connect. Native splash hides only after brand splash lays out; splash sized to window and centred, with tagline.
 - **13 Dec ~14:50** — P4 step 5: frosted bottom nav (Discover · Smart Money · Portfolio · Alerts) built; Smart Money/Portfolio/Alerts are placeholders. CoinGecko key lives in backend/.env (gitignored); app never holds it. Screens are built one at a time, one commit each; push is done by the user from Windows (VM cannot push).
+- D-33: safety input `is_honeypot: "unknown"` counts as no flag (only an explicit yes is Danger); the other required fields still gate Safe.
+- D-34: CoinGecko key lives only in `server/.env` (gitignored); `COINGECKO_PLAN=pro|demo` picks base URL + header. Not yet verified live: this sandbox cannot reach CoinGecko, so run `npm run dev` in `server/` and open `/feed?tab=trending` once on your machine.
+- D-35: Discover shows USD until the `/fx` endpoint exists (₹ preference is stored but not applied yet). Row tap is a no-op until the token screen exists.
+- **13 Dec ~15:30** — P3 (partial): `server/` scaffold, `rules/safety.ts` (20 tests pass), CoinGecko REST client + cache, liquidity history, `GET /feed`. P4 step 6: Discover screen (tabs, rows, pull-to-refresh, loading/error/empty states). No DB/auth/Railway yet.
+

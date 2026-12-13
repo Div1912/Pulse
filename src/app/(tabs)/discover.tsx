@@ -1,5 +1,5 @@
-import { FeedFeatureLanding } from '@/features/feed/feed-feature-landing'
+import { FeedFeatureDiscover } from '@/features/feed/feed-feature-discover'
 
 export default function Discover() {
-  return <FeedFeatureLanding />
+  return <FeedFeatureDiscover />
 }

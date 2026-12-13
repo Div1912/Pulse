@@ -8,3 +8,23 @@ export function shortAddress(address: string, head = 4, tail = 4) {
 export type Currency = 'INR' | 'USD'
 
 export const currencySymbol: Record<Currency, string> = { INR: '₹', USD: '$' }
+
+/** USD price from a CoinGecko string: 3 significant digits for small prices, no exponent notation. */
+export function formatUsdPrice(price: string | null) {
+  if (price === null) return '—'
+  const n = Number(price)
+  if (!Number.isFinite(n)) return '—'
+  if (n === 0) return '$0'
+  if (n >= 1) return `$${n.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
+  const digits = Math.min(12, 2 - Math.floor(Math.log10(n)))
+  return `$${n.toFixed(digits).replace(/0+$/, '')}`
+}
+
+/** "+38%" / "−6%" (true minus sign). One decimal under 10%. */
+export function formatChange(pct: number | null) {
+  if (pct === null) return '—'
+  const abs = Math.abs(pct)
+  const body = abs >= 10 ? Math.round(abs).toString() : abs.toFixed(1)
+  if (Number(body) === 0) return '0%'
+  return `${pct > 0 ? '+' : '−'}${body}%`
+}

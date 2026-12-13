@@ -5,6 +5,10 @@ const path = require('path')
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname)
 
+// The backend lives in server/ and must never be bundled into the app.
+const serverDir = path.join(__dirname, 'server').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+config.resolver.blockList = [].concat(config.resolver.blockList ?? [], new RegExp(`^${serverDir}[\\\\/].*`))
+
 // Apply uniwind modifications before exporting
 const uniwindConfig = withUniwindConfig(config, {
   // relative path to your global.css file
