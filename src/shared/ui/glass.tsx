@@ -13,16 +13,18 @@ export const GLASS_FILL = 'rgba(255,255,255,0.07)'
 /** The light running down a glass surface: bright at the top edge, fading out by the middle. */
 export function Sheen({ strength = 0.2 }: { strength?: number }) {
   return (
-    <Svg height="100%" pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} width="100%">
-      <Defs>
-        <LinearGradient id="sheen" x1="0" x2="0" y1="0" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={strength} />
-          <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={strength * 0.12} />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect fill="url(#sheen)" height="100%" width="100%" />
-    </Svg>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg height="100%" preserveAspectRatio="none" width="100%">
+        <Defs>
+          <LinearGradient id="sheen" x1="0" x2="0" y1="0" y2="1">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={strength} />
+            <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={strength * 0.12} />
+            <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect fill="url(#sheen)" height="100%" width="100%" />
+      </Svg>
+    </View>
   )
 }
 
@@ -91,22 +93,30 @@ const SPECKS: readonly (readonly [number, number, number])[] = [
   [58, 31, 0.7],
 ]
 
-/** The app's backdrop: near-black with a soft teal glow rising from the top and a scatter of faint specks. */
-export const AppBackdrop = memo(function AppBackdrop() {
+/**
+ * The app's backdrop: near-black with a soft teal glow rising from the top and a scatter of faint specks. With
+ * `overlay` it draws only the glow and specks, so it can sit on top of a picture and tint it like the page around it.
+ */
+export const AppBackdrop = memo(function AppBackdrop({ overlay = false }: { overlay?: boolean }) {
   return (
-    <Svg height="100%" pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} width="100%">
-      <Defs>
-        <LinearGradient id="glow" x1="0" x2="0" y1="0" y2="1">
-          <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.34} />
-          <Stop offset="0.5" stopColor="#13524F" stopOpacity={0.12} />
-          <Stop offset="1" stopColor="#13524F" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect fill={colors.bg} height="100%" width="100%" />
-      <Rect fill="url(#glow)" height="42%" width="100%" />
-      {SPECKS.map(([x, y, size]) => (
-        <Circle cx={`${x}%`} cy={`${y}%`} fill="#FFFFFF" fillOpacity={0.32} key={`${x}-${y}`} r={size} />
-      ))}
-    </Svg>
+    // The Svg sits in an absolute View with no padding. A `width="100%"` Svg placed straight inside a padded parent
+    // (every Screen has 20 dp side padding) resolves to the parent's inner width but starts at its left edge,
+    // which left a 40 dp uncovered strip on the right.
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg height="100%" preserveAspectRatio="none" width="100%">
+        <Defs>
+          <LinearGradient id="glow" x1="0" x2="0" y1="0" y2="1">
+            <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.34} />
+            <Stop offset="0.5" stopColor="#13524F" stopOpacity={0.12} />
+            <Stop offset="1" stopColor="#13524F" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        {overlay ? null : <Rect fill={colors.bg} height="100%" width="100%" />}
+        <Rect fill="url(#glow)" height="42%" width="100%" />
+        {SPECKS.map(([x, y, size]) => (
+          <Circle cx={`${x}%`} cy={`${y}%`} fill="#FFFFFF" fillOpacity={0.32} key={`${x}-${y}`} r={size} />
+        ))}
+      </Svg>
+    </View>
   )
 })
