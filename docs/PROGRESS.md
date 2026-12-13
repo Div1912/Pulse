@@ -114,4 +114,6 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut li
 - D-40: price check refuses a swap whose price is more than 3% from CoinGecko's (rule tested). USDC is treated as $1. Network fee is not quoted by Jupiter's order, so the receipt says it is paid in SOL by the wallet rather than showing a made-up number.
 - D-41: Danger label asks once more (S7) on the token screen before the receipt. TP/SL, pay-with-SOL, quote re-check <20 s rule (10 s before expiry here) and daily loss limit are still to come.
 - **13 Dec ~17:30** — P5 (partial): `/swap/order`, `/swap/execute`, review receipt (S6) + result (S8) in one screen, Danger dialog (S7). 34 server tests pass. NOT yet tested with a real wallet: needs a live trade of a few dollars on the phone.
+- D-42: server auth built: `/auth/siws/nonce`, `/auth/siws/verify` (real ed25519 check via wallet-standard `verifySignIn`, single-use 5-min nonce), `/me` GET/PATCH, HS256 JWT 30 days. Users live in `server/data/users.json` (gitignored) until Postgres is set up. Tested with generated keypairs (38 server tests).
+- **Bug fixed 13 Dec ~17:50** — "Something went wrong" on sign-in after sign-out: once `EXPO_PUBLIC_API_URL` was set the app called `/auth/siws/*`, which the server did not have yet. Not a sign-out bug.
 

@@ -1,0 +1,134 @@
+import type { SolanaSignInInput, SolanaSignInOutput } from '@solana/wallet-standard-features'
+import { verifySignIn } from '@solana/wallet-standard-util'
+import { Hono } from 'hono'
+import { jwtVerify, SignJWT } from 'jose'
+import { randomBytes } from 'node:crypto'
+
+import { env } from '../env'
+import { fail } from '../http'
+import { decodeBase58 } from '../services/base58'
+import { findUser, updateUser, upsertUser } from '../services/user-store'
+
+const NONCE_TTL_MS = 5 * 60 * 1000
+const SESSION_DAYS = 30
+const secret = new TextEncoder().encode(env.jwtSecret)
+
+/** Issued payloads waiting to be signed. Single use, five minutes. */
+const pending = new Map<string, { expiresAt: number; payload: SolanaSignInInput }>()
+
+function sweep() {
+  const now = Date.now()
+  for (const [nonce, entry] of pending) if (entry.expiresAt < now) pending.delete(nonce)
+}
+
+const isByteArray = (value: unknown, length?: number): value is number[] =>
+  Array.isArray(value) &&
+  (length === undefined || value.length === length) &&
+  value.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+
+async function issueToken(wallet: string) {
+  return new SignJWT({ wal: wallet })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(wallet)
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DAYS}d`)
+    .sign(secret)
+}
+
+/** Wallet address from a valid bearer token, or null. */
+export async function walletFromRequest(header: string | undefined): Promise<string | null> {
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : null
+  if (!token) return null
+  try {
+    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] })
+    return typeof payload.wal === 'string' ? payload.wal : null
+  } catch {
+    return null
+  }
+}
+
+export const auth = new Hono()
+
+auth.post('/auth/siws/nonce', (c) => {
+  sweep()
+  const now = Date.now()
+  const nonce = randomBytes(16).toString('hex')
+  const payload: SolanaSignInInput = {
+    chainId: 'solana:mainnet',
+    domain: env.siwsDomain,
+    expirationTime: new Date(now + NONCE_TTL_MS).toISOString(),
+    issuedAt: new Date(now).toISOString(),
+    nonce,
+    notBefore: new Date(now).toISOString(),
+    requestId: randomBytes(8).toString('hex'),
+    statement: 'Sign in to Pulse',
+    uri: 'pulse://pulse',
+    version: '1',
+  }
+  pending.set(nonce, { expiresAt: now + NONCE_TTL_MS, payload })
+  return c.json(payload)
+})
+
+auth.post('/auth/siws/verify', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    address?: unknown
+    nonce?: unknown
+    signature?: unknown
+    signedMessage?: unknown
+  } | null
+
+  if (
+    typeof body?.address !== 'string' ||
+    typeof body.nonce !== 'string' ||
+    !isByteArray(body.signature, 64) ||
+    !isByteArray(body.signedMessage)
+  ) {
+    return fail(c, 400, 'bad_request', 'The sign-in details were incomplete. Please try again.')
+  }
+
+  const entry = pending.get(body.nonce)
+  const publicKey = decodeBase58(body.address)
+  if (!entry || entry.expiresAt < Date.now() || publicKey?.length !== 32) {
+    return fail(c, 401, 'sign_in_expired', 'That sign-in request expired. Please tap Sign in again.')
+  }
+  // One use only, whatever happens next.
+  pending.delete(body.nonce)
+
+  const output: SolanaSignInOutput = {
+    account: { address: body.address, chains: [], features: [], publicKey },
+    signature: Uint8Array.from(body.signature),
+    signedMessage: Uint8Array.from(body.signedMessage),
+  }
+
+  let valid = false
+  try {
+    valid = verifySignIn({ ...entry.payload, address: body.address }, output)
+  } catch {
+    valid = false
+  }
+  if (!valid) return fail(c, 401, 'bad_signature', 'Pulse could not verify that signature. Please try again.')
+
+  const { isNew, user } = upsertUser(body.address)
+  return c.json({ isNew, token: await issueToken(body.address), user })
+})
+
+auth.get('/me', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  const user = wallet ? findUser(wallet) : null
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  return c.json({ user })
+})
+
+auth.patch('/me', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const body = (await c.req.json().catch(() => null)) as { currency?: unknown; lossLimitUsd?: unknown } | null
+  const patch: { currency?: 'INR' | 'USD'; lossLimitUsd?: number | null } = {}
+  if (body?.currency === 'INR' || body?.currency === 'USD') patch.currency = body.currency
+  if (body?.lossLimitUsd === null || (typeof body?.lossLimitUsd === 'number' && body.lossLimitUsd >= 0)) {
+    patch.lossLimitUsd = body.lossLimitUsd
+  }
+  const user = updateUser(wallet, patch)
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  return c.json({ user })
+})

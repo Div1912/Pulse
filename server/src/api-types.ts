@@ -115,3 +115,12 @@ export interface SwapResult {
   signature: string | null
   message: string | null
 }
+
+export interface User {
+  currency: 'INR' | 'USD'
+  id: string
+  isGenesis: boolean
+  lossLimitUsd: number | null
+  skrName: string | null
+  wallet: string
+}
