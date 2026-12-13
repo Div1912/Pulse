@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { ShieldCheck, X } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Linking, Text, TextInput, View } from 'react-native'
 
@@ -40,18 +40,38 @@ const MODE_CHOICES: readonly Choice<PerpMode>[] = [
   { id: 'pro', label: 'Pro', value: 'pro' },
 ]
 
-const MODE_NOTE: Record<PerpMode, string> = {
-  pro: 'Up to the market’s own leverage, stop-loss optional, market or post-only limit orders. Fee budget is shown only. Funding alert at 2% of margin a day.',
+const MODE_SHORT: Record<PerpMode, string> = {
+  pro: 'Up to the market’s max leverage',
+  protect: 'Up to 3x · stop-loss required',
+  smart: 'Up to 10x',
+}
+
+const MODE_RULES: Record<PerpMode, string> = {
+  pro: 'Stop-loss optional. Market or post-only limit orders. Fee budget is shown only. Funding alert at 2% of margin a day.',
   protect:
-    'Isolated margin, up to 3x, a stop-loss on every position, market orders only. A fee budget stops new positions. Funding alert at 0.5% of margin a day.',
+    'Isolated margin, market orders only. A fee budget stops new positions. Funding alert at 0.5% of margin a day.',
   smart:
-    'Isolated margin, up to 10x, market or post-only limit orders. A fee budget warns before you sign. Funding alert at 1% of margin a day.',
+    'Isolated margin. Market or post-only limit orders. A fee budget warns before you sign. Funding alert at 1% of margin a day.',
 }
 
 const EXECUTION: readonly Choice<'market' | 'limit'>[] = [
   { id: 'market', label: 'Market', value: 'market' },
   { id: 'limit', label: 'Post-only limit', value: 'limit' },
 ]
+
+/** One line of small label-over-value columns. */
+function Stats({ items }: { items: [string, string][] }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 16 }}>
+      {items.map(([label, value]) => (
+        <View key={label} style={{ gap: 1 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>{label}</Text>
+          <Text style={[text.caption, tabular, { color: colors.text }]}>{value}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
 
 function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
   const up = (m.change24hPct ?? 0) >= 0
@@ -93,6 +113,7 @@ export function PerpsFeature() {
   const queryClient = useQueryClient()
   const tx = usePerpTx()
   const [amount, setAmount] = useState('')
+  const [showRules, setShowRules] = useState(false)
   const signedIn = session !== null && !session.user.local && isBackendConfigured
 
   const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 20_000 })
@@ -133,29 +154,29 @@ export function PerpsFeature() {
 
   const header = (
     <View style={{ gap: 14, paddingBottom: 8 }}>
-      <Text style={[text.body, { color: colors.textMuted }]}>
-        Perpetual futures on Phoenix, a Solana order book. Your wallet signs every order and Pulse never holds your
-        funds. Leverage can lose your whole margin.
-      </Text>
-      <GroupCard style={{ gap: 10 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-          <ShieldCheck color={colors.accent} size={18} />
-          <Text style={[text.label, { color: colors.text }]}>Trading mode</Text>
-        </View>
+      <GroupCard style={{ gap: 8 }}>
         <ChoiceChips choices={MODE_CHOICES} onChange={setPerpMode} value={mode} />
-        <Text style={[text.caption, { color: colors.textMuted }]}>{MODE_NOTE[mode]}</Text>
+        <Text style={[text.caption, { color: colors.textMuted }]}>{MODE_SHORT[mode]}</Text>
       </GroupCard>
       {signedIn && !practice ? (
         <AppPressable
           accessibilityLabel="Open Shadow Trade"
           onPress={() => router.push(ROUTES.perpShadow)}
-          style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 4, padding: 16 }}
+          style={{
+            alignItems: 'center',
+            backgroundColor: colors.surface,
+            borderRadius: radius.group,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            minHeight: 52,
+            paddingHorizontal: 16,
+          }}
         >
           <Text style={[text.bodyStrong, { color: colors.text }]}>Shadow Trade</Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>
-            Each perp order you place is compared with filling it at once, maker-first, or in two halves, on Phoenix’s
-            recorded book and trades.
-          </Text>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>How your orders compare</Text>
+            <ChevronRight color={colors.textMuted} size={18} />
+          </View>
         </AppPressable>
       ) : null}
 
@@ -171,21 +192,27 @@ export function PerpsFeature() {
             {paper.data ? money(paper.data.cashUsd) : '—'}
           </Text>
           {(paper.data?.positions ?? []).map((p) => (
-            <View key={p.id} style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 4, paddingTop: 8 }}>
+            <View key={p.id} style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[text.label, { color: colors.text }]}>
+                <Text style={[text.bodyStrong, { color: colors.text }]}>
                   {`${p.side === 'long' ? 'Long' : 'Short'} ${p.symbol} ${p.leverage}x`}
                 </Text>
-                <Text style={[text.label, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
+                <Text style={[text.bodyStrong, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
                   {p.pnlUsd === null ? '—' : `${p.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(p.pnlUsd))}`}
                 </Text>
               </View>
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {`Entry ${formatPerpPrice(p.entry)} · now ${formatPerpPrice(p.markPrice)} · liquidation ${formatPerpPrice(p.liquidation)}`}
-              </Text>
-              <Text style={[text.caption, tabular, { color: colors.textFaint }]}>
-                {`Funding ${p.fundingUsd >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.fundingUsd))}${p.fundingGap ? ' · some hours had no Phoenix rate' : ''}`}
-              </Text>
+              <Stats
+                items={[
+                  ['Entry', formatPerpPrice(p.entry)],
+                  ['Now', formatPerpPrice(p.markPrice)],
+                  ['Liq.', formatPerpPrice(p.liquidation)],
+                ]}
+              />
+              {p.fundingUsd !== 0 ? (
+                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                  {`Funding ${p.fundingUsd >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.fundingUsd))}${p.fundingGap ? ' · some hours had no rate' : ''}`}
+                </Text>
+              ) : null}
               <TextButton
                 label="Close"
                 onPress={() => void closePaper(p.id)}
@@ -214,12 +241,9 @@ export function PerpsFeature() {
       ) : !account.data.registered ? (
         <GroupCard style={{ gap: 10 }}>
           <Text style={[text.bodyStrong, { color: colors.text }]}>Open your Phoenix account</Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>
-            One signature from your wallet creates your trading account on Phoenix. Your wallet pays the small Solana
-            rent and network fee.
-          </Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>One wallet signature. Network fee only.</Text>
           <PrimaryButton
-            label="Open account · sign in wallet"
+            label="Open account"
             loading={tx.busy === 'Open account'}
             onPress={() => void tx.run('Open account', buildRegister, { register: true })}
           />
@@ -230,9 +254,11 @@ export function PerpsFeature() {
           <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 26 }]}>
             {account.data.freeUsd === null ? '—' : money(account.data.freeUsd)}
           </Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>
-            {account.data.walletUsdc === null ? '' : `Wallet: ${account.data.walletUsdc.toFixed(2)} USDC`}
-          </Text>
+          {account.data.walletUsdc === null ? null : (
+            <Text
+              style={[text.micro, { color: colors.textFaint }]}
+            >{`Wallet ${account.data.walletUsdc.toFixed(2)} USDC`}</Text>
+          )}
           <TextInput
             accessibilityLabel="USDC amount"
             keyboardType="decimal-pad"
@@ -266,32 +292,54 @@ export function PerpsFeature() {
               style={{ flex: 1 }}
             />
           </View>
-          <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
-            <Text style={[text.label, { color: colors.textMuted }]}>
-              {`Phoenix fees this month ${money(account.data.feesThisMonthUsd)}${account.data.prefs.feeBudgetUsd === null ? '' : ` of ${money(account.data.prefs.feeBudgetUsd)} budget`}`}
-            </Text>
-            <ChoiceChips
-              choices={[
-                { id: 'off', label: 'No budget', value: null },
-                ...account.data.prefs.budgets.map((b) => ({ id: String(b), label: `$${b}`, value: b })),
-              ]}
-              onChange={(feeBudgetUsd) => void savePrefs({ feeBudgetUsd })}
-              value={account.data.prefs.feeBudgetUsd}
-            />
-            {mode === 'protect' ? null : (
-              <>
-                <Text style={[text.label, { color: colors.textMuted }]}>How new positions are placed</Text>
-                <ChoiceChips
-                  choices={EXECUTION}
-                  onChange={(execution) => void savePrefs({ execution })}
-                  value={account.data.prefs.execution}
-                />
-                <Text style={[text.caption, { color: colors.textFaint }]}>
-                  Post-only limit rests at the best bid or ask and never pays the taker fee, but it may not fill.
-                </Text>
-              </>
-            )}
-          </View>
+          <AppPressable
+            accessibilityLabel="Fees and order type"
+            onPress={() => setShowRules((v) => !v)}
+            style={{
+              alignItems: 'center',
+              borderTopColor: colors.hairline,
+              borderTopWidth: 1,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              minHeight: 44,
+            }}
+          >
+            <Text style={[text.label, { color: colors.text }]}>Fees and order type</Text>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+                {`${money(account.data.feesThisMonthUsd)} this month`}
+              </Text>
+              {showRules ? (
+                <ChevronUp color={colors.textMuted} size={18} />
+              ) : (
+                <ChevronDown color={colors.textMuted} size={18} />
+              )}
+            </View>
+          </AppPressable>
+          {showRules ? (
+            <View style={{ gap: 8 }}>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Monthly fee budget</Text>
+              <ChoiceChips
+                choices={[
+                  { id: 'off', label: 'Off', value: null },
+                  ...account.data.prefs.budgets.map((b) => ({ id: String(b), label: `$${b}`, value: b })),
+                ]}
+                onChange={(feeBudgetUsd) => void savePrefs({ feeBudgetUsd })}
+                value={account.data.prefs.feeBudgetUsd}
+              />
+              {mode === 'protect' ? null : (
+                <>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>New positions</Text>
+                  <ChoiceChips
+                    choices={EXECUTION}
+                    onChange={(execution) => void savePrefs({ execution })}
+                    value={account.data.prefs.execution}
+                  />
+                </>
+              )}
+              <Text style={[text.micro, { color: colors.textFaint }]}>{MODE_RULES[mode]}</Text>
+            </View>
+          ) : null}
           {account.data.orders.map((o) => (
             <View
               key={`${o.symbol}-${o.subaccountIndex}-${o.priceUsd}`}
@@ -301,7 +349,7 @@ export function PerpsFeature() {
                 {`Limit ${o.side} ${o.symbol} · ${o.size} at ${formatPerpPrice(o.priceUsd)}`}
               </Text>
               <TextButton
-                label={tx.busy === `Cancel ${o.symbol}` ? 'Cancelling…' : 'Cancel order · sign in wallet'}
+                label={tx.busy === `Cancel ${o.symbol}` ? 'Cancelling…' : 'Cancel order'}
                 onPress={() => void tx.run(`Cancel ${o.symbol}`, (t) => buildCancel(t, o.symbol, o.subaccountIndex))}
                 style={{ alignItems: 'flex-start', height: 36 }}
               />
@@ -310,31 +358,38 @@ export function PerpsFeature() {
           {account.data.positions.map((p) => (
             <View
               key={`${p.symbol}-${p.subaccountIndex}`}
-              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 4, paddingTop: 8 }}
+              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text
-                  style={[text.label, { color: colors.text }]}
+                  style={[text.bodyStrong, { color: colors.text }]}
                 >{`${p.side === 'long' ? 'Long' : 'Short'} ${p.symbol}`}</Text>
-                <Text style={[text.label, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
+                <Text style={[text.bodyStrong, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
                   {p.pnlUsd === null ? '—' : `${p.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(p.pnlUsd))}`}
                 </Text>
               </View>
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {`${p.size} @ ${formatPerpPrice(p.entryPrice)} · now ${formatPerpPrice(p.markPrice)} · liquidation ${formatPerpPrice(p.liquidationPrice)}`}
-              </Text>
-              {p.funding ? (
-                <Text style={[text.caption, tabular, { color: p.funding.alert ? colors.riskyFg : colors.textMuted }]}>
-                  {`Funding ${p.funding.against ? 'costs you' : 'pays you'} about ${money(Math.abs(p.funding.dailyUsd))} a day${p.funding.alert ? ' · over your mode’s alert line' : ''}`}
-                </Text>
-              ) : null}
+              <Stats
+                items={[
+                  ['Entry', formatPerpPrice(p.entryPrice)],
+                  ['Now', formatPerpPrice(p.markPrice)],
+                  ['Liq.', formatPerpPrice(p.liquidationPrice)],
+                ]}
+              />
               {p.takeProfit !== null || p.stopLoss !== null ? (
-                <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                  {`Take-profit ${formatPerpPrice(p.takeProfit)} · stop-loss ${formatPerpPrice(p.stopLoss)}`}
+                <Stats
+                  items={[
+                    ['Take-profit', formatPerpPrice(p.takeProfit)],
+                    ['Stop-loss', formatPerpPrice(p.stopLoss)],
+                  ]}
+                />
+              ) : null}
+              {p.funding?.alert ? (
+                <Text style={[text.micro, tabular, { color: colors.riskyFg }]}>
+                  {`Funding ${p.funding.against ? 'costs' : 'pays'} about ${money(Math.abs(p.funding.dailyUsd))} a day · over your alert line`}
                 </Text>
               ) : null}
               <TextButton
-                label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close position · sign in wallet'}
+                label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close position'}
                 onPress={() => void tx.run(`Close ${p.symbol}`, (t) => buildClose(t, p.symbol, p.subaccountIndex))}
                 style={{ alignItems: 'flex-start', height: 36 }}
               />
@@ -342,7 +397,7 @@ export function PerpsFeature() {
           ))}
         </GroupCard>
       )}
-      <Text style={[text.label, { color: colors.textMuted, marginTop: 4 }]}>Markets on Phoenix</Text>
+      <Text style={[text.label, { color: colors.textMuted, marginTop: 4 }]}>Markets</Text>
     </View>
   )
 
@@ -374,7 +429,7 @@ export function PerpsFeature() {
         }
         ListFooterComponent={
           <TextButton
-            label="Market data by Phoenix · phoenix.trade"
+            label="Phoenix · leverage can lose your whole margin"
             onPress={() => void Linking.openURL('https://phoenix.trade')}
           />
         }

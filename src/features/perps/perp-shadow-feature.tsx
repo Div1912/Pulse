@@ -129,10 +129,8 @@ export function PerpShadowFeature() {
           }
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
-              <Text style={[text.body, { color: colors.textMuted }]}>
-                Pulse records Phoenix’s order book when you confirm, the book 30 seconds later, the trades in between
-                and the mark 1 and 5 minutes later. Maker-first counts only trades that went strictly through its price.
-                Methods are compared after the 5-minute move, so a cheap fill followed by a bad move is not favoured.
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                Each order against three other ways to fill it, on Phoenix’s recorded book and trades.
               </Text>
               {d ? (
                 <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 6, padding: 16 }}>
