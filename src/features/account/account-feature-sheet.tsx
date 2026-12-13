@@ -69,6 +69,17 @@ export function AccountFeatureSheet() {
     ])
   }
 
+  function confirmSwitchWallet() {
+    Alert.alert(
+      'Switch wallet?',
+      'Pulse disconnects this wallet, then you pick another one. Your funds stay in your wallet.',
+      [
+        { style: 'cancel', text: 'Cancel' },
+        { onPress: () => void signOut(), text: 'Switch' },
+      ],
+    )
+  }
+
   async function signOut() {
     await clearSession()
     updatePrefs({ guest: false })
@@ -192,6 +203,7 @@ export function AccountFeatureSheet() {
           </Note>
         </Card>
 
+        <TextButton label="Switch wallet" onPress={confirmSwitchWallet} />
         <PrimaryButton label="Sign out" onPress={confirmSignOut} />
       </ScrollView>
     </Screen>
