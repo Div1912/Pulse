@@ -1,9 +1,13 @@
 import * as Haptics from 'expo-haptics'
 import type { PropsWithChildren } from 'react'
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated'
 
 import { PRESS_SCALE, SPRING } from '@/shared/motion'
+
+function animateTo(value: SharedValue<number>, to: number) {
+  value.value = withSpring(to, SPRING)
+}
 
 type Props = PropsWithChildren<
   Omit<PressableProps, 'style' | 'children'> & {
@@ -32,12 +36,12 @@ export function AppPressable({
       accessibilityRole="button"
       disabled={disabled}
       onPressIn={(event) => {
-        scale.value = withSpring(PRESS_SCALE, SPRING)
+        animateTo(scale, PRESS_SCALE)
         if (haptic) void Haptics.selectionAsync()
         onPressIn?.(event)
       }}
       onPressOut={(event) => {
-        scale.value = withSpring(1, SPRING)
+        animateTo(scale, 1)
         onPressOut?.(event)
       }}
       style={wrapperStyle}

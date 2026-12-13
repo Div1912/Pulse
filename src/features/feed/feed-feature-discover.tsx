@@ -63,7 +63,9 @@ export function FeedFeatureDiscover() {
           </Centered>
         ) : feed.isError && cards.length === 0 ? (
           <Centered>
-            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Couldn't load the feed</Text>
+            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+              {"Couldn't load the feed"}
+            </Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
               {feed.error instanceof ApiError ? feed.error.message : 'Please try again.'}
             </Text>

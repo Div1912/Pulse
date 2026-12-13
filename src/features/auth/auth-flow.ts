@@ -45,7 +45,8 @@ export async function signInToPulse({
 
   await executeWalletSignIn({
     account,
-    cluster: chain,
+    // The wallet reports a generic CAIP-2 id; Pulse only runs on Solana chains.
+    cluster: chain as `solana:${string}`,
     session: createSignInSession(),
     signIn,
     statement: 'Sign in to Pulse',

@@ -19,7 +19,7 @@ const TABS: Record<string, { icon: LucideIcon; label: string }> = {
 }
 
 /** Frosted bottom nav: Discover · Smart Money · Portfolio · Alerts. Outline icons; active = accent. */
-export function BottomNav({ navigation, state }: BottomTabBarProps) {
+export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
 
   return (
@@ -43,10 +43,10 @@ export function BottomNav({ navigation, state }: BottomTabBarProps) {
               haptic={false}
               key={route.key}
               onPress={() => {
-                const event = navigation.emit({ canPreventDefault: true, target: route.key, type: 'tabPress' })
+                const event = emitter.emit({ canPreventDefault: true, target: route.key, type: 'tabPress' })
                 if (!focused && !event.defaultPrevented) {
                   void Haptics.selectionAsync()
-                  navigation.navigate(route.name, route.params)
+                  navigateToTab(route.key)
                 }
               }}
               style={styles.item}

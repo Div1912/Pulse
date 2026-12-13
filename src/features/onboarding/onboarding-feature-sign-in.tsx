@@ -41,7 +41,7 @@ export function OnboardingFeatureSignIn() {
     }
   }
 
-  async function useDifferentWallet() {
+  async function switchWallet() {
     try {
       await disconnect()
     } finally {
@@ -55,7 +55,7 @@ export function OnboardingFeatureSignIn() {
         <View style={{ gap: 10 }}>
           <Text style={[text.titleXl, { color: colors.text }]}>Sign in to Pulse</Text>
           <Text style={[text.body, { color: colors.textMuted, fontSize: 16, lineHeight: 22 }]}>
-            Sign a message to prove this wallet is yours. It's free and doesn't move any funds.
+            {"Sign a message to prove this wallet is yours. It's free and doesn't move any funds."}
           </Text>
         </View>
 
@@ -100,7 +100,7 @@ export function OnboardingFeatureSignIn() {
       <TextButton
         disabled={busy}
         label="Use a different wallet"
-        onPress={() => void useDifferentWallet()}
+        onPress={() => void switchWallet()}
         style={{ marginTop: 4 }}
       />
     </Screen>

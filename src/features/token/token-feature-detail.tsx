@@ -62,7 +62,9 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
         </Centered>
       ) : token.isError || !token.data ? (
         <Centered>
-          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Couldn't load this token</Text>
+          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+            {"Couldn't load this token"}
+          </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             {token.error instanceof ApiError ? token.error.message : 'Please try again.'}
           </Text>

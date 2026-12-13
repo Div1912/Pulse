@@ -33,7 +33,9 @@ async function restoreSession() {
 export function useBoot(enabled: boolean) {
   const { account } = useMobileWallet()
   const accountRef = useRef(account)
-  accountRef.current = account
+  useEffect(() => {
+    accountRef.current = account
+  }, [account])
   const [ready, setReady] = useState(false)
   const started = useRef(false)
 
