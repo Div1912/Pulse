@@ -33,6 +33,14 @@ portfolio.get('/portfolio/:address', async (c) => {
     ])
     if (balances.status === 'rejected' && lamports.status === 'rejected') throw balances.reason
     if (balances.status === 'rejected') console.error('wallet balances failed', balances.reason)
+    if (lamports.status === 'rejected') console.error('SOL balance (RPC) failed', lamports.reason)
+    if (solPrice.status === 'rejected') console.error('SOL price (CoinGecko) failed', solPrice.reason)
+    console.log(
+      `portfolio ${address.slice(0, 4)}...${address.slice(-4)}: coingecko=${balances.status}` +
+        `${balances.status === 'fulfilled' ? `(${balances.value.value.data.attributes.balances.length} tokens)` : ''}` +
+        ` rpc=${lamports.status}${lamports.status === 'fulfilled' ? `(${lamports.value} lamports)` : ''}` +
+        ` solPrice=${solPrice.status}${solPrice.status === 'fulfilled' ? `(${solPrice.value.value.solana?.usd ?? 'none'})` : ''}`,
+    )
 
     const fromCoinGecko: Holding[] =
       balances.status === 'fulfilled'
