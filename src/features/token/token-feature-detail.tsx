@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { useChart, useToken } from '@/features/token/data-access/use-token'
 import { TokenBuy } from '@/features/token/ui/token-ui-buy'
 import { TokenChart } from '@/features/token/ui/token-ui-chart'
+import { TokenPosition } from '@/features/token/ui/token-ui-position'
 import { TokenStats } from '@/features/token/ui/token-ui-stats'
 import { ApiError } from '@/shared/api/client'
 import type { ChartRange } from '@/shared/api/types'
@@ -93,6 +94,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
 
           <TokenChart closes={closes} color={color} empty={chartEmpty} onRange={setRange} range={range} />
           <TokenStats token={token.data} />
+          <TokenPosition token={token.data} />
           <TokenBuy token={token.data} />
 
           <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>

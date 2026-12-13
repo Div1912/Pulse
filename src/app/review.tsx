@@ -7,7 +7,7 @@ export default function ReviewRoute() {
   return (
     <>
       <Stack.Screen options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
-      <SwapFeatureReview amountUsd={Number(amount)} mint={mint} symbol={symbol} />
+      <SwapFeatureReview amountUsd={Number(amount)} mint={mint} side="buy" symbol={symbol} />
     </>
   )
 }

@@ -4,7 +4,13 @@ const ENDPOINT = 'https://exp.host/--/api/v2/push/send'
 export const isExpoPushToken = (token: unknown): token is string =>
   typeof token === 'string' && /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token)
 
-export async function sendPush(args: { body: string; data?: Record<string, string>; title: string; to: string }) {
+export async function sendPush(args: {
+  body: string
+  categoryId?: string
+  data?: Record<string, string>
+  title: string
+  to: string
+}) {
   try {
     const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' }
     if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`

@@ -42,7 +42,14 @@ async function checkUser(user: string) {
 
     addAlert({ ...alert, at: now, mint: b.address, symbol: b.symbol, user })
     const to = pushTokenOf(user)
-    if (to) void sendPush({ body: alert.caption, data: { mint: b.address }, title: alert.title, to })
+    if (to)
+      void sendPush({
+        body: alert.caption,
+        categoryId: 'held_drop',
+        data: { mint: b.address, symbol: b.symbol },
+        title: alert.title,
+        to,
+      })
   }
 }
 

@@ -92,12 +92,17 @@ export interface PortfolioResponse {
 }
 
 export interface SwapOrder {
+  /** Buy spends USDC; sell spends the token and receives USDC. */
+  side: 'buy' | 'sell'
+  /** Sell only: tokens being sold, exact decimal text. */
+  sellAmount: string | null
   requestId: string
   /** Base64 transaction for the wallet to sign. */
   transaction: string
   mint: string
+  /** Buy: USD spent. Sell: USD received (USDC). */
   amountUsd: number
-  /** Tokens received, exact decimal text (from Jupiter's out amount and the mint's decimals). */
+  /** Received amount as exact decimal text: tokens for a buy, USDC for a sell. */
   receiveAmount: string
   /** What Jupiter will charge per token, and what CoinGecko says it is worth. */
   jupiterPriceUsd: number

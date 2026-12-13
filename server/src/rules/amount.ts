@@ -7,3 +7,8 @@ export function rawToDecimal(raw: string, decimals: number): string {
   const fraction = padded.slice(-decimals).replace(/0+$/, '')
   return fraction ? `${whole}.${fraction}` : whole
 }
+
+/** `percent` % of a raw integer amount, rounded down. Integers only, so a sell never asks for more than the wallet has. */
+export function percentOfRaw(raw: bigint, percent: number): bigint {
+  return (raw * BigInt(percent)) / 100n
+}

@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
-import { executeSwap, requestOrder } from '@/features/swap/data-access/swap-api'
+import { executeSwap, requestOrder, requestSellOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
@@ -16,6 +16,7 @@ import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
@@ -28,8 +29,19 @@ type Phase =
 
 const STALE_AFTER_MS = 10_000
 
-/** S6 Review receipt → wallet → S8 result, in one calm screen. Buys with USDC; Pulse adds no fee. */
-export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: number; mint: string; symbol: string }) {
+const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
+
+type ReviewProps =
+  | { amountUsd: number; mint: string; side: 'buy'; symbol: string }
+  | { mint: string; percent: number; side: 'sell'; symbol: string }
+
+/**
+ * S6 Review receipt → wallet → S8 result, in one calm screen. A buy spends USDC; a sell (S9) sells a share of
+ * the holding for USDC. Pulse adds no fee.
+ */
+export function SwapFeatureReview(props: ReviewProps) {
+  const { mint, side, symbol } = props
+  const [percent, setPercent] = useState(props.side === 'sell' ? props.percent : 100)
   const router = useRouter()
   const session = useStore($session)
   const { account, signTransactions } = useMobileWallet()
@@ -41,8 +53,11 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
   const order = useQuery({
     enabled: taker !== null,
     gcTime: 0,
-    queryFn: () => requestOrder({ amountUsd, mint, taker: taker as string }),
-    queryKey: ['swap-order', mint, amountUsd, taker],
+    queryFn: () =>
+      props.side === 'buy'
+        ? requestOrder({ amountUsd: props.amountUsd, mint, taker: taker as string })
+        : requestSellOrder({ mint, percent, taker: taker as string }),
+    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, taker],
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: Infinity,
@@ -108,10 +123,20 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
             {ok ? <Check color={colors.accent} size={36} /> : <X color={colors.dangerFg} size={36} />}
           </View>
           <Text style={[text.title, { color: colors.text, textAlign: 'center' }]}>
-            {ok && data ? `Bought ${formatTokenAmount(data.receiveAmount)} ${symbol}` : 'Swap did not go through'}
+            {ok && data
+              ? side === 'buy'
+                ? `Bought ${formatTokenAmount(data.receiveAmount)} ${symbol}`
+                : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
+              : 'Swap did not go through'}
           </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-            {ok ? `for ${formatUsd(amountUsd)}` : phase.kind === 'failed' ? phase.message : ''}
+            {ok && data
+              ? side === 'buy'
+                ? `for ${formatUsd(data.amountUsd)}`
+                : `for about ${formatUsd(data.amountUsd)}`
+              : phase.kind === 'failed'
+                ? phase.message
+                : ''}
           </Text>
           {ok && phase.kind === 'done' && phase.signature ? (
             <TextButton
@@ -131,7 +156,7 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
   return (
     <Screen>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
-        <Text style={[text.headline, { color: colors.text }]}>Review buy</Text>
+        <Text style={[text.headline, { color: colors.text }]}>{side === 'buy' ? 'Review buy' : `Sell ${symbol}`}</Text>
         <AppPressable
           accessibilityLabel="Close"
           disabled={busy}
@@ -142,9 +167,24 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
         </AppPressable>
       </View>
 
+      {side === 'sell' && taker !== null ? (
+        <View style={{ paddingTop: 4 }}>
+          <ChoiceChips
+            choices={PERCENTS}
+            onChange={(value) => {
+              setNotice(null)
+              setPercent(value)
+            }}
+            value={percent}
+          />
+        </View>
+      ) : null}
+
       {taker === null ? (
         <Centered>
-          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Connect a wallet to buy</Text>
+          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+            {side === 'buy' ? 'Connect a wallet to buy' : 'Connect a wallet to sell'}
+          </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             Your wallet signs every trade. Pulse never holds your keys.
           </Text>
@@ -161,7 +201,9 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
         </Centered>
       ) : order.isError || !data ? (
         <Centered>
-          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Can’t buy right now</Text>
+          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+            {side === 'buy' ? 'Can’t buy right now' : 'Can’t sell right now'}
+          </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             {order.error instanceof ApiError ? order.error.message : 'Please try again.'}
           </Text>
@@ -170,17 +212,35 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
       ) : (
         <>
           <ScrollView contentContainerStyle={{ gap: 24, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 4 }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>You pay</Text>
-              <Text style={[text.titleXl, tabular, { color: colors.text }]}>{formatUsd(data.amountUsd)}</Text>
-              <Text style={[text.caption, { color: colors.textFaint }]}>in USDC</Text>
-            </View>
-            <View style={{ gap: 4 }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
-              <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                ≈ {formatTokenAmount(data.receiveAmount)} {symbol}
-              </Text>
-            </View>
+            {side === 'buy' ? (
+              <>
+                <View style={{ gap: 4 }}>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>You pay</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>{formatUsd(data.amountUsd)}</Text>
+                  <Text style={[text.caption, { color: colors.textFaint }]}>in USDC</Text>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
+                    ≈ {formatTokenAmount(data.receiveAmount)} {symbol}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={{ gap: 4 }}>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>You sell</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
+                    {formatTokenAmount(data.sellAmount ?? '0')} {symbol}
+                  </Text>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>≈ {formatUsd(data.amountUsd)}</Text>
+                  <Text style={[text.caption, { color: colors.textFaint }]}>in USDC</Text>
+                </View>
+              </>
+            )}
 
             <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
               <Row label="Jupiter fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
@@ -221,7 +281,9 @@ export function SwapFeatureReview({ amountUsd, mint, symbol }: { amountUsd: numb
                   ? 'Waiting for your wallet…'
                   : phase.kind === 'sending'
                     ? 'Sending…'
-                    : 'Confirm in wallet'
+                    : side === 'buy'
+                      ? 'Confirm in wallet'
+                      : `Sell ${percent === 100 ? 'all' : `${percent}%`} · confirm in wallet`
               }
               loading={busy}
               onPress={() => void confirm()}

@@ -2,31 +2,66 @@ import { Text, View } from 'react-native'
 
 import type { AlertItem } from '@/shared/api/types'
 import { timeAgo } from '@/shared/format'
-import { colors, text } from '@/shared/tokens'
+import { colors, radius, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 
-export function AlertRow({ alert, onPress }: { alert: AlertItem; onPress: () => void }) {
+/** One alert. Drop and liquidity alerts carry Sell buttons; the sell screen re-quotes on tap (PRODUCT T5). */
+export function AlertRow({
+  alert,
+  onPress,
+  onSell,
+}: {
+  alert: AlertItem
+  onPress: () => void
+  onSell: (percent: 50 | 100) => void
+}) {
+  return (
+    <View style={{ gap: 10, paddingVertical: 12 }}>
+      <AppPressable
+        accessibilityLabel={`${alert.title}. ${alert.caption}`}
+        onPress={onPress}
+        style={{ flexDirection: 'row', gap: 12, minHeight: 48 }}
+      >
+        <View
+          style={{
+            backgroundColor: alert.read ? 'transparent' : colors.accent,
+            borderRadius: 4,
+            height: 8,
+            marginTop: 7,
+            width: 8,
+          }}
+        />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>{alert.title}</Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            {alert.caption} · {timeAgo(alert.createdAt)}
+          </Text>
+        </View>
+      </AppPressable>
+      <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 20 }}>
+        <Pill label="Sell half" onPress={() => onSell(50)} />
+        <Pill label="Sell all" onPress={() => onSell(100)} />
+      </View>
+    </View>
+  )
+}
+
+function Pill({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <AppPressable
-      accessibilityLabel={`${alert.title}. ${alert.caption}`}
+      accessibilityLabel={label}
       onPress={onPress}
-      style={{ flexDirection: 'row', gap: 12, minHeight: 72, paddingVertical: 12 }}
+      style={{
+        alignItems: 'center',
+        borderColor: colors.textFaint,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        height: 36,
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+      }}
     >
-      <View
-        style={{
-          backgroundColor: alert.read ? 'transparent' : colors.accent,
-          borderRadius: 4,
-          height: 8,
-          marginTop: 7,
-          width: 8,
-        }}
-      />
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={[text.bodyStrong, { color: colors.text }]}>{alert.title}</Text>
-        <Text style={[text.caption, { color: colors.textMuted }]}>
-          {alert.caption} · {timeAgo(alert.createdAt)}
-        </Text>
-      </View>
+      <Text style={[text.label, { color: colors.text }]}>{label}</Text>
     </AppPressable>
   )
 }

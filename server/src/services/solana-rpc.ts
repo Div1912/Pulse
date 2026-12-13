@@ -27,3 +27,28 @@ export async function mintDecimals(mint: string): Promise<number> {
   decimalsCache.set(mint, decimals)
   return decimals
 }
+
+/** Raw (integer) amount of `mint` that `owner` holds across all of its token accounts, read live from the RPC. */
+export async function tokenBalanceRaw(owner: string, mint: string): Promise<bigint> {
+  const response = await fetch(env.solanaRpc, {
+    body: JSON.stringify({
+      id: 1,
+      jsonrpc: '2.0',
+      method: 'getTokenAccountsByOwner',
+      params: [owner, { mint }, { encoding: 'jsonParsed' }],
+    }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error(`RPC ${response.status}`)
+  const json = (await response.json()) as {
+    result?: { value?: { account: { data: { parsed?: { info?: { tokenAmount?: { amount?: string } } } } } }[] }
+  }
+  let total = 0n
+  for (const entry of json.result?.value ?? []) {
+    const amount = entry.account.data.parsed?.info?.tokenAmount?.amount
+    if (amount && /^\d+$/.test(amount)) total += BigInt(amount)
+  }
+  return total
+}

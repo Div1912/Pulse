@@ -89,7 +89,13 @@ export function AlertsFeatureHome() {
           }
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching}
-          renderItem={({ item }) => <AlertRow alert={item} onPress={() => router.push(ROUTES.token(item.mint))} />}
+          renderItem={({ item }) => (
+            <AlertRow
+              alert={item}
+              onPress={() => router.push(ROUTES.token(item.mint))}
+              onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}
+            />
+          )}
           showsVerticalScrollIndicator={false}
         />
       )}

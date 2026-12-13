@@ -1,0 +1,55 @@
+import { useStore } from '@nanostores/react'
+import { useRouter } from 'expo-router'
+import { Text, View } from 'react-native'
+
+import { $session } from '@/features/auth/session-store'
+import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
+import type { TokenDetail } from '@/shared/api/types'
+import { formatTokenAmount, formatUsd } from '@/shared/format'
+import { ROUTES } from '@/shared/routes'
+import { colors, radius, tabular, text } from '@/shared/tokens'
+import { AppPressable } from '@/shared/ui/pressable'
+
+/** "You hold" card with Sell half / Sell all. Shown only when the connected wallet holds this token. */
+export function TokenPosition({ token }: { token: TokenDetail }) {
+  const router = useRouter()
+  const wallet = useStore($session)?.user.wallet ?? null
+  const holding = usePortfolio(wallet).data?.holdings.find((h) => h.mint === token.mint)
+  if (!holding) return null
+
+  return (
+    <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 12, padding: 16 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={[text.headline, { color: colors.text }]}>You hold</Text>
+        <Text style={[text.headline, tabular, { color: colors.text }]}>{formatUsd(holding.valueUsd)}</Text>
+      </View>
+      <Text style={[text.caption, { color: colors.textMuted }]}>
+        {formatTokenAmount(holding.balance)} {token.symbol}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <SellPill label="Sell half" onPress={() => router.push(ROUTES.sell(token.mint, token.symbol, 50))} />
+        <SellPill label="Sell all" onPress={() => router.push(ROUTES.sell(token.mint, token.symbol, 100))} />
+      </View>
+    </View>
+  )
+}
+
+function SellPill({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        borderColor: colors.textFaint,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        flex: 1,
+        height: 44,
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={[text.label, { color: colors.text }]}>{label}</Text>
+    </AppPressable>
+  )
+}
