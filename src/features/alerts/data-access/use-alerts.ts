@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { $session } from '@/features/auth/session-store'
-import { enableAlerts, fetchAlerts, markAllRead } from '@/features/alerts/data-access/alerts-api'
+import { enableAlerts, fetchAlerts, markAllRead, patchAlertPrefs } from '@/features/alerts/data-access/alerts-api'
 import { getPushToken } from '@/features/alerts/data-access/push-token'
 import { requestAlertPermission } from '@/features/alerts/notification-permission'
 import type { AlertsResponse } from '@/shared/api/types'
@@ -35,5 +35,10 @@ export function useAlerts() {
 
   const readAll = useMutation({ mutationFn: () => markAllRead(token as string), onSuccess: set })
 
-  return { query, readAll, signedIn: token !== null, turnOn }
+  const setPrefs = useMutation({
+    mutationFn: (prefs: { drop?: boolean; pull?: boolean }) => patchAlertPrefs(token as string, prefs),
+    onSuccess: set,
+  })
+
+  return { query, readAll, setPrefs, signedIn: token !== null, turnOn }
 }

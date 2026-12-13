@@ -26,7 +26,7 @@ export function AlertsFeatureHome() {
 
   return (
     <Screen tabbed>
-      <AppHeader connected={signedIn} onWalletPress={signedIn ? undefined : () => router.push(ROUTES.connect)} />
+      <AppHeader connected={signedIn} />
       <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 }}>
         <Text style={[text.title, { color: colors.text }]}>Alerts</Text>
         {data?.enabled && data.unread > 0 ? (

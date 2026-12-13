@@ -141,6 +141,7 @@ export interface TokenInfoResponse {
 const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
 const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
+const fxCache = new TtlCache<{ 'usd-coin'?: { inr?: number } }>(5 * 60_000)
 const tradesCache = new TtlCache<TokenTradesResponse>(60_000)
 const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
@@ -195,4 +196,9 @@ export function topTraders(mint: string) {
 /** Last 300 trades of the past 24 h across all pools of a token (Analyst plan and above). */
 export function tokenTrades(mint: string) {
   return tradesCache.get(mint, () => cg<TokenTradesResponse>(`/onchain/networks/solana/tokens/${mint}/trades`))
+}
+
+/** Rupees per USDC (≈ per US dollar), refreshed every 5 min (PRODUCT §7.8). */
+export function inrPerUsdc() {
+  return fxCache.get('inr', () => cg('/simple/price?ids=usd-coin&vs_currencies=inr'))
 }

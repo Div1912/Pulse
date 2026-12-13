@@ -2,7 +2,15 @@ import { Hono } from 'hono'
 
 import type { AlertsResponse } from '../api-types'
 import { fail } from '../http'
-import { disableAlerts, enableAlerts, isEnabled, listAlerts, markAllRead } from '../services/alert-store'
+import {
+  alertPrefs,
+  disableAlerts,
+  enableAlerts,
+  isEnabled,
+  listAlerts,
+  markAllRead,
+  setAlertPrefs,
+} from '../services/alert-store'
 import { isExpoPushToken, sendPush } from '../services/push'
 import { walletFromRequest } from './auth'
 
@@ -22,6 +30,7 @@ function snapshot(user: string): AlertsResponse {
       type: a.type,
     })),
     enabled: isEnabled(user),
+    prefs: alertPrefs(user),
     unread: list.filter((a) => a.readAt === null).length,
   }
 }
@@ -55,5 +64,16 @@ alerts.post('/alerts/read-all', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
   markAllRead(user)
+  return c.json(snapshot(user))
+})
+
+alerts.patch('/alerts/prefs', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const body = (await c.req.json().catch(() => null)) as { drop?: unknown; pull?: unknown } | null
+  setAlertPrefs(user, {
+    drop: typeof body?.drop === 'boolean' ? body.drop : undefined,
+    pull: typeof body?.pull === 'boolean' ? body.pull : undefined,
+  })
   return c.json(snapshot(user))
 })

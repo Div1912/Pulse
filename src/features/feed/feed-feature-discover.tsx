@@ -1,11 +1,10 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Alert, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 
-import { $session, clearSession, updatePrefs } from '@/features/auth/session-store'
+import { $session } from '@/features/auth/session-store'
 import { SmartMoneyContent } from '@/features/smart/smart-feature-content'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
@@ -22,30 +21,9 @@ import { Screen } from '@/shared/ui/screen'
 export function FeedFeatureDiscover() {
   const router = useRouter()
   const session = useStore($session)
-  const { disconnect } = useMobileWallet()
   const [tab, setTab] = useState<FeedTab>('trending')
   const feed = useFeed(tab === 'smart' ? 'trending' : tab)
   const signedIn = session !== null
-
-  async function signOut() {
-    await clearSession()
-    updatePrefs({ guest: false })
-    try {
-      await disconnect()
-    } catch {
-      // wallet already disconnected
-    }
-    router.replace(ROUTES.welcome)
-  }
-
-  // Temporary until the account sheet (S14) exists.
-  function onWalletPress() {
-    if (!signedIn) return router.push(ROUTES.connect)
-    Alert.alert('Wallet', 'Signed in with your wallet.', [
-      { style: 'cancel', text: 'Close' },
-      { onPress: () => void signOut(), style: 'destructive', text: 'Sign out' },
-    ])
-  }
 
   const openToken = useCallback((card: FeedCard) => router.push(ROUTES.token(card.mint)), [router])
 
@@ -54,7 +32,7 @@ export function FeedFeatureDiscover() {
 
   return (
     <Screen tabbed>
-      <AppHeader connected={signedIn} onWalletPress={onWalletPress} />
+      <AppHeader connected={signedIn} />
       <FeedTabs onChange={setTab} value={tab} />
 
       <View style={{ flex: 1 }}>

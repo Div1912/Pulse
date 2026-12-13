@@ -1,7 +1,7 @@
 import { buildAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, recordLiquidity } from './liquidity-history'
-import { addAlert, pushTokenOf, recentFor, watchedUsers } from './alert-store'
+import { addAlert, alertPrefs, pushTokenOf, recentFor, watchedUsers } from './alert-store'
 import { recordPrice, priceSamples } from './price-history'
 import { sendPush } from './push'
 import { num } from './token-safety'
@@ -12,6 +12,7 @@ const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 async function checkUser(user: string) {
   const balances = (await walletBalances(user)).value.data.attributes.balances
   const now = Date.now()
+  const prefs = alertPrefs(user)
 
   for (const b of balances) {
     const valueUsd = num(b.value_usd)
@@ -20,7 +21,7 @@ async function checkUser(user: string) {
     if (price === null) continue
 
     recordPrice(b.address, price, now)
-    const drop = priceDrop(priceSamples(b.address), now)
+    const drop = prefs.drop ? priceDrop(priceSamples(b.address), now) : null
 
     let pullPct: number | null = null
     try {
@@ -35,7 +36,7 @@ async function checkUser(user: string) {
       pullPct = null
     }
 
-    const alert = buildAlert({ drop, pullPct, symbol: b.symbol, valueUsd })
+    const alert = buildAlert({ drop, pullPct: prefs.pull ? pullPct : null, symbol: b.symbol, valueUsd })
     if (!alert) continue
     const earlier = recentFor(user, b.address).map((a) => ({ at: a.at, type: a.type }))
     if (inCooldown(earlier, alert.type, now)) continue

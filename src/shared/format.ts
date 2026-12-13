@@ -61,3 +61,14 @@ export function timeAgo(iso: string, now = Date.now()) {
   if (hours < 24) return `${hours} h ago`
   return `${Math.floor(hours / 24)} d ago`
 }
+
+/** "₹1,23,456" (Indian grouping). Two decimals under ₹100, none above. */
+export function formatInr(n: number) {
+  const abs = Math.abs(n)
+  return `₹${abs.toLocaleString('en-IN', abs < 100 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`
+}
+
+/** Shows a USD amount in the chosen currency. Without a rate it stays in dollars rather than guess one. */
+export function formatMoney(usd: number, currency: Currency, inrPerUsd: number | null) {
+  return currency === 'INR' && inrPerUsd !== null ? formatInr(usd * inrPerUsd) : formatUsd(usd)
+}

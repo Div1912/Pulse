@@ -23,7 +23,7 @@ export interface StoredAlert {
 
 interface Db {
   /** Wallets that turned alerts on; the push token is null when the build cannot receive pushes. */
-  enabled: Record<string, { pushToken: string | null }>
+  enabled: Record<string, { pushToken: string | null; drop?: boolean; pull?: boolean }>
   alerts: StoredAlert[]
 }
 
@@ -50,7 +50,21 @@ export const pushTokenOf = (user: string) => load().enabled[user]?.pushToken ?? 
 
 export function enableAlerts(user: string, pushToken: string | null) {
   const existing = load().enabled[user]
-  load().enabled[user] = { pushToken: pushToken ?? existing?.pushToken ?? null }
+  load().enabled[user] = { ...existing, pushToken: pushToken ?? existing?.pushToken ?? null }
+  save()
+}
+
+/** Held-token drop (N1) and liquidity pull (N2) switches; both on until the user turns one off. */
+export const alertPrefs = (user: string) => ({
+  drop: load().enabled[user]?.drop !== false,
+  pull: load().enabled[user]?.pull !== false,
+})
+
+export function setAlertPrefs(user: string, patch: { drop?: boolean; pull?: boolean }) {
+  const entry = load().enabled[user]
+  if (!entry) return
+  if (typeof patch.drop === 'boolean') entry.drop = patch.drop
+  if (typeof patch.pull === 'boolean') entry.pull = patch.pull
   save()
 }
 

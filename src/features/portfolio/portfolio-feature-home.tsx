@@ -10,9 +10,10 @@ import { PositionRow } from '@/features/portfolio/ui/portfolio-ui-position'
 import { HoldingRow } from '@/features/portfolio/ui/portfolio-ui-row'
 import { ApiError } from '@/shared/api/client'
 import type { Holding, Position } from '@/shared/api/types'
-import { formatChange, formatUsd } from '@/shared/format'
+import { formatChange } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, tabular, text } from '@/shared/tokens'
+import { useMoney } from '@/shared/use-money'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { Screen } from '@/shared/ui/screen'
@@ -26,12 +27,13 @@ export function PortfolioFeatureHome() {
   const openToken = useCallback((holding: Holding) => router.push(ROUTES.token(holding.mint)), [router])
   const openPosition = useCallback((position: Position) => router.push(ROUTES.token(position.mint)), [router])
 
+  const money = useMoney()
   const data = portfolio.data
   const up = (data?.change24hUsd ?? 0) >= 0
 
   return (
     <Screen tabbed>
-      <AppHeader connected={wallet !== null} onWalletPress={wallet ? undefined : () => router.push(ROUTES.connect)} />
+      <AppHeader connected={wallet !== null} />
 
       {wallet === null ? (
         <Centered>
@@ -73,12 +75,12 @@ export function PortfolioFeatureHome() {
           ListHeaderComponent={
             <View style={{ gap: 4, paddingBottom: 20, paddingTop: 8 }}>
               <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 40, lineHeight: 46 }]}>
-                {formatUsd(data.totalValueUsd)}
+                {money(data.totalValueUsd)}
               </Text>
               {data.change24hUsd !== null && data.change24hPct !== null ? (
                 <Text style={[text.body, tabular, { color: up ? colors.up : colors.down }]}>
                   {up ? '+' : '−'}
-                  {formatUsd(data.change24hUsd)} ({formatChange(data.change24hPct)}){' '}
+                  {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)}){' '}
                   <Text style={{ color: colors.textMuted }}>24h</Text>
                 </Text>
               ) : null}
@@ -87,7 +89,7 @@ export function PortfolioFeatureHome() {
                   Pulse trades all-time{' '}
                   <Text style={{ color: data.allTimePnlUsd >= 0 ? colors.up : colors.down }}>
                     {data.allTimePnlUsd >= 0 ? '+' : '−'}
-                    {formatUsd(Math.abs(data.allTimePnlUsd))}
+                    {money(Math.abs(data.allTimePnlUsd))}
                   </Text>
                 </Text>
               ) : null}

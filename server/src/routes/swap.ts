@@ -7,7 +7,9 @@ import { priceCheck } from '../rules/price-check'
 import { tokenPools } from '../services/coingecko/rest'
 import { execute, getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
 import { mintDecimals, tokenBalanceRaw } from '../services/solana-rpc'
-import { logTrade } from '../services/trade-store'
+import { lossLimitReached } from '../rules/loss-limit'
+import { logTrade, tradesOf } from '../services/trade-store'
+import { findUser } from '../services/user-store'
 import { num } from '../services/token-safety'
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -42,6 +44,11 @@ swap.post('/swap/order', async (c) => {
   if (!BASE58.test(mint) || !BASE58.test(taker)) return fail(c, 400, 'bad_request', 'Missing token or wallet address.')
   if (!Number.isFinite(amountUsd) || amountUsd < MIN_USD || amountUsd > MAX_USD) {
     return fail(c, 400, 'bad_amount', `Choose an amount between $${MIN_USD} and $${MAX_USD}.`)
+  }
+
+  const limit = findUser(taker)?.lossLimitUsd ?? null
+  if (lossLimitReached(tradesOf(taker), limit, Date.now())) {
+    return fail(c, 403, 'loss_limit', 'Daily loss limit reached. Buys resume at midnight. Selling still works.')
   }
 
   try {

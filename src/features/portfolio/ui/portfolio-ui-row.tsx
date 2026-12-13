@@ -2,8 +2,9 @@ import { memo } from 'react'
 import { Text, View } from 'react-native'
 
 import type { Holding } from '@/shared/api/types'
-import { formatChange, formatTokenAmount, formatUsd, formatUsdPrice } from '@/shared/format'
+import { formatChange, formatTokenAmount, formatUsdPrice } from '@/shared/format'
 import { colors, tabular, text } from '@/shared/tokens'
+import { useMoney } from '@/shared/use-money'
 import { AppPressable } from '@/shared/ui/pressable'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -15,12 +16,13 @@ export const HoldingRow = memo(function HoldingRow({
   holding: Holding
   onPress: (holding: Holding) => void
 }) {
+  const money = useMoney()
   const change = holding.change24hPct
   const changeColor = change === null || change === 0 ? colors.textMuted : change > 0 ? colors.up : colors.down
 
   return (
     <AppPressable
-      accessibilityLabel={`${holding.symbol}, ${formatUsd(holding.valueUsd)}`}
+      accessibilityLabel={`${holding.symbol}, ${money(holding.valueUsd)}`}
       onPress={() => onPress(holding)}
       style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 72, paddingVertical: 12 }}
     >
@@ -36,7 +38,7 @@ export const HoldingRow = memo(function HoldingRow({
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
-        <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{formatUsd(holding.valueUsd)}</Text>
+        <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{money(holding.valueUsd)}</Text>
         <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.textMuted }]}>
           {formatTokenAmount(holding.balance)} {holding.symbol}
         </Text>

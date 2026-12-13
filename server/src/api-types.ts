@@ -221,6 +221,14 @@ export interface AlertItem {
 export interface AlertsResponse {
   /** False until the user turns alerts on; the engine only watches wallets that did. */
   enabled: boolean
+  /** Which alert types are on: held-token drops (N1) and liquidity pulls (N2). */
+  prefs: { drop: boolean; pull: boolean }
   alerts: AlertItem[]
   unread: number
+}
+
+export interface FxResponse {
+  /** Rupees per US dollar (USDC), from CoinGecko. */
+  inrPerUsd: number
+  updatedAt: string
 }

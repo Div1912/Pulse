@@ -1,6 +1,8 @@
 import { Wallet } from 'lucide-react-native'
+import { useRouter } from 'expo-router'
 import { Text, View } from 'react-native'
 
+import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 
@@ -29,11 +31,14 @@ export function WalletPill({ connected, onPress }: { connected: boolean; onPress
   )
 }
 
+/** The wallet pill opens the account sheet (S14) when signed in, and Connect otherwise. */
 export function AppHeader({ connected, onWalletPress }: { connected: boolean; onWalletPress?: () => void }) {
+  const router = useRouter()
+  const press = onWalletPress ?? (() => router.push(connected ? ROUTES.account : ROUTES.connect))
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', height: 56, justifyContent: 'space-between' }}>
       <Text style={[text.titleXl, { color: colors.text }]}>Pulse</Text>
-      <WalletPill connected={connected} onPress={onWalletPress} />
+      <WalletPill connected={connected} onPress={press} />
     </View>
   )
 }
