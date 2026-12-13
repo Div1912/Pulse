@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 
+import { fail, upstreamDown } from '../http'
+
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
 import { assess, num } from '../services/token-safety'
 import {
@@ -71,7 +73,7 @@ export const market = new Hono()
 
 market.get('/feed', async (c) => {
   const tab = (c.req.query('tab') ?? 'trending') as FeedTab
-  if (tab !== 'trending' && tab !== 'new' && tab !== 'smart') return c.json({ error: 'bad_tab' }, 400)
+  if (tab !== 'trending' && tab !== 'new' && tab !== 'smart') return fail(c, 400, 'bad_tab', 'Unknown feed tab.')
 
   // Smart money is built in a later phase (P8): an honest empty list until then.
   if (tab === 'smart') {
@@ -84,6 +86,6 @@ market.get('/feed', async (c) => {
     return c.json({ cards, tab, updatedAt: new Date(pools.at).toISOString() } satisfies FeedResponse)
   } catch (error) {
     console.error('feed failed', error)
-    return c.json({ error: 'upstream_unavailable' }, 502)
+    return upstreamDown(c)
   }
 })

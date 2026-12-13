@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { env } from './env'
 import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
+import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
 
 const app = new Hono()
@@ -13,5 +14,6 @@ app.get('/time', (c) => c.json({ now: Date.now() }))
 app.route('/', market)
 app.route('/', tokens)
 app.route('/', portfolio)
+app.route('/', swap)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))

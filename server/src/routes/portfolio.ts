@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 
+import { fail, upstreamDown } from '../http'
+
 import type { Holding, PortfolioResponse } from '../api-types'
 import { walletBalances } from '../services/coingecko/rest'
 import { num } from '../services/token-safety'
@@ -11,7 +13,7 @@ export const portfolio = new Hono()
 
 portfolio.get('/portfolio/:address', async (c) => {
   const address = c.req.param('address')
-  if (!ADDRESS.test(address)) return c.json({ error: 'bad_address' }, 400)
+  if (!ADDRESS.test(address)) return fail(c, 400, 'bad_address', 'That is not a valid wallet address.')
 
   try {
     const res = await walletBalances(address)
@@ -52,6 +54,6 @@ portfolio.get('/portfolio/:address', async (c) => {
     } satisfies PortfolioResponse)
   } catch (error) {
     console.error('portfolio failed', error)
-    return c.json({ error: 'upstream_unavailable' }, 502)
+    return upstreamDown(c)
   }
 })

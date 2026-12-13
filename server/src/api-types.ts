@@ -90,3 +90,28 @@ export interface PortfolioResponse {
   holdings: Holding[]
   updatedAt: string
 }
+
+export interface SwapOrder {
+  requestId: string
+  /** Base64 transaction for the wallet to sign. */
+  transaction: string
+  mint: string
+  amountUsd: number
+  /** Tokens received, exact decimal text (from Jupiter's out amount and the mint's decimals). */
+  receiveAmount: string
+  /** What Jupiter will charge per token, and what CoinGecko says it is worth. */
+  jupiterPriceUsd: number
+  coingeckoPriceUsd: number
+  diffPct: number
+  router: string | null
+  /** Jupiter's own swap fee in percent, when it reports one. Pulse adds no fee. */
+  feePct: number | null
+  /** Ms epoch after which the quote should be re-requested. */
+  quoteExpiresAt: number
+}
+
+export interface SwapResult {
+  status: 'success' | 'failed'
+  signature: string | null
+  message: string | null
+}

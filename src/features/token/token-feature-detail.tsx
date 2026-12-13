@@ -93,7 +93,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
 
           <TokenChart closes={closes} color={color} empty={chartEmpty} onRange={setRange} range={range} />
           <TokenStats token={token.data} />
-          <TokenBuy />
+          <TokenBuy token={token.data} />
 
           <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
             Data by CoinGecko ·{' '}

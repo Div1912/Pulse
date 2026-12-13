@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 
+import { fail, upstreamDown } from '../http'
+
 import type { ChartRange, ChartResponse, TokenDetail } from '../api-types'
 import { buildChecklist } from '../rules/checklist'
 import { poolOhlcv, tokenInfo, tokenPools } from '../services/coingecko/rest'
@@ -29,11 +31,11 @@ export const tokens = new Hono()
 
 tokens.get('/tokens/:mint', async (c) => {
   const mint = c.req.param('mint')
-  if (!MINT.test(mint)) return c.json({ error: 'bad_mint' }, 400)
+  if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
 
   try {
     const main = await mainPool(mint)
-    if (!main) return c.json({ error: 'not_found' }, 404)
+    if (!main) return fail(c, 404, 'not_found', 'No market found for this token.')
     const info = await tokenInfo(mint).catch(() => null)
     const { input, result } = assess({ info, mint, pool: main.pool, poolFetchedAt: main.at })
     const attrs = info?.value.data.attributes
@@ -61,26 +63,26 @@ tokens.get('/tokens/:mint', async (c) => {
     return c.json(detail)
   } catch (error) {
     console.error('token failed', error)
-    return c.json({ error: 'upstream_unavailable' }, 502)
+    return upstreamDown(c)
   }
 })
 
 tokens.get('/tokens/:mint/ohlcv', async (c) => {
   const mint = c.req.param('mint')
   const range = (c.req.query('tf') ?? '1h') as ChartRange
-  if (!MINT.test(mint)) return c.json({ error: 'bad_mint' }, 400)
+  if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
   const spec = RANGES[range]
-  if (!spec) return c.json({ error: 'bad_range' }, 400)
+  if (!spec) return fail(c, 400, 'bad_range', 'Unknown chart range.')
 
   try {
     const main = await mainPool(mint)
-    if (!main) return c.json({ error: 'not_found' }, 404)
+    if (!main) return fail(c, 404, 'not_found', 'No market found for this token.')
     const ohlcv = await poolOhlcv(main.pool.address, spec.timeframe, spec.aggregate, spec.limit)
     // CoinGecko returns newest first; charts want oldest first.
     const candles = [...ohlcv.value.data.attributes.ohlcv_list].reverse()
     return c.json({ candles, range, updatedAt: new Date(ohlcv.at).toISOString() } satisfies ChartResponse)
   } catch (error) {
     console.error('ohlcv failed', error)
-    return c.json({ error: 'upstream_unavailable' }, 502)
+    return upstreamDown(c)
   }
 })

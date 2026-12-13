@@ -1,18 +1,23 @@
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 
+import { DangerConfirm } from '@/features/token/ui/token-ui-danger'
+import type { TokenDetail } from '@/shared/api/types'
+import { ROUTES } from '@/shared/routes'
 import { colors, tabular, text } from '@/shared/tokens'
 import { PrimaryButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 
 const AMOUNTS: readonly Choice<number>[] = [10, 20, 50, 100].map((n) => ({ id: String(n), label: `$${n}`, value: n }))
 
-/**
- * Buy amount + Review. Review opens the receipt (S6) once the swap flow is built; until then the button stays
- * off and says so, rather than pretending to trade.
- */
-export function TokenBuy() {
+/** Buy amount + Review. A Danger label asks once more (S7) before the receipt (S6). */
+export function TokenBuy({ token }: { token: TokenDetail }) {
+  const router = useRouter()
   const [amount, setAmount] = useState(20)
+  const [confirmDanger, setConfirmDanger] = useState(false)
+
+  const review = () => router.push(ROUTES.review(token.mint, token.symbol, amount))
 
   return (
     <View style={{ gap: 14 }}>
@@ -22,10 +27,19 @@ export function TokenBuy() {
         <Text style={[text.body, { color: colors.textMuted }]}>Pulse fee</Text>
         <Text style={[text.body, tabular, { color: colors.text }]}>$0.00</Text>
       </View>
-      <PrimaryButton disabled label={`Review buy · $${amount}`} onPress={() => undefined} />
-      <Text style={[text.caption, { color: colors.textFaint, textAlign: 'center' }]}>
-        Buying turns on in the next update.
-      </Text>
+      <PrimaryButton
+        label={`Review buy · $${amount}`}
+        onPress={() => (token.label === 'danger' ? setConfirmDanger(true) : review())}
+      />
+      <DangerConfirm
+        onBuyAnyway={() => {
+          setConfirmDanger(false)
+          review()
+        }}
+        onCancel={() => setConfirmDanger(false)}
+        reason={token.reason}
+        visible={confirmDanger}
+      />
     </View>
   )
 }

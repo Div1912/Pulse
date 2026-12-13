@@ -4,6 +4,8 @@ import type { Href } from 'expo-router'
 export const ROUTES = {
   connect: '/connect' as Href,
   discover: '/discover' as Href,
+  review: (mint: string, symbol: string, amountUsd: number) =>
+    `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}` as Href,
   setup: '/setup' as Href,
   signIn: '/sign-in' as Href,
   token: (mint: string) => `/token/${mint}` as Href,
