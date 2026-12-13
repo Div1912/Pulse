@@ -17,10 +17,11 @@ import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
+import { creditNow, startCreditWatch } from './services/coingecko/usage'
 
 const app = new Hono()
 
-app.get('/health', (c) => c.json({ ok: true }))
+app.get('/health', (c) => c.json({ coingeckoCredits: creditNow(), ok: true }))
 app.get('/time', (c) => c.json({ now: Date.now() }))
 app.route('/', auth)
 app.route('/', market)
@@ -42,6 +43,7 @@ serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server 
 
 startAlertEngine()
 startPredictSettle()
+startCreditWatch()
 
 // A deploy sends SIGTERM: write any change that is still waiting before the process ends.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

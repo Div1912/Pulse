@@ -17,6 +17,7 @@ import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
 import { startOhlcvStream } from './coingecko/ohlcv-stream'
+import { onCreditLevel } from './coingecko/usage'
 import { TokenStream, type TokenTick } from './coingecko/stream'
 import { TradeStream, type LiveTrade } from './coingecko/trade-stream'
 import { isWhale, whaleAlert } from '../rules/trade-alerts'
@@ -359,6 +360,24 @@ export function startAlertEngine() {
     startOhlcvStream(env.coingeckoKey)
     tradeStream = new TradeStream(env.coingeckoKey, onTrade)
     tradeStream.start()
+    // Streams cost credits per message: pause them when the month is nearly used up, resume when there is room.
+    const ohlcv = startOhlcvStream(env.coingeckoKey)
+    let paused = false
+    onCreditLevel((level) => {
+      if (level === 'critical' && !paused) {
+        paused = true
+        stream?.stop()
+        tradeStream?.stop()
+        ohlcv.stop()
+        console.log('CoinGecko credits nearly used up: live streams paused, 60 s polls continue')
+      } else if (level !== 'critical' && paused) {
+        paused = false
+        stream?.start()
+        tradeStream?.start()
+        ohlcv.start()
+        console.log('CoinGecko credits OK again: live streams resumed')
+      }
+    })
     console.log('Alerts: live trades (whale sells / buys, followed-wallet buys) from the CoinGecko WebSocket')
     console.log('Alerts: live prices from the CoinGecko WebSocket, 60 s poll as backup')
     console.log('Predict: live candles from the CoinGecko WebSocket')

@@ -65,7 +65,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Held-token price / liquidity alerts from the CoinGecko **WebSocket** `OnchainSimpleTokenPrice` (live price + most-liquid-pool reserve), checked the moment a tick arrives; 60 s REST poll kept as the backup (plan §08)
 - [x] 🧪 `OnchainTrade` WebSocket on held tokens' pools and the pools smart wallets trade (≤ 100): whale sell / whale buy alerts on held tokens (one trade ≥ $10k and ≥ 2% of pool liquidity, "$KITE whale sold $25k · 5% of the pool · you hold $40", Sell half / Sell all), and followed-wallet buys alerted the moment they land (the 60 s poll skips buys already alerted live)
 - [x] 🧪 CoinGecko WebSocket client on the server (`wss://stream.coingecko.com/v1`, up to 100 tokens, reconnect with backoff; paid plan only)
-- [ ] ❌ Credit usage watched with `/key`
+- [x] 🧪 Credit usage watched with CoinGecko `/key` every 15 min (paid plan): logged, shown on `/health` (plan and % used only), and at ≥ 95% of the month the live WebSocket streams pause (REST polls continue) and resume when there is room
 - [ ] 🧪 Held-token alert arrives within 10 s; followed-wallet buy within 60 s; Sell half opens a ready sell (fingerprint)
 
 ## 6. Live profit, widget, share card (plan §04 #6, §05)
