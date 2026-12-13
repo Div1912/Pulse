@@ -491,3 +491,33 @@ export async function fillOf(wallet: string, market: PerpMarket, signature: stri
     { baseLotsDecimals: market.baseLotsDecimals, makerFee: market.makerFee, takerFee: market.takerFee },
   )
 }
+
+const CANDLE_SPECS = {
+  '1d': { frame: '15m', n: 96, stepMs: 15 * 60_000 },
+  '1h': { frame: '1m', n: 60, stepMs: 60_000 },
+  '30d': { frame: '1h', n: 720, stepMs: 3_600_000 },
+  '4h': { frame: '5m', n: 48, stepMs: 5 * 60_000 },
+  '7d': { frame: '1h', n: 168, stepMs: 3_600_000 },
+} as const
+
+export const isCandleRange = (r: string): r is keyof typeof CANDLE_SPECS => r in CANDLE_SPECS
+
+/** Phoenix candles for a chart, oldest first: [unixSeconds, open, high, low, close, volume]. */
+export async function perpCandles(symbol: string, range: keyof typeof CANDLE_SPECS) {
+  const spec = CANDLE_SPECS[range]
+  const end = Date.now()
+  const rows = await client.api.candles().getCandles(symbol, {
+    endTime: end,
+    limit: spec.n,
+    startTime: end - spec.n * spec.stepMs,
+    timeframe: spec.frame,
+  })
+  const candles: [number, number, number, number, number, number][] = []
+  for (const r of rows) {
+    const t = r.time > 1e12 ? Math.floor(r.time / 1000) : r.time
+    if ([t, r.open, r.high, r.low, r.close].every((n) => Number.isFinite(n)) && r.close > 0) {
+      candles.push([t, r.open, r.high, r.low, r.close, r.volume ?? 0])
+    }
+  }
+  return candles.sort((a, b) => a[0] - b[0])
+}

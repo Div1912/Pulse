@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 
 import type {
+  ChartResponse,
   PerpAccountResponse,
   PerpMarketsResponse,
   PerpMarketView,
@@ -47,6 +48,8 @@ import {
   buildOpen,
   buildRegister,
   buildWithdraw,
+  isCandleRange,
+  perpCandles,
   perpMarket,
   perpMarkets,
   PhoenixInputError,
@@ -128,6 +131,20 @@ function feesThisMonth(wallet: string, now: number): number {
 }
 
 const prefsView = (wallet: string): PerpPrefsView => ({ ...perpPrefsOf(wallet), budgets: [...FEE_BUDGETS] })
+
+perps.get('/perps/candles', async (c) => {
+  const symbol = c.req.query('symbol') ?? ''
+  const range = c.req.query('tf') ?? '1h'
+  if (!isCandleRange(range)) return fail(c, 400, 'bad_range', 'Unknown chart range.')
+  try {
+    const market = await perpMarket(symbol)
+    if (!market) return fail(c, 404, 'unknown_market', 'Unknown Phoenix market.')
+    const candles = await perpCandles(market.symbol, range)
+    return c.json({ candles, range, updatedAt: new Date().toISOString() } satisfies ChartResponse)
+  } catch (error) {
+    return phoenixDown(c, error)
+  }
+})
 
 perps.get('/perps/markets', async (c) => {
   try {

@@ -44,6 +44,8 @@ vi.mock('../services/phoenix', () => ({
   buildOpen: (a: unknown) => buildOpen(a),
   buildRegister: async () => 'tx',
   buildWithdraw: async () => 'tx',
+  isCandleRange: (r: string) => ['1h', '4h', '1d', '7d', '30d'].includes(r),
+  perpCandles: async () => [[1, 1, 2, 0.5, 1.5, 3]],
   perpMarket: async (s: string) => (s === 'SOL' ? SOL : null),
   perpMarkets: async () => [SOL],
   PhoenixInputError: class extends Error {},
@@ -102,6 +104,14 @@ describe('perps routes', () => {
     expect(logged).toHaveLength(1)
     expect(committed).toEqual([q.requestId])
     expect((await post('/perps/submit', { requestId: q.requestId, signedTransaction: 'signed' })).status).toBe(410)
+  })
+
+  it('serves chart candles and rejects unknown ranges and markets', async () => {
+    const ok = await perps.request('/perps/candles?symbol=SOL&tf=1h')
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).candles).toHaveLength(1)
+    expect((await perps.request('/perps/candles?symbol=SOL&tf=9y')).status).toBe(400)
+    expect((await perps.request('/perps/candles?symbol=NOPE&tf=1h')).status).toBe(404)
   })
 
   it('checks the wallet before a deposit', async () => {
