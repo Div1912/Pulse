@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 
+import { ChevronRight, Zap } from 'lucide-react-native'
 import { $session } from '@/features/auth/session-store'
 import { SmartMoneyContent } from '@/features/smart/smart-feature-content'
 import { useFeed } from '@/features/feed/data-access/use-feed'
@@ -12,9 +13,10 @@ import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
 import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
-import { colors, text } from '@/shared/tokens'
+import { colors, radius, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { TextButton } from '@/shared/ui/button'
+import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
 /** T1 Discover: Trending / New / Smart money. Rows open the token screen once it exists (next screen). */
@@ -33,6 +35,24 @@ export function FeedFeatureDiscover() {
   return (
     <Screen tabbed>
       <AppHeader connected={signedIn} />
+      <AppPressable
+        accessibilityLabel="Open Predict"
+        onPress={() => router.push(ROUTES.predictHub)}
+        style={{
+          alignItems: 'center',
+          backgroundColor: colors.surface,
+          borderRadius: radius.card,
+          flexDirection: 'row',
+          gap: 12,
+          marginBottom: 8,
+          minHeight: 52,
+          paddingHorizontal: 14,
+        }}
+      >
+        <Zap color={colors.accent} size={20} />
+        <Text style={[text.bodyStrong, { color: colors.text, flex: 1 }]}>Predict · call the next candle</Text>
+        <ChevronRight color={colors.textFaint} size={20} />
+      </AppPressable>
       <FeedTabs onChange={setTab} value={tab} />
 
       <View style={{ flex: 1 }}>

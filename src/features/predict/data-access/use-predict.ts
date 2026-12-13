@@ -69,3 +69,16 @@ export function usePredictCandles(mint: string, tf: PredictTf) {
     staleTime: 0,
   })
 }
+
+/** Streak, points, weekly rank and recent calls of the signed-in user. Off while signed out. */
+export function usePredictMe() {
+  const session = useStore($session)
+  const token = session && !session.user.local ? session.token : null
+  return useQuery({
+    enabled: token !== null,
+    queryFn: () => fetchPredictMe(token as string),
+    queryKey: ['predict-me'],
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  })
+}
