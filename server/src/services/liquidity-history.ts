@@ -19,3 +19,10 @@ export function liquidityChange1h(pool: string): number | null {
   if (!oldest || !latest || oldest.usd <= 0 || latest.at - oldest.at < MIN_SPAN_MS) return null
   return ((latest.usd - oldest.usd) / oldest.usd) * 100
 }
+
+/** % change from about an hour ago to `usd` right now (a live reading not yet stored), or null under ~50 min of history. */
+export function liquidityChangeLive(pool: string, usd: number, at = Date.now()): number | null {
+  const oldest = snapshots.get(pool)?.[0]
+  if (!oldest || oldest.usd <= 0 || at - oldest.at < MIN_SPAN_MS) return null
+  return ((usd - oldest.usd) / oldest.usd) * 100
+}

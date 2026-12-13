@@ -6,7 +6,9 @@ import { buildSummary, isSummaryTime, istDay } from '../rules/summary'
 import { followedBuys } from './smart-money'
 import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
-import { liquidityChange1h, recordLiquidity } from './liquidity-history'
+import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
+import { TokenStream, type TokenTick } from './coingecko/stream'
+import { env } from '../env'
 import {
   addAlert,
   alertPrefs,
@@ -25,47 +27,76 @@ import { num } from './token-safety'
 const TICK_MS = 60_000
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 
+/** What each watched user holds (from the last poll), so live price ticks can be checked against it. */
+interface Held {
+  symbol: string
+  valueUsd: number
+  /** Price when `valueUsd` was read, to scale the value with live prices. */
+  priceUsd: number
+}
+const held = new Map<string, Map<string, Held>>()
+
+/**
+ * One held token at one price: exits (TP / SL / trailing), the −15 % drop and the liquidity pull. Called by the 60 s
+ * poll and by every live tick from the CoinGecko stream; cooldowns and one-shot exits keep it from firing twice.
+ */
+function evaluate(user: string, mint: string, h: Held, price: number, pullPct: number | null, now: number) {
+  const prefs = alertPrefs(user)
+  const valueUsd = h.priceUsd > 0 ? (h.valueUsd * price) / h.priceUsd : h.valueUsd
+
+  // Exit alerts fire once, at the price targets the person set; the sell itself is their tap.
+  const exit = activeExit(user, mint)
+  const peak = exit ? nextPeak(exit.peakPriceUsd ?? exit.basePriceUsd, price) : 0
+  if (exit) setPeak(user, mint, peak)
+  const fixed = exit ? hit({ slPriceUsd: exit.slPriceUsd, tpPriceUsd: exit.tpPriceUsd }, price) : null
+  const reached = fixed ?? (exit && trailHit(peak, price, exit.trailPct ?? null) ? ('trail' as const) : null)
+  if (exit && reached) {
+    markHit(user, mint, reached)
+    const text = exitAlertText(reached, h.symbol, exit.tpPct, exit.slPct, exit.trailPct ?? null)
+    addAlert({ ...text, at: now, mint, symbol: h.symbol, type: reached === 'tp' ? 'take_profit' : 'stop_loss', user })
+    const to = pushTokenOf(user)
+    if (to)
+      void sendPush({
+        body: text.caption,
+        categoryId: 'held_drop',
+        data: { mint, symbol: h.symbol },
+        title: text.title,
+        to,
+      })
+  }
+
+  // The live price counts as the newest sample even when history keeps one sample per 30 s.
+  const drop = prefs.drop ? priceDrop([...priceSamples(mint), { at: now, price }], now) : null
+  const alert = buildAlert({ drop, pullPct: prefs.pull ? pullPct : null, symbol: h.symbol, valueUsd })
+  if (!alert) return
+  const earlier = recentFor(user, mint).map((a) => ({ at: a.at, type: a.type }))
+  if (inCooldown(earlier, alert.type, now)) return
+
+  addAlert({ ...alert, at: now, mint, symbol: h.symbol, user })
+  const to = pushTokenOf(user)
+  if (to)
+    void sendPush({
+      body: alert.caption,
+      categoryId: 'held_drop',
+      data: { mint, symbol: h.symbol },
+      title: alert.title,
+      to,
+    })
+}
+
 async function checkUser(user: string) {
   const balances = (await walletBalances(user)).value.data.attributes.balances
   const now = Date.now()
-  const prefs = alertPrefs(user)
+  const mine = new Map<string, Held>()
 
   for (const b of balances) {
     const valueUsd = num(b.value_usd)
     const price = num(b.price_usd)
     if (b.token_type !== 'spl' || b.address === WRAPPED_SOL || valueUsd === null || valueUsd < MIN_HELD_USD) continue
     if (price === null) continue
-
+    const h: Held = { priceUsd: price, symbol: b.symbol, valueUsd }
+    mine.set(b.address, h)
     recordPrice(b.address, price, now)
-
-    // Exit alerts fire once, at the price targets the person set; the sell itself is their tap.
-    const exit = activeExit(user, b.address)
-    const peak = exit ? nextPeak(exit.peakPriceUsd ?? exit.basePriceUsd, price) : 0
-    if (exit) setPeak(user, b.address, peak)
-    const fixed = exit ? hit({ slPriceUsd: exit.slPriceUsd, tpPriceUsd: exit.tpPriceUsd }, price) : null
-    const reached = fixed ?? (exit && trailHit(peak, price, exit.trailPct ?? null) ? ('trail' as const) : null)
-    if (exit && reached) {
-      markHit(user, b.address, reached)
-      const text = exitAlertText(reached, b.symbol, exit.tpPct, exit.slPct, exit.trailPct ?? null)
-      addAlert({
-        ...text,
-        at: now,
-        mint: b.address,
-        symbol: b.symbol,
-        type: reached === 'tp' ? 'take_profit' : 'stop_loss',
-        user,
-      })
-      const to = pushTokenOf(user)
-      if (to)
-        void sendPush({
-          body: text.caption,
-          categoryId: 'held_drop',
-          data: { mint: b.address, symbol: b.symbol },
-          title: text.title,
-          to,
-        })
-    }
-    const drop = prefs.drop ? priceDrop(priceSamples(b.address), now) : null
 
     let pullPct: number | null = null
     try {
@@ -80,23 +111,31 @@ async function checkUser(user: string) {
       pullPct = null
     }
 
-    const alert = buildAlert({ drop, pullPct: prefs.pull ? pullPct : null, symbol: b.symbol, valueUsd })
-    if (!alert) continue
-    const earlier = recentFor(user, b.address).map((a) => ({ at: a.at, type: a.type }))
-    if (inCooldown(earlier, alert.type, now)) continue
+    evaluate(user, b.address, h, price, pullPct, now)
+  }
+  held.set(user, mine)
+}
 
-    addAlert({ ...alert, at: now, mint: b.address, symbol: b.symbol, user })
-    const to = pushTokenOf(user)
-    if (to)
-      void sendPush({
-        body: alert.caption,
-        categoryId: 'held_drop',
-        data: { mint: b.address, symbol: b.symbol },
-        title: alert.title,
-        to,
-      })
+/** A live price from the CoinGecko stream: check every user who holds that token, right away. */
+export function onTick(tick: TokenTick) {
+  recordPrice(tick.mint, tick.priceUsd, tick.at)
+  let pullPct: number | null = null
+  if (tick.pool && tick.reserveUsd !== null) {
+    pullPct = liquidityChangeLive(tick.pool, tick.reserveUsd, tick.at)
+    recordLiquidity(tick.pool, tick.reserveUsd, tick.at)
+  }
+  for (const [user, mine] of held) {
+    const h = mine.get(tick.mint)
+    if (!h) continue
+    try {
+      evaluate(user, tick.mint, h, tick.priceUsd, pullPct, tick.at)
+    } catch (error) {
+      console.error('live alert check failed', user.slice(0, 6), error)
+    }
   }
 }
+
+let stream: TokenStream | null = null
 
 /** N3: a followed wallet bought. One lookup for everyone's follows, then each person gets each buy once. */
 async function checkFollowed() {
@@ -167,13 +206,17 @@ async function tick() {
   if (running) return
   running = true
   try {
-    for (const user of watchedUsers()) {
+    const users = new Set(watchedUsers())
+    for (const user of held.keys()) if (!users.has(user)) held.delete(user)
+    for (const user of users) {
       try {
         await checkUser(user)
       } catch (error) {
         console.error('alert check failed', user.slice(0, 6), error)
       }
     }
+    // Stream live prices for every token someone holds (up to 100).
+    stream?.setTokens([...held.values()].flatMap((m) => [...m.keys()]))
     const now = Date.now()
     if (isSummaryTime(now)) {
       for (const user of watchedUsers()) {
@@ -187,6 +230,14 @@ async function tick() {
 }
 
 export function startAlertEngine() {
+  // Live prices need a paid CoinGecko plan; on the demo key the 60 s poll does all the work.
+  if (env.coingeckoHeader === 'x-cg-pro-api-key' && process.env.COINGECKO_STREAM !== 'off') {
+    stream = new TokenStream(env.coingeckoKey, onTick)
+    stream.start()
+    console.log('Alerts: live prices from the CoinGecko WebSocket, 60 s poll as backup')
+  } else {
+    console.log('Alerts: 60 s poll (CoinGecko WebSocket needs a paid plan)')
+  }
   setInterval(() => void tick(), TICK_MS).unref()
   void tick()
 }
