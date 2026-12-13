@@ -29,6 +29,11 @@ type Phase =
 
 const STALE_AFTER_MS = 10_000
 
+const ASSETS: readonly Choice<'usdc' | 'sol'>[] = [
+  { id: 'usdc', label: 'USDC', value: 'usdc' },
+  { id: 'sol', label: 'SOL', value: 'sol' },
+]
+
 const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
 
 type ReviewProps =
@@ -36,12 +41,13 @@ type ReviewProps =
   | { mint: string; percent: number; side: 'sell'; symbol: string }
 
 /**
- * S6 Review receipt → wallet → S8 result, in one calm screen. A buy spends USDC; a sell (S9) sells a share of
- * the holding for USDC. Pulse adds no fee.
+ * S6 Review receipt → wallet → S8 result, in one calm screen. A buy spends USDC or SOL; a sell (S9) sells a share of
+ * the holding for USDC or SOL. Pulse adds no fee.
  */
 export function SwapFeatureReview(props: ReviewProps) {
   const { mint, side, symbol } = props
   const [percent, setPercent] = useState(props.side === 'sell' ? props.percent : 100)
+  const [asset, setAsset] = useState<'usdc' | 'sol'>('usdc')
   const router = useRouter()
   const session = useStore($session)
   const { account, signTransactions } = useMobileWallet()
@@ -55,9 +61,9 @@ export function SwapFeatureReview(props: ReviewProps) {
     gcTime: 0,
     queryFn: () =>
       props.side === 'buy'
-        ? requestOrder({ amountUsd: props.amountUsd, mint, taker: taker as string })
-        : requestSellOrder({ mint, percent, taker: taker as string }),
-    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, taker],
+        ? requestOrder({ amountUsd: props.amountUsd, mint, payWith: asset, taker: taker as string })
+        : requestSellOrder({ mint, percent, receiveIn: asset, taker: taker as string }),
+    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, asset, taker],
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: Infinity,
@@ -167,8 +173,22 @@ export function SwapFeatureReview(props: ReviewProps) {
         </AppPressable>
       </View>
 
+      {taker !== null ? (
+        <View style={{ gap: 8, paddingTop: 4 }}>
+          <Text style={[text.caption, { color: colors.textMuted }]}>{side === 'buy' ? 'Pay with' : 'Receive in'}</Text>
+          <ChoiceChips
+            choices={ASSETS}
+            onChange={(value) => {
+              setNotice(null)
+              setAsset(value)
+            }}
+            value={asset}
+          />
+        </View>
+      ) : null}
+
       {side === 'sell' && taker !== null ? (
-        <View style={{ paddingTop: 4 }}>
+        <View style={{ paddingTop: 8 }}>
           <ChoiceChips
             choices={PERCENTS}
             onChange={(value) => {
@@ -216,8 +236,12 @@ export function SwapFeatureReview(props: ReviewProps) {
               <>
                 <View style={{ gap: 4 }}>
                   <Text style={[text.caption, { color: colors.textMuted }]}>You pay</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>{formatUsd(data.amountUsd)}</Text>
-                  <Text style={[text.caption, { color: colors.textFaint }]}>in USDC</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
+                    {data.quoteAsset === 'sol' ? `${formatTokenAmount(data.payAmount)} SOL` : formatUsd(data.amountUsd)}
+                  </Text>
+                  <Text style={[text.caption, { color: colors.textFaint }]}>
+                    {data.quoteAsset === 'sol' ? `≈ ${formatUsd(data.amountUsd)}` : 'in USDC'}
+                  </Text>
                 </View>
                 <View style={{ gap: 4 }}>
                   <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
@@ -236,8 +260,15 @@ export function SwapFeatureReview(props: ReviewProps) {
                 </View>
                 <View style={{ gap: 4 }}>
                   <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>≈ {formatUsd(data.amountUsd)}</Text>
-                  <Text style={[text.caption, { color: colors.textFaint }]}>in USDC</Text>
+                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
+                    ≈{' '}
+                    {data.quoteAsset === 'sol'
+                      ? `${formatTokenAmount(data.receiveAmount)} SOL`
+                      : formatUsd(data.amountUsd)}
+                  </Text>
+                  <Text style={[text.caption, { color: colors.textFaint }]}>
+                    {data.quoteAsset === 'sol' ? `≈ ${formatUsd(data.amountUsd)}` : 'in USDC'}
+                  </Text>
                 </View>
               </>
             )}
