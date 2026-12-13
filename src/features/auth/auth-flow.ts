@@ -1,6 +1,7 @@
 import type { Account, SignInOutput, SignInPayload } from '@wallet-ui/react-native-kit'
 
 import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
+import { walletBytes } from '@/features/auth/wallet-bytes'
 import { $prefs, saveSession, type User } from '@/features/auth/session-store'
 import { executeWalletSignIn } from '@/features/wallet/util/execute-wallet-sign-in'
 import { createSignInSession } from '@/features/wallet/util/create-sign-in-session'
@@ -34,8 +35,8 @@ export async function signInToPulse({
     const result = await verifySiws({
       address,
       nonce: issued.nonce as string,
-      signature: Array.from(output.signature),
-      signedMessage: Array.from(output.signedMessage),
+      signature: walletBytes(output.signature),
+      signedMessage: walletBytes(output.signedMessage),
     })
     await saveSession({ token: result.token, user: result.user })
     return { isNew: result.isNew }
