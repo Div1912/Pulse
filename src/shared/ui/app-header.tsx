@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { Bell, ChevronDown, Search, Zap } from 'lucide-react-native'
+import { Bell, ChevronDown, History, Search } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 
 import { $session, displayName } from '@/features/auth/session-store'
@@ -35,7 +35,7 @@ function IconButton({ href, label, children }: { children: React.ReactNode; href
 }
 
 /**
- * Top bar of the tabs: the account pill on the left (opens the drawer, or Connect when signed out) and Predict,
+ * Top bar of the tabs: the account pill on the left (opens the drawer, or Connect when signed out) and History,
  * Look up and Alerts icons on the right.
  */
 export function AppHeader({ connected, onWalletPress }: { connected: boolean; onWalletPress?: () => void }) {
@@ -68,8 +68,8 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
         )}
       </AppPressable>
       <View style={[pill, { paddingHorizontal: 4 }]}>
-        <IconButton href={ROUTES.predictHub} label="Predict">
-          <Zap color={colors.text} size={20} strokeWidth={1.8} />
+        <IconButton href={connected ? ROUTES.history : ROUTES.connect} label="History">
+          <History color={colors.text} size={20} strokeWidth={1.8} />
         </IconButton>
         <IconButton href={ROUTES.lookup} label="Look up a wallet">
           <Search color={colors.text} size={20} strokeWidth={1.8} />
