@@ -19,6 +19,7 @@ export function TokenChart({
   empty,
   onRange,
   range,
+  times,
 }: {
   closes: number[]
   color: string
@@ -26,6 +27,8 @@ export function TokenChart({
   empty: string | null
   onRange: (range: ChartRange) => void
   range: ChartRange
+  /** Unix seconds for each close, so touching the chart can show the time. */
+  times?: number[]
 }) {
   return (
     <View style={{ gap: 12 }}>
@@ -33,7 +36,7 @@ export function TokenChart({
         {empty ? (
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>{empty}</Text>
         ) : (
-          <LineChart color={color} values={closes} />
+          <LineChart color={color} times={times} values={closes} />
         )}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

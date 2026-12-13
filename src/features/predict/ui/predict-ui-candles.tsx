@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, {
   useAnimatedStyle,
@@ -12,6 +12,7 @@ import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg'
 import type { PredictCandles, PredictDirection } from '@/shared/api/types'
 import { formatUsdPrice } from '@/shared/format'
 import { colors, tabular, text } from '@/shared/tokens'
+import { useScrub } from '@/shared/ui/use-scrub'
 
 const AXIS_W = 66
 const PAD_Y = 10
@@ -32,6 +33,27 @@ export function CandleChart({ candles, height = 230, myCall, nextOpenMs, tf }: P
   const slotSec = tf * 60
   const nextSec = Math.round(nextOpenMs / 1000)
   const first = candles[0]?.[0]
+  const plotWidth = width > AXIS_W ? width - AXIS_W : 0
+  const pickAt = useCallback(
+    (x: number) => {
+      if (first === undefined || plotWidth <= 0 || candles.length === 0) return null
+      const slots = Math.max(2, Math.round((nextSec - first) / slotSec) + 1)
+      const slotW = plotWidth / slots
+      let best = 0
+      let gap = Infinity
+      candles.forEach((c, i) => {
+        const d = Math.abs(((c[0] - first) / slotSec) * slotW + slotW / 2 - x)
+        if (d < gap) {
+          gap = d
+          best = i
+        }
+      })
+      return best
+    },
+    [candles, first, nextSec, plotWidth, slotSec],
+  )
+  const { handlers, index } = useScrub(plotWidth, candles.length, pickAt)
+  const pick = index !== null ? candles[index] : undefined
 
   let body = null
   if (width > 0 && first !== undefined && candles.length > 0) {
@@ -56,6 +78,7 @@ export function CandleChart({ candles, height = 230, myCall, nextOpenMs, tf }: P
     const levels = [hi - (hi - lo) * 0.1, (hi + lo) / 2, lo + (hi - lo) * 0.1]
     const callColor = myCall === 'up' ? colors.up : colors.down
 
+    const pickX = pick ? xMid(pick[0]) : 0
     body = (
       <Svg height={height} width={width}>
         {levels.map((v) => (
@@ -118,6 +141,7 @@ export function CandleChart({ candles, height = 230, myCall, nextOpenMs, tf }: P
           )
         })}
 
+        {pick ? <Line stroke={colors.textFaint} strokeWidth={1} x1={pickX} x2={pickX} y1={0} y2={height} /> : null}
         <Line
           stroke={lastUp ? colors.up : colors.down}
           strokeDasharray="3 3"
@@ -143,8 +167,15 @@ export function CandleChart({ candles, height = 230, myCall, nextOpenMs, tf }: P
   }
 
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
+    <View {...handlers} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height }}>
       {body}
+      {pick ? (
+        <View pointerEvents="none" style={{ left: 0, position: 'absolute', top: 0 }}>
+          <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+            {`${new Date(pick[0] * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}  O ${formatUsdPrice(String(pick[1]))}  H ${formatUsdPrice(String(pick[2]))}  L ${formatUsdPrice(String(pick[3]))}  C ${formatUsdPrice(String(pick[4]))}`}
+          </Text>
+        </View>
+      ) : null}
     </View>
   )
 }

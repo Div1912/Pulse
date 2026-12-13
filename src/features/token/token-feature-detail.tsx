@@ -27,6 +27,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
   const chart = useChart(mint, range)
 
   const closes = chart.data?.candles.map((candle) => candle[4]) ?? []
+  const times = chart.data?.candles.map((candle) => candle[0]) ?? []
   const first = chart.data?.candles[0]?.[1]
   const last = closes[closes.length - 1]
   // Change over the chosen range, from the same candles that are drawn.
@@ -94,7 +95,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
             </View>
           </View>
 
-          <TokenChart closes={closes} color={color} empty={chartEmpty} onRange={setRange} range={range} />
+          <TokenChart closes={closes} color={color} empty={chartEmpty} onRange={setRange} range={range} times={times} />
           <TokenStats token={token.data} />
           <TokenPosition token={token.data} />
           <TokenSmart mint={token.data.mint} />
