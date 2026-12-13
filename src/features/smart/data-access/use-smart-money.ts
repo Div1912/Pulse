@@ -2,7 +2,13 @@ import { useStore } from '@nanostores/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { $session } from '@/features/auth/session-store'
-import { fetchFollows, fetchSmartMoney, followWallet, unfollowWallet } from '@/features/smart/data-access/smart-api'
+import {
+  fetchFollows,
+  fetchSmartMoney,
+  fetchWalletProfile,
+  followWallet,
+  unfollowWallet,
+} from '@/features/smart/data-access/smart-api'
 import type { FollowsResponse } from '@/shared/api/types'
 
 /** The ranking is rebuilt on the server every 15 minutes, so a short app-side stale time is plenty. */
@@ -10,6 +16,15 @@ export function useSmartMoney() {
   return useQuery({
     queryFn: fetchSmartMoney,
     queryKey: ['smart-money'],
+    retry: 1,
+    staleTime: 60_000,
+  })
+}
+
+export function useWalletProfile(address: string) {
+  return useQuery({
+    queryFn: () => fetchWalletProfile(address),
+    queryKey: ['wallet-profile', address],
     retry: 1,
     staleTime: 60_000,
   })

@@ -87,6 +87,7 @@ export function SmartMoneyContent() {
               <WalletRow
                 following={following.has(wallet.address)}
                 key={wallet.address}
+                onOpen={() => router.push(ROUTES.wallet(wallet.address))}
                 onToggle={() => onToggle(wallet.address)}
                 rank={index + 1}
                 wallet={wallet}

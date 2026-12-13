@@ -315,3 +315,34 @@ export interface ExitAlert {
 export interface ExitsResponse {
   exits: ExitAlert[]
 }
+
+/** One trade by the wallet in a token Pulse is tracking (CoinGecko keeps the last 24 h). */
+export interface WalletTrade {
+  mint: string
+  symbol: string
+  imageUrl: string | null
+  label: SafetyLabel
+  kind: 'buy' | 'sell'
+  amountUsd: number
+  at: string
+  /** Buys only, see the late meter (PRODUCT §7.3). Null when it cannot be worked out. */
+  latePct: number | null
+  /** Buys only: share of what it bought that it has sold since, 0–100. */
+  soldPct: number | null
+}
+
+/** S12 Wallet profile. Profit and trades come from CoinGecko's beta wallet data, so any part can be missing. */
+export interface WalletProfile {
+  address: string
+  label: string | null
+  /** Place in today's smart-wallet ranking (1 = best), or null when the wallet is not in it. */
+  rank: number | null
+  realizedPnlUsd: number | null
+  tokensTraded: number | null
+  tokensInProfit: number | null
+  /** Newest first, last 24 h, only in tokens the ranking tracks. */
+  trades: WalletTrade[]
+  /** Biggest holdings by value, or null when CoinGecko could not give them. */
+  holdings: Holding[] | null
+  updatedAt: string
+}

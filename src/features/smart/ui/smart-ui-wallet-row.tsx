@@ -7,11 +7,13 @@ import { AppPressable } from '@/shared/ui/pressable'
 
 export function WalletRow({
   following,
+  onOpen,
   onToggle,
   rank,
   wallet,
 }: {
   following: boolean
+  onOpen: () => void
   onToggle: () => void
   rank: number
   wallet: SmartWallet
@@ -19,15 +21,22 @@ export function WalletRow({
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60 }}>
       <Text style={[text.label, tabular, { color: colors.textFaint, width: 20 }]}>{rank}</Text>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
-          {wallet.label ?? shortAddress(wallet.address)}
-        </Text>
-        <Text style={[text.caption, { color: colors.textMuted }]}>
-          Profit on {wallet.tokensInProfit} of {wallet.tokensTraded} {wallet.tokensTraded === 1 ? 'token' : 'tokens'}
-        </Text>
-      </View>
-      <Text style={[text.bodyStrong, tabular, { color: colors.up }]}>+{formatCompactUsd(wallet.realizedPnlUsd)}</Text>
+      <AppPressable
+        accessibilityLabel={`Open wallet ${wallet.label ?? shortAddress(wallet.address)}`}
+        onPress={onOpen}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 60 }}
+        wrapperStyle={{ flex: 1 }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
+            {wallet.label ?? shortAddress(wallet.address)}
+          </Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            Profit on {wallet.tokensInProfit} of {wallet.tokensTraded} {wallet.tokensTraded === 1 ? 'token' : 'tokens'}
+          </Text>
+        </View>
+        <Text style={[text.bodyStrong, tabular, { color: colors.up }]}>+{formatCompactUsd(wallet.realizedPnlUsd)}</Text>
+      </AppPressable>
       <AppPressable
         accessibilityLabel={following ? 'Following, tap to unfollow' : 'Follow'}
         onPress={onToggle}
