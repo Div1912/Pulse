@@ -44,7 +44,8 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## 4. Smart wallets with a late meter (plan §04 #4, §06)
 
 - [x] ✅ Wallets ranked from CoinGecko `top_traders` (labelled beta)
-- [ ] 🟡 Ranked by "real 30-day profit": now realized profit on today's trending tokens. Plan also uses `/onchain/wallets/{address}/pnl`, which is not called anywhere
+- [ ] 🟡 Ranked by realized profit on today's trending tokens (`top_traders`). CoinGecko wallet PnL has no 30-day window (all-time only), so a true 30-day rank is not possible from it
+- [x] 🧪 Wallet profiles (followed wallets too) show all-time profit from `/onchain/wallets/{address}/pnl`
 - [x] ✅ Wallet profile (S12) with trades
 - [x] ✅ Follow up to 10 wallets
 - [x] ✅ Late meter: (price now − their avg buy) ÷ their buy; green < 5%, amber 5–20%, red > 20%
@@ -71,7 +72,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Profit shown in rupees or dollars (`/simple/price` usd-coin → inr)
 - [x] ✅ Read-only portfolio for any wallet address
 - [x] ✅ Morning summary push ("you made ₹X overnight")
-- [ ] 🟡 Today / all-time profit comes from Pulse's own trades and 24h change. Plan: from CoinGecko **wallet PnL** (`/onchain/wallets/{address}/pnl`)
+- [x] 🧪 All-time profit (total and realized) and per-token profit from CoinGecko **wallet PnL**; today = 24 h change of the holdings (PnL has no daily window). Pulse trades all-time still shown
 - [x] 🧪 Each holding shows its exit ("TP +50% · SL −20%", "Trailing stop 15%", "No exit set") on your own portfolio
 - [ ] ❌ **Home-screen widget** (today's profit, streak, alerts; `react-native-android-widget`)
 - [ ] 🟡 Share card shares **text**. Plan: a daily profit and accuracy **card image** (view-shot + expo-sharing)

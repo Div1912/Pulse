@@ -6,8 +6,8 @@ import type { Holding, PortfolioResponse } from '../api-types'
 import { buildPositions } from '../rules/positions'
 import { tradesOf } from '../services/trade-store'
 import { walletFromRequest } from './auth'
-import { mergeHoldings, solHolding, WRAPPED_SOL } from '../rules/holdings'
-import { solPriceUsd, walletBalances } from '../services/coingecko/rest'
+import { mergeHoldings, solHolding, tokenPnlByMint, walletPnlTotals, WRAPPED_SOL } from '../rules/holdings'
+import { solPriceUsd, walletBalances, walletPnl } from '../services/coingecko/rest'
 import { solBalanceLamports } from '../services/solana-rpc'
 import { num } from '../services/token-safety'
 
@@ -26,11 +26,15 @@ portfolio.get('/portfolio/:address', async (c) => {
   try {
     // Tokens come from CoinGecko (priced pools only); SOL is read from the chain, so it shows even when CoinGecko's
     // wallet list is empty, missing SOL, or not available on the plan.
-    const [balances, lamports, solPrice] = await Promise.allSettled([
+    const [balances, lamports, solPrice, pnlRes] = await Promise.allSettled([
       walletBalances(address),
       solBalanceLamports(address),
       solPriceUsd(),
+      walletPnl(address),
     ])
+    if (pnlRes.status === 'rejected') console.error('wallet pnl failed', String(pnlRes.reason))
+    const pnlAttrs = pnlRes.status === 'fulfilled' ? pnlRes.value.value.data.attributes : null
+    const tokenPnl = pnlAttrs ? tokenPnlByMint(pnlAttrs.token_stats ?? []) : new Map<string, number>()
     if (balances.status === 'rejected' && lamports.status === 'rejected') throw balances.reason
     if (balances.status === 'rejected') console.error('wallet balances failed', balances.reason)
     if (lamports.status === 'rejected') console.error('SOL balance (RPC) failed', lamports.reason)
@@ -53,6 +57,7 @@ portfolio.get('/portfolio/:address', async (c) => {
                 change24hPct: num(b.h24_price_change_percentage),
                 mint: b.token_type === 'native' ? WRAPPED_SOL : b.address,
                 name: b.name,
+                pnlUsd: tokenPnl.get(b.token_type === 'native' ? WRAPPED_SOL : b.address) ?? null,
                 priceUsd: num(b.price_usd),
                 symbol: b.symbol,
                 valueUsd,
@@ -110,6 +115,7 @@ portfolio.get('/portfolio/:address', async (c) => {
       change24hUsd: base > 0 ? changeUsd : null,
       holdings,
       note,
+      pnl: pnlAttrs ? walletPnlTotals(pnlAttrs) : null,
       totalValueUsd,
       updatedAt: new Date().toISOString(),
     } satisfies PortfolioResponse)

@@ -91,8 +91,14 @@ export function SmartFeatureProfile({ address }: { address: string }) {
             style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}
           >
             <Stat
-              label="Realized profit"
-              value={data.realizedPnlUsd === null ? '—' : `+${formatCompactUsd(data.realizedPnlUsd)}`}
+              label="All-time profit"
+              value={
+                data.pnl
+                  ? `${data.pnl.totalUsd >= 0 ? '+' : '−'}${formatCompactUsd(Math.abs(data.pnl.totalUsd))}`
+                  : data.realizedPnlUsd === null
+                    ? '—'
+                    : `+${formatCompactUsd(data.realizedPnlUsd)}`
+              }
             />
             <Stat
               label="In profit on"
@@ -101,9 +107,11 @@ export function SmartFeatureProfile({ address }: { address: string }) {
             <Stat label="Smart rank" value={data.rank === null ? '—' : `#${data.rank}`} />
           </View>
           <Text style={[text.caption, { color: colors.textMuted }]}>
-            {data.rank === null
-              ? 'This wallet is not in today’s smart-wallet ranking, so there is no profit figure for it.'
-              : 'Profit is realized profit on today’s trending tokens, from CoinGecko beta data.'}
+            {data.pnl
+              ? 'All-time profit on Solana (realized + unrealized) from CoinGecko wallet PnL.'
+              : data.rank === null
+                ? 'CoinGecko has no profit figure for this wallet yet.'
+                : 'Profit is realized profit on today’s trending tokens, from CoinGecko beta data.'}
           </Text>
 
           <View style={{ gap: 8 }}>

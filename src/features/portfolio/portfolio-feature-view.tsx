@@ -75,7 +75,8 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
       }
       ListFooterComponent={
         <Text style={[text.micro, { color: colors.textFaint, paddingTop: 16, textAlign: 'center' }]}>
-          Data by CoinGecko · {new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {data.pnl ? 'Profit data by CoinGecko' : 'Data by CoinGecko'} ·{' '}
+          {new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </Text>
       }
       ListHeaderComponent={
@@ -88,6 +89,19 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
               {up ? '+' : '−'}
               {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)}){' '}
               <Text style={{ color: colors.textMuted }}>24h</Text>
+            </Text>
+          ) : null}
+          {data.pnl ? (
+            <Text style={[text.body, tabular, { color: colors.textMuted }]}>
+              All-time{' '}
+              <Text style={{ color: data.pnl.totalUsd >= 0 ? colors.up : colors.down }}>
+                {data.pnl.totalUsd >= 0 ? '+' : '−'}
+                {money(Math.abs(data.pnl.totalUsd))}
+              </Text>
+              <Text style={[text.caption, { color: colors.textFaint }]}>
+                {'  '}realized {data.pnl.realizedUsd >= 0 ? '+' : '−'}
+                {money(Math.abs(data.pnl.realizedUsd))}
+              </Text>
             </Text>
           ) : null}
           {data.allTimePnlUsd !== null ? (

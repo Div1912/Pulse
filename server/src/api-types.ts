@@ -81,6 +81,15 @@ export interface Holding {
   priceUsd: number | null
   valueUsd: number
   change24hPct: number | null
+  /** All-time profit on this token (realized + unrealized) from CoinGecko wallet PnL, or null when it has none. */
+  pnlUsd: number | null
+}
+
+/** All-time profit of a wallet on Solana, from CoinGecko wallet PnL (plan §06). */
+export interface WalletPnl {
+  realizedUsd: number
+  unrealizedUsd: number
+  totalUsd: number
 }
 
 /** A token the wallet traded through Pulse, with profit worked out from the trade log (not from CoinGecko). */
@@ -106,6 +115,8 @@ export interface PortfolioResponse {
   positions: Position[]
   /** Sum of position profits (open and closed), or null when there are no Pulse trades. */
   allTimePnlUsd: number | null
+  /** The wallet's real all-time profit from CoinGecko wallet PnL, or null when CoinGecko has none. */
+  pnl: WalletPnl | null
   totalValueUsd: number
   /** Value change over 24 h, derived from each holding's own 24 h price change. */
   change24hUsd: number | null
@@ -360,6 +371,8 @@ export interface WalletTrade {
 export interface WalletProfile {
   address: string
   label: string | null
+  /** The wallet's all-time profit on Solana from CoinGecko wallet PnL, or null when unavailable. */
+  pnl: WalletPnl | null
   /** Place in today's smart-wallet ranking (1 = best), or null when the wallet is not in it. */
   rank: number | null
   realizedPnlUsd: number | null

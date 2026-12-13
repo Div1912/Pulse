@@ -3,12 +3,14 @@ import { averageBuyPrice, latePct, soldShare, type Trade } from '../rules/late'
 import { countHolders, rankWallets, type TokenTraders } from '../rules/smart-wallets'
 import { FOLLOWED_BUY_WINDOW_MS, MIN_FOLLOWED_BUY_USD } from '../rules/alerts'
 import { profileTrades } from '../rules/wallet-profile'
+import { walletPnlTotals } from '../rules/holdings'
 import {
   tokenInfo,
   tokenTrades,
   topTraders,
   trendingPools,
   walletBalances,
+  walletPnl,
   type PoolAttributes,
 } from './coingecko/rest'
 import { assess, num } from './token-safety'
@@ -187,7 +189,11 @@ const PROFILE_TRADES = 15
 
 /** S12: one wallet's place in the ranking, its trades in the tracked tokens (24 h) and its biggest holdings. */
 export async function getWalletProfile(address: string): Promise<WalletProfile> {
-  const [base] = await Promise.all([ranking(), resolveSkrNames([address])])
+  const [base, , pnlRes] = await Promise.all([
+    ranking(),
+    resolveSkrNames([address]),
+    walletPnl(address).catch(() => null),
+  ])
   const index = base.wallets.findIndex((w) => w.address === address)
   const ranked = index >= 0 ? base.wallets[index] : null
 
@@ -235,6 +241,7 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
               change24hPct: num(b.h24_price_change_percentage),
               mint: b.token_type === 'native' ? WRAPPED_SOL : b.address,
               name: b.name,
+              pnlUsd: null,
               priceUsd: num(b.price_usd),
               symbol: b.symbol,
               valueUsd,
@@ -249,6 +256,7 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
     address,
     holdings,
     label: skrNameOf(address) ?? ranked?.label ?? null,
+    pnl: pnlRes ? walletPnlTotals(pnlRes.value.data.attributes) : null,
     rank: ranked ? index + 1 : null,
     realizedPnlUsd: ranked?.realizedPnlUsd ?? null,
     tokensInProfit: ranked?.tokensInProfit ?? null,

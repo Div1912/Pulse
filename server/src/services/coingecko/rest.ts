@@ -202,6 +202,30 @@ export function poolOhlcv(pool: string, timeframe: 'minute' | 'hour' | 'day', ag
   )
 }
 
+export interface WalletPnlResponse {
+  data: {
+    attributes: {
+      total_realized_pnl_usd: string | number | null
+      total_unrealized_pnl_usd: string | number | null
+      token_stats: {
+        network: string
+        address: string
+        realized_pnl_usd: string | number | null
+        unrealized_pnl_usd: string | number | null
+      }[]
+    }
+  }
+}
+
+const pnlCache = new TtlCache<WalletPnlResponse>(60_000)
+
+/** All-time profit of a wallet on Solana, per token too (Analyst plan and up). */
+export function walletPnl(address: string) {
+  return pnlCache.get(address, () =>
+    cg<WalletPnlResponse>(`/onchain/wallets/${address}/pnl?networks=solana&per_page=300`),
+  )
+}
+
 /** Holdings worth at least a cent. Needs a plan that includes the wallet endpoints (Analyst and above). */
 export function walletBalances(address: string) {
   return balancesCache.get(address, () =>

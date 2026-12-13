@@ -60,9 +60,19 @@ export const HoldingRow = memo(function HoldingRow({
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{money(holding.valueUsd)}</Text>
-        <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.textMuted }]}>
-          {formatTokenAmount(holding.balance)} {holding.symbol}
-        </Text>
+        {holding.pnlUsd !== null ? (
+          <Text
+            numberOfLines={1}
+            style={[text.caption, tabular, { color: holding.pnlUsd >= 0 ? colors.up : colors.down }]}
+          >
+            {holding.pnlUsd >= 0 ? '+' : '−'}
+            {money(Math.abs(holding.pnlUsd))} all-time
+          </Text>
+        ) : (
+          <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.textMuted }]}>
+            {formatTokenAmount(holding.balance)} {holding.symbol}
+          </Text>
+        )}
       </View>
     </AppPressable>
   )

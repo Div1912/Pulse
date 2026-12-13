@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Holding } from '../api-types'
-import { mergeHoldings, solHolding, WRAPPED_SOL } from './holdings'
+import { mergeHoldings, solHolding, tokenPnlByMint, walletPnlTotals, WRAPPED_SOL } from './holdings'
 
 const h = (mint: string, symbol: string, valueUsd: number): Holding => ({
   balance: '1',
   change24hPct: null,
   mint,
   name: symbol,
+  pnlUsd: null,
   priceUsd: null,
   symbol,
   valueUsd,
@@ -35,5 +36,24 @@ describe('mergeHoldings', () => {
   })
   it('keeps CoinGecko’s SOL when the chain gave none', () => {
     expect(mergeHoldings([h(WRAPPED_SOL, 'SOL', 5)], null)).toHaveLength(1)
+  })
+})
+
+describe('wallet pnl', () => {
+  it('adds realized and unrealized, and is null when CoinGecko has neither', () => {
+    expect(walletPnlTotals({ total_realized_pnl_usd: '120.5', total_unrealized_pnl_usd: -20 })).toEqual({
+      realizedUsd: 120.5,
+      totalUsd: 100.5,
+      unrealizedUsd: -20,
+    })
+    expect(walletPnlTotals({ total_realized_pnl_usd: null, total_unrealized_pnl_usd: null })).toBeNull()
+  })
+  it('maps per-token profit by mint, Solana only', () => {
+    const m = tokenPnlByMint([
+      { address: 'A', network: 'solana', realized_pnl_usd: '10', unrealized_pnl_usd: '4.2' },
+      { address: 'B', network: 'solana', realized_pnl_usd: null, unrealized_pnl_usd: null },
+      { address: 'C', network: 'eth', realized_pnl_usd: '1', unrealized_pnl_usd: '1' },
+    ])
+    expect([...m]).toEqual([['A', 14.2]])
   })
 })
