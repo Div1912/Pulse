@@ -1,0 +1,148 @@
+# Pulse: plan vs build checklist
+
+Compares the code on `main` with `Pulse_Final_Plan_Rev_4.1.pdf` (13 Dec 2026). Goal: every feature exactly as the
+plan describes it, nothing changed. Checked 13 Dec 2026, 18:35 IST, by reading the code. **Nothing has been tested
+on a real phone against mainnet yet**, so every ✅ still needs the test in section 10.
+
+Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌ not built · 🧪 built, not yet tested live
+
+---
+
+## 1. Live feed with safety check (plan §04 #1, §06)
+
+- [x] ✅ Trending tab from `trending_pools`
+- [x] ✅ New tab from `new_pools`
+- [x] 🟡 Smart money tab: shows the smart-wallet list. Plan: feed cards of tokens smart wallets are buying (e.g. "3 smart wallets in")
+- [ ] ❌ Feed filtered with `/onchain/pools/megafilter` (liquidity, age, holders, trust score)
+- [x] ✅ Each card: 1h move, Safe / Risky / Danger / Unknown label, one line of why
+- [x] ✅ Safety rules exactly as the plan (Danger: honeypot, liq < $10k, liq −30% in 1h, top 10 > 75%, mint authority; Risky: liq $10k–100k, top 10 50–75%, freeze authority, gt_score < 40, age < 24h; Unknown when no data)
+- [x] ✅ Data older than 5 min turns the label into Unknown
+- [x] ✅ REST cached ~60 s
+- [ ] ❌ SKR shown in the feed with its own safety label (plan §07 Seeker bonus)
+- [ ] 🧪 Feed loads in under 2 s from cache (plan §10)
+
+## 2. One-tap buy, no app fee (plan §04 #2, §07)
+
+- [x] ✅ $10 / $20 / $50 / Max amounts
+- [x] ✅ Full cost before signing: price impact, network fee, Jupiter fee, Pulse fee $0
+- [x] ✅ Jupiter Swap API V2 `/order` + `/execute`, key only on the server
+- [x] ✅ Refused if Jupiter and CoinGecko prices differ by more than 3%
+- [x] ✅ Danger token needs a second confirm that repeats the reason
+- [x] ✅ Sell (half / all) through the same flow
+- [ ] ❌ Higher priority fee on sells (especially sells from alerts), shown before signing
+- [ ] 🧪 Real $2–5 mainnet buy and sell with signatures on screen
+
+## 3. Take-profit and stop-loss at buy time (plan §04 #3, §07)
+
+- [ ] 🟡 **Changed (D-58):** TP / SL / trailing are server price **alerts** that open a ready sell. Plan: real **Jupiter Trigger API V2** orders (OCO TP+SL, trailing 50–9000 bps) that run while the app is closed
+- [ ] ❌ Jupiter Trigger V2: vault deposit + JWT sign-in, create OCO order, show it, cancel it, trailing order
+- [ ] ❌ TP/SL toggle **inside the buy screen** ("Buy $20 · TP/SL on", second signature right after the buy). Now set separately on the token / exits screen after buying
+- [x] ✅ Exits screen lists and cancels exits (S10)
+- [ ] ❌ Portfolio nudge "$X has no stop loss · Tap to set one"
+
+## 4. Smart wallets with a late meter (plan §04 #4, §06)
+
+- [x] ✅ Wallets ranked from CoinGecko `top_traders` (labelled beta)
+- [ ] 🟡 Ranked by "real 30-day profit": now realized profit on today's trending tokens. Plan also uses `/onchain/wallets/{address}/pnl`, which is not called anywhere
+- [x] ✅ Wallet profile (S12) with trades
+- [x] ✅ Follow up to 10 wallets
+- [x] ✅ Late meter: (price now − their avg buy) ÷ their buy; green < 5%, amber 5–20%, red > 20%
+- [x] ✅ Followed-wallet buy alert with late %
+- [ ] 🟡 Wallet trades polled every 60 s. Plan: every 30–60 s and alert within 60 s; check the real delay
+- [ ] ❌ Warning when the copied wallet has already sold more than half its position (plan §08)
+- [ ] ❌ Top predictors listed in Smart wallets so others can follow them (plan §04 #7)
+- [ ] ❌ `.skr` names shown for followed wallets (resolved on the server)
+- [ ] 🧪 Late meter matches a hand calculation for three real wallet buys
+
+## 5. Alerts with action buttons (plan §04 #5, §07, §08)
+
+- [x] ✅ Held-token drop alert and liquidity-pull alert in the Alerts inbox, with Sell half / Sell all
+- [x] ✅ Followed-wallet buy alert with Buy $20 / View in the inbox
+- [x] ✅ Push straight through Firebase FCM (D-75)
+- [ ] ❌ **Lock-screen action buttons** (Sell all / Sell half, Buy $20 / View) on the notification itself. Lost when push moved to plain FCM notification messages. Fix: send data messages so expo-notifications builds the notification with its category
+- [ ] 🟡 **Changed:** alert engine polls REST every 60 s. Plan: CoinGecko **WebSocket** (`OnchainTrade`, `OnchainSimpleTokenPrice`) for held tokens with a 60 s backup poll, alert **within 10 s** of the move
+- [ ] ❌ CoinGecko WebSocket client on the server (100 subscriptions per channel, usage watched with `/key`)
+- [ ] 🧪 Held-token alert arrives within 10 s; followed-wallet buy within 60 s; Sell half opens a ready sell (fingerprint)
+
+## 6. Live profit, widget, share card (plan §04 #6, §05)
+
+- [x] ✅ Holdings with USD value from CoinGecko balances, SOL read from chain
+- [x] ✅ Profit shown in rupees or dollars (`/simple/price` usd-coin → inr)
+- [x] ✅ Read-only portfolio for any wallet address
+- [x] ✅ Morning summary push ("you made ₹X overnight")
+- [ ] 🟡 Today / all-time profit comes from Pulse's own trades and 24h change. Plan: from CoinGecko **wallet PnL** (`/onchain/wallets/{address}/pnl`)
+- [ ] ❌ Each holding shows its exit (e.g. "TP +50% · SL −20%", "Trailing stop 15%", "No exit set")
+- [ ] ❌ **Home-screen widget** (today's profit, streak, alerts; `react-native-android-widget`)
+- [ ] 🟡 Share card shares **text**. Plan: a daily profit and accuracy **card image** (view-shot + expo-sharing)
+- [ ] ❌ Profit on the **lock screen** (plan §01)
+- [ ] 🧪 Today's profit matches CoinGecko wallet PnL; rupee value matches the CoinGecko rate
+
+## 7. Predict: 1, 5 or 10 minutes (plan §04 #7)
+
+- [x] ✅ Up / down on the next 1 / 5 / 10-minute candle, any token in the feed
+- [x] ✅ Lock 10 s before the candle opens, server time, one call per token per window
+- [x] ✅ Only healthy-liquidity tokens (≥ $100k liquidity, ≥ $50k volume, not Danger)
+- [x] ✅ Settled from CoinGecko closed candles; tie or no trades refunds
+- [x] ✅ 10 min built from two 5-min candles
+- [x] ✅ Result by push, points, streak, accuracy, weekly rank (IST week), leaderboard
+- [x] ✅ Points only, never cashable; "Buy $X instead"; Momentum (buyers %)
+- [ ] 🟡 Genesis Token holders get 2x points: logic exists, but the server always stores `isGenesis = false`, so it never applies
+- [ ] 🟡 Weekly rank is across all Pulse users. Plan: "Weekly rank (Seeker)"
+- [ ] 🟡 Live candles from REST. Plan: `OnchainOHLCV` WebSocket (1m, 5m) on the prediction screen
+- [ ] 🧪 20 calls on 1 and 5 min match the candles by hand; late calls refused; no-trade candle refunds
+
+---
+
+## Seeker bonus (plan §01, §07)
+
+- [ ] ❌ **Seeker Connect** one-tap "Connect with Seeker" button (now plain MWA connect)
+- [ ] ❌ `.skr` name resolved at sign-in and shown on the trader card and for followed wallets (only on a dev screen now)
+- [ ] ❌ Genesis Token checked at sign-in on the server, badge on the trader card, 2x points
+- [ ] ❌ SKR in the feed with its own safety label
+- [ ] ❌ dApp Store-ready release (signing, listing assets)
+
+## Safety and trust (plan §08)
+
+- [x] ✅ Server holds no wallet keys; every trade signed on the phone
+- [x] ✅ CoinGecko, Jupiter keys only on the server
+- [x] ✅ Optional daily loss limit that pauses buys (IST day)
+- [x] ✅ "Not financial advice" and "Data by CoinGecko" on data screens
+- [ ] 🧪 Secrets scan of the release APK
+
+## Architecture (plan §08 stack)
+
+- [x] ✅ Expo React Native app, Hono TypeScript backend
+- [ ] 🟡 Database: Supabase `kv` table (one JSON row per store). Plan: Postgres tables for push tokens, follows, alert state
+- [ ] ❌ Backend deployed on Railway or Render (now runs on the laptop over LAN `http://`)
+- [ ] 🟡 RPC: public mainnet endpoint. Plan: Helius or QuickNode
+- [x] ✅ Firebase Cloud Messaging for push
+
+## Screens (plan §05)
+
+- [x] ✅ 1 Live feed · 2 Token + buy (chart, safety, late meter, amounts) · 3 Follow wallets · 4 Live profit · Predict
+- [ ] 🟡 Token + buy: TP/SL switches and "App fee $0.00 / Buy $20 · TP/SL on" missing from the buy screen (see §3)
+- [ ] 🟡 Portfolio: per-holding exits and "no stop loss" nudge missing (see §6)
+- [ ] ❌ Lock screen with action buttons (see §5)
+- [ ] ❌ Widget (see §6)
+
+## Tests (plan §10)
+
+- [ ] 🧪 Feed · Buy and sell · TP/SL · Alerts · Late meter · Profit · Predict · Mobile (clean APK, Fake Wallet + Seeker, cancel in wallet, offline mid-trade, notifications denied) · Release
+- [ ] 🧪 Quality bar: cold start < 2 s, buy confirmed < 3 s after signing, held-token alerts < 10 s, zero known bugs
+
+## Submission kit (plan §09, §11)
+
+- [ ] ❌ Signed release APK (needs an `https` server first)
+- [ ] ❌ GitHub release with the APK, repo public
+- [ ] 🟡 README: written; still needs 2–4 screenshots, "How CoinGecko API is used", "How Solana Mobile is used", 2-minute judge path at the top
+- [ ] ❌ 3-minute demo video (real alerts and real trades only)
+- [ ] ❌ Submit on Superteam Earn
+
+---
+
+## Known limits to fix or keep in mind
+
+- Pulse is mainnet only: a devnet wallet shows $0 by design.
+- MetaMask does not connect (not an MWA wallet). Use Phantom, Solflare or Seed Vault.
+- Supabase and Firebase have only been tested with mocks from the build sandbox.
+- Keys pasted in chat (CoinGecko, Supabase secret + DB password + service role, Firebase service account) must be rotated.
