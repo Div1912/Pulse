@@ -1,5 +1,6 @@
 import { megafilterQuery } from '../../rules/feed-filter'
 import { env } from '../../env'
+import { baseSymbol, pickLogos, type CoinRow } from '../../rules/logos'
 
 /** Small TTL cache with in-flight de-duplication, so concurrent requests share one CoinGecko call. */
 class TtlCache<T> {
@@ -316,4 +317,21 @@ export function poolOhlcvLive(pool: string, aggregate: 1 | 5, limit: number) {
       `/onchain/networks/solana/pools/${pool}/ohlcv/minute?aggregate=${aggregate}&limit=${limit}&currency=usd`,
     ),
   )
+}
+
+const logoCache = new TtlCache<Record<string, string | null>>(60 * 60_000)
+
+/** CoinGecko logos for perp symbols (cached an hour). Never throws: a failure leaves every logo null. */
+export async function perpLogos(symbols: string[]): Promise<Record<string, string | null>> {
+  const wanted = [...new Set(symbols)].sort()
+  if (wanted.length === 0) return {}
+  try {
+    const bases = [...new Set(wanted.map(baseSymbol))].join(',')
+    const hit = await logoCache.get(wanted.join(','), async () =>
+      pickLogos(wanted, await cg<CoinRow[]>(`/coins/markets?vs_currency=usd&symbols=${bases}&per_page=250`)),
+    )
+    return hit.value
+  } catch {
+    return Object.fromEntries(wanted.map((s) => [s, null]))
+  }
 }

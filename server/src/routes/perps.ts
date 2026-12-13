@@ -31,6 +31,7 @@ import {
   type PerpMode,
   type PerpSide,
 } from '../rules/perps'
+import { perpLogos } from '../services/coingecko/rest'
 import { waitForConfirmation } from '../services/jupiter-build'
 import { USDC_MINT } from '../services/jupiter'
 import { addAlert, pushTokenOf } from '../services/alert-store'
@@ -87,8 +88,9 @@ function remember(id: string, entry: Omit<Pending, 'at'>): string {
   return id
 }
 
-const view = (m: PerpMarket): PerpMarketView => ({
+const view = (m: PerpMarket, logos: Record<string, string | null>): PerpMarketView => ({
   change24hPct: m.change24hPct,
+  imageUrl: logos[m.symbol] ?? null,
   fundingIntervalHours: m.fundingIntervalHours,
   fundingPerInterval: m.fundingPerInterval,
   isolatedOnly: m.isolatedOnly,
@@ -149,9 +151,10 @@ perps.get('/perps/candles', async (c) => {
 perps.get('/perps/markets', async (c) => {
   try {
     const markets = await perpMarkets()
+    const logos = await perpLogos(markets.map((m) => m.symbol))
     return c.json({
       confirmLeverage: CONFIRM_LEVERAGE,
-      markets: markets.map(view),
+      markets: markets.map((m) => view(m, logos)),
       maxMarginUsd: MAX_MARGIN_USD,
       minMarginUsd: MIN_MARGIN_USD,
       modes: MODES,

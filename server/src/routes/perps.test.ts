@@ -34,6 +34,8 @@ vi.mock('../services/perp-shadow-store', () => ({ perpShadowsOf: () => shadows }
 const SOL = { makerFee: 0.0001, markPrice: 100, maxLeverage: 20, symbol: 'SOL', takerFee: 0.0005 }
 const state = { free: 200 as number | null, registered: true }
 const buildOpen = vi.fn(async (_args: unknown) => ({ liquidationPrice: 60, transaction: 'tx' }))
+vi.mock('../services/coingecko/rest', () => ({ perpLogos: async () => ({ SOL: 'sol.png' }) }))
+
 vi.mock('../services/phoenix', () => ({
   accountView: () => ({ freeUsd: state.free, orders: [], positions: [], registered: state.registered }),
   bookNow: async () => ({ asks: [[100.1, 5]], at: 0, bids: [[99.9, 5]], mid: 100 }),
