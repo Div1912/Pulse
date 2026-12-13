@@ -1,8 +1,10 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
-import { useState } from 'react'
+import * as Sharing from 'expo-sharing'
+import { type ComponentRef, useRef, useState } from 'react'
 import { ActivityIndicator, Share, Switch, Text, View } from 'react-native'
+import { captureRef } from 'react-native-view-shot'
 
 import { $session } from '@/features/auth/session-store'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
@@ -36,6 +38,8 @@ export function ShareFeatureCard() {
   const me = usePredictMe()
   const money = useMoney()
   const [hideAmounts, setHideAmounts] = useState(false)
+  const cardRef = useRef<ComponentRef<typeof View>>(null)
+  const [sharing, setSharing] = useState(false)
 
   const data = portfolio.data
   const move = data?.change24hUsd ?? null
@@ -62,6 +66,27 @@ export function ShareFeatureCard() {
     accuracy ? `Prediction accuracy ${accuracy.pct}% (${accuracy.tf}-min), streak ${streak}.` : null,
     'Pulse · Data by CoinGecko',
   ].filter((l): l is string => l !== null)
+
+  /** Shares the card as a PNG image (plan §04 #6); falls back to text when this phone can't share files. */
+  async function share() {
+    setSharing(true)
+    try {
+      if (cardRef.current && (await Sharing.isAvailableAsync())) {
+        const uri = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' })
+        await Sharing.shareAsync(uri, {
+          dialogTitle: 'Share your Pulse card',
+          mimeType: 'image/png',
+          UTI: 'public.png',
+        })
+        return
+      }
+      await Share.share({ message: lines.join('\n') })
+    } catch {
+      await Share.share({ message: lines.join('\n') }).catch(() => undefined)
+    } finally {
+      setSharing(false)
+    }
+  }
 
   return (
     <Screen>
@@ -91,6 +116,8 @@ export function ShareFeatureCard() {
       ) : (
         <View style={{ flex: 1, gap: 16, justifyContent: 'space-between' }}>
           <View
+            collapsable={false}
+            ref={cardRef}
             style={{
               backgroundColor: colors.surface,
               borderColor: colors.accentTint,
@@ -141,7 +168,7 @@ export function ShareFeatureCard() {
                 value={hideAmounts}
               />
             </View>
-            <PrimaryButton label="Share" onPress={() => void Share.share({ message: lines.join('\n') })} />
+            <PrimaryButton label="Share image" loading={sharing} onPress={() => void share()} />
           </View>
         </View>
       )}

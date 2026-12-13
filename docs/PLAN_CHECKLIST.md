@@ -75,7 +75,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 All-time profit (total and realized) and per-token profit from CoinGecko **wallet PnL**; today = 24 h change of the holdings (PnL has no daily window). Pulse trades all-time still shown
 - [x] 🧪 Each holding shows its exit ("TP +50% · SL −20%", "Trailing stop 15%", "No exit set") on your own portfolio
 - [ ] ❌ **Home-screen widget** (today's profit, streak, alerts; `react-native-android-widget`)
-- [ ] 🟡 Share card shares **text**. Plan: a daily profit and accuracy **card image** (view-shot + expo-sharing)
+- [x] 🧪 Share card shared as a **PNG image** (react-native-view-shot + expo-sharing), text as a fallback
 - [ ] ❌ Profit on the **lock screen** (plan §01)
 - [ ] 🧪 Today's profit matches CoinGecko wallet PnL; rupee value matches the CoinGecko rate
 
