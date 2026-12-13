@@ -10,16 +10,24 @@ import { ActivityIndicator, Alert, Linking, ScrollView, Text, TextInput, View } 
 import { $session } from '@/features/auth/session-store'
 import { $perpMode } from '@/features/perps/perp-mode-store'
 import { formatFunding, formatPerpPrice, signedPct } from '@/features/perps/perp-format'
-import { buildOpen, fetchPerpMarkets, openPracticePerp, submitPerp, type OpenRequest } from '@/features/perps/perps-api'
+import {
+  buildOpen,
+  fetchPerpCandles,
+  fetchPerpMarkets,
+  openPracticePerp,
+  submitPerp,
+  type OpenRequest,
+} from '@/features/perps/perps-api'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn } from '@/features/practice/practice-store'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
-import type { PerpOpenQuote, PerpSide } from '@/shared/api/types'
+import type { ChartRange, PerpOpenQuote, PerpSide } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
+import { TokenChart } from '@/features/token/ui/token-ui-chart'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -66,6 +74,7 @@ export function PerpTradeFeature() {
   const queryClient = useQueryClient()
   const { signTransactions } = useMobileWallet()
   const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 10_000 })
+  const [range, setRange] = useState<ChartRange>('1h')
   const [side, setSide] = useState<PerpSide>('long')
   const [margin, setMargin] = useState('20')
   const [leverage, setLeverage] = useState(2)
@@ -75,6 +84,23 @@ export function PerpTradeFeature() {
   const [loading, setLoading] = useState(false)
 
   const data = markets.data
+  const chart = useQuery({
+    enabled: Boolean(symbol),
+    queryFn: () => fetchPerpCandles(String(symbol), range),
+    queryKey: ['perp-candles', String(symbol).toLowerCase(), range],
+    refetchInterval: 30_000,
+  })
+  const closes = chart.data?.candles.map((c) => c[4]) ?? []
+  const times = chart.data?.candles.map((c) => c[0]) ?? []
+  const openPx = chart.data?.candles[0]?.[1]
+  const lastPx = closes[closes.length - 1]
+  const rangeChange = openPx && lastPx !== undefined && openPx > 0 ? ((lastPx - openPx) / openPx) * 100 : null
+  const chartColor = (rangeChange ?? 0) >= 0 ? colors.up : colors.down
+  const chartEmpty = chart.isPending
+    ? 'Loading chart…'
+    : closes.length < 2
+      ? 'No chart for this range right now.'
+      : null
   const m = data?.markets.find((x) => x.symbol.toLowerCase() === String(symbol).toLowerCase()) ?? null
   const cap = m && data ? Math.min(data.modes[mode].maxLeverage ?? m.maxLeverage, m.maxLeverage) : 1
   const levChoices: Choice<number>[] = LEVERAGES.filter((l) => l <= cap).map((l) => ({
@@ -289,13 +315,47 @@ export function PerpTradeFeature() {
       {Header}
       <PracticeBanner />
       <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        <View>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 30 }]}>
             {formatPerpPrice(m.markPrice)}
           </Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>
-            {`24h ${signedPct(m.change24hPct)} · funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)} · fee ${(m.takerFee * 100).toFixed(3)}%`}
-          </Text>
+          {rangeChange === null ? null : (
+            <View
+              style={{
+                backgroundColor: chartColor + '26',
+                borderRadius: radius.pill,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+              }}
+            >
+              <Text style={[text.label, tabular, { color: chartColor }]}>{`${signedPct(rangeChange)} (${range})`}</Text>
+            </View>
+          )}
+        </View>
+
+        <TokenChart
+          closes={closes}
+          color={chartColor}
+          empty={chartEmpty}
+          onRange={setRange}
+          range={range}
+          times={times}
+        />
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {[
+            ['24h', signedPct(m.change24hPct)],
+            ['Funding', formatFunding(m.fundingPerInterval, m.fundingIntervalHours)],
+            ['Fee', `${(m.takerFee * 100).toFixed(3)}%`],
+          ].map(([label, value]) => (
+            <View
+              key={label}
+              style={{ backgroundColor: colors.surface, borderRadius: radius.card, flex: 1, gap: 2, padding: 12 }}
+            >
+              <Text style={[text.micro, { color: colors.textFaint }]}>{label}</Text>
+              <Text style={[text.caption, tabular, { color: colors.text }]}>{value}</Text>
+            </View>
+          ))}
         </View>
 
         <View style={{ flexDirection: 'row', gap: 10 }}>

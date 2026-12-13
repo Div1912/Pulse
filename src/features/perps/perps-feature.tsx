@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, FlatList, Linking, Text, TextInput, View } fr
 
 import { $session } from '@/features/auth/session-store'
 import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
-import { formatFunding, formatPerpPrice, signedPct } from '@/features/perps/perp-format'
+import { formatPerpPrice, signedPct } from '@/features/perps/perp-format'
 import {
   buildCancel,
   buildClose,
@@ -32,6 +32,7 @@ import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
+import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
 
 const MODE_CHOICES: readonly Choice<PerpMode>[] = [
@@ -79,25 +80,44 @@ function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
     <AppPressable
       accessibilityLabel={`${m.symbol} perp`}
       onPress={onPress}
-      style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 60, paddingVertical: 6 }}
+      style={{
+        alignItems: 'center',
+        backgroundColor: colors.surface,
+        borderRadius: radius.card,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 64,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+      }}
     >
+      <TokenAvatar imageUrl={null} size={40} symbol={m.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[text.bodyStrong, { color: colors.text }]}>{`${m.symbol}-PERP`}</Text>
+        <Text style={[text.bodyStrong, { color: colors.text }]}>{m.symbol}</Text>
         <Text numberOfLines={1} style={[text.caption, { color: colors.textMuted }]}>
-          {`${m.maxLeverage}x max · funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)}`}
+          {`Perp · up to ${m.maxLeverage}x`}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{formatPerpPrice(m.markPrice)}</Text>
-        <Text
-          style={[
-            text.caption,
-            tabular,
-            { color: m.change24hPct === null ? colors.textMuted : up ? colors.up : colors.down },
-          ]}
+        <View
+          style={{
+            backgroundColor: (m.change24hPct === null ? colors.textMuted : up ? colors.up : colors.down) + '26',
+            borderRadius: radius.pill,
+            paddingHorizontal: 8,
+            paddingVertical: 2,
+          }}
         >
-          {signedPct(m.change24hPct)}
-        </Text>
+          <Text
+            style={[
+              text.micro,
+              tabular,
+              { color: m.change24hPct === null ? colors.textMuted : up ? colors.up : colors.down },
+            ]}
+          >
+            {signedPct(m.change24hPct)}
+          </Text>
+        </View>
       </View>
     </AppPressable>
   )
@@ -433,6 +453,7 @@ export function PerpsFeature() {
             onPress={() => void Linking.openURL('https://phoenix.trade')}
           />
         }
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListHeaderComponent={header}
         renderItem={({ item }) => <MarketRow m={item} onPress={() => router.push(ROUTES.perp(item.symbol))} />}
         showsVerticalScrollIndicator={false}

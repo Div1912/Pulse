@@ -1,5 +1,7 @@
 import { api } from '@/shared/api/client'
 import type {
+  ChartRange,
+  ChartResponse,
   PerpAccountResponse,
   PerpMarketsResponse,
   PerpMode,
@@ -18,6 +20,9 @@ export const fetchPerpAccount = (token: string, mode: PerpMode) =>
 
 export const savePerpPrefs = (token: string, body: { execution?: 'market' | 'limit'; feeBudgetUsd?: number | null }) =>
   api<PerpPrefsView>('/perps/prefs', { body, method: 'PUT', token })
+
+export const fetchPerpCandles = (symbol: string, tf: ChartRange) =>
+  api<ChartResponse>(`/perps/candles?symbol=${encodeURIComponent(symbol)}&tf=${tf}`, { timeoutMs: 15_000 })
 
 export const fetchPerpShadow = (token: string) => api<PerpShadowResponse>('/perps/shadow', { token })
 
