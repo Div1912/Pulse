@@ -2,14 +2,15 @@ import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { getLocales } from 'expo-localization'
 import { Bell, Check } from 'lucide-react-native'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 
-import { patchMe } from '@/features/auth/auth-api'
-import { $prefs, $session, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { patchMe, saveHandle } from '@/features/auth/auth-api'
+import { $prefs, $session, displayName, patchUser, updatePrefs } from '@/features/auth/session-store'
 import { requestAlertPermission, type AlertPermission } from '@/features/alerts/notification-permission'
-import { isBackendConfigured } from '@/shared/api/client'
-import { shortAddress, type Currency } from '@/shared/format'
+import { HandleField, type HandleState } from '@/features/handle/handle-field'
+import { ApiError, isBackendConfigured } from '@/shared/api/client'
+import { type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, text } from '@/shared/tokens'
 import { PrimaryButton } from '@/shared/ui/button'
@@ -45,9 +46,13 @@ export function OnboardingFeatureSetup() {
   const [lossLimit, setLossLimit] = useState<number | null>(prefs.lossLimitUsd)
   const [alerts, setAlerts] = useState<AlertPermission | 'idle'>('idle')
   const [asking, setAsking] = useState(false)
+  const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
+  const [saving, setSaving] = useState(false)
+  const [handleError, setHandleError] = useState<string | null>(null)
+  const onHandle = useCallback((state: HandleState) => setHandle(state), [])
 
   const user = session?.user
-  const name = user?.skrName ?? (user ? shortAddress(user.wallet) : '')
+  const name = displayName(user)
 
   async function turnOnAlerts() {
     setAsking(true)
@@ -59,7 +64,24 @@ export function OnboardingFeatureSetup() {
     }
   }
 
-  function start() {
+  const synced = Boolean(session && !session.user.local && isBackendConfigured)
+  const canPickHandle = synced && !session?.user.handle
+  const handleBlocks = canPickHandle && (handle.status === 'bad' || handle.status === 'checking')
+
+  async function start() {
+    if (canPickHandle && handle.status === 'ok' && session) {
+      setSaving(true)
+      setHandleError(null)
+      try {
+        const { user: saved } = await saveHandle(session.token, handle.name)
+        patchUser({ handle: saved.handle })
+      } catch (error) {
+        setHandleError(error instanceof ApiError ? error.message : 'Could not save your Pulse ID. Try again.')
+        setSaving(false)
+        return
+      }
+      setSaving(false)
+    }
     updatePrefs({ currency, lossLimitUsd: lossLimit, setupDone: true })
     patchUser({ currency, lossLimitUsd: lossLimit })
     // Saved on the phone first; the server copy is best-effort and never blocks the user.
@@ -93,6 +115,18 @@ export function OnboardingFeatureSetup() {
             </View>
           ) : null}
         </View>
+
+        {canPickHandle ? (
+          <View style={{ gap: 12 }}>
+            <SectionTitle>Pick your Pulse ID</SectionTitle>
+            <Text style={[text.caption, { color: colors.textMuted }]}>
+              Friends send you money to this name, like a UPI ID. No long address to copy. You can skip this and set it
+              later.
+            </Text>
+            <HandleField onState={onHandle} />
+            {handleError ? <Text style={[text.caption, { color: colors.dangerFg }]}>{handleError}</Text> : null}
+          </View>
+        ) : null}
 
         <View style={{ gap: 12 }}>
           <SectionTitle>Show money in</SectionTitle>
@@ -161,7 +195,12 @@ export function OnboardingFeatureSetup() {
         </View>
       </ScrollView>
 
-      <PrimaryButton label="Start" onPress={start} />
+      <PrimaryButton
+        disabled={handleBlocks}
+        label={canPickHandle && handle.status === 'ok' ? `Start as ${handle.name}@pulse` : 'Start'}
+        loading={saving}
+        onPress={() => void start()}
+      />
     </Screen>
   )
 }

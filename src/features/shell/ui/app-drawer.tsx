@@ -16,7 +16,7 @@ import { BackHandler, Share, StyleSheet, Switch, Text, useWindowDimensions, View
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { $session } from '@/features/auth/session-store'
+import { $session, displayName } from '@/features/auth/session-store'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { $drawerOpen, closeDrawer } from '@/features/shell/drawer-store'
 import { isBackendConfigured } from '@/shared/api/client'
@@ -85,7 +85,7 @@ export function AppDrawer() {
   const scrim = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 0.55]) }))
 
   const user = session?.user
-  const name = user?.skrName ?? (user ? shortAddress(user.wallet) : '')
+  const name = displayName(user)
   const synced = session !== null && !session.user.local && isBackendConfigured
 
   const go = (href: Href) => {

@@ -11,6 +11,8 @@ export type User = {
   local?: boolean
   lossLimitUsd: number | null
   skrName?: string | null
+  /** Pulse username without the suffix ("zack" for zack@pulse); missing on sessions saved before usernames. */
+  handle?: string | null
   wallet: string
 }
 
@@ -72,4 +74,11 @@ export async function clearSession() {
   await secureToken.clear()
   kv.remove(USER_KEY)
   $session.set(null)
+}
+
+/** How Pulse names the signed-in person: zack@pulse, else their .skr name, else the short address. */
+export function displayName(user: Pick<User, 'handle' | 'skrName' | 'wallet'> | null | undefined): string {
+  if (!user) return ''
+  if (user.handle) return `${user.handle}@pulse`
+  return user.skrName ?? `${user.wallet.slice(0, 4)}…${user.wallet.slice(-4)}`
 }

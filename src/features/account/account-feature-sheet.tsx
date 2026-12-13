@@ -2,16 +2,17 @@ import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
-import { patchMe } from '@/features/auth/auth-api'
-import { $prefs, $session, clearSession, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { patchMe, saveHandle } from '@/features/auth/auth-api'
+import { $prefs, $session, clearSession, displayName, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { HandleField, type HandleState } from '@/features/handle/handle-field'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { disconnectSeeker } from '@/features/wallet/seeker-connect'
 import { isBackendConfigured } from '@/shared/api/client'
-import { shortAddress, type Currency } from '@/shared/format'
+import { type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
@@ -37,11 +38,14 @@ export function AccountFeatureSheet() {
   const session = useStore($session)
   const prefs = useStore($prefs)
   const practiceOn = useStore($practiceOn)
+  const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
+  const [savingHandle, setSavingHandle] = useState(false)
+  const onHandle = useCallback((state: HandleState) => setHandle(state), [])
   const { disconnect } = useMobileWallet()
   const { query, setPrefs, turnOn } = useAlerts()
 
   const user = session?.user
-  const name = user?.skrName ?? (user ? shortAddress(user.wallet) : '')
+  const name = displayName(user)
   const synced = session && !session.user.local && isBackendConfigured
 
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
@@ -51,6 +55,19 @@ export function AccountFeatureSheet() {
     updatePrefs(patch)
     patchUser(patch)
     if (synced) void patchMe(session.token, patch).catch(() => undefined)
+  }
+
+  async function saveId() {
+    if (!synced || handle.status !== 'ok') return
+    setSavingHandle(true)
+    try {
+      const { user: saved } = await saveHandle(session.token, handle.name)
+      patchUser({ handle: saved.handle })
+    } catch (error) {
+      Alert.alert('Couldn’t save your Pulse ID', error instanceof Error ? error.message : 'Please try again.')
+    } finally {
+      setSavingHandle(false)
+    }
   }
 
   function changeLimit(value: number | null) {
@@ -136,6 +153,24 @@ export function AccountFeatureSheet() {
             style={{ alignSelf: 'flex-start' }}
           />
         </Card>
+
+        {synced ? (
+          <Card>
+            <Title>Pulse ID</Title>
+            <HandleField current={user?.handle ?? null} onState={onHandle} />
+            {handle.status === 'ok' ? (
+              <PrimaryButton
+                label={user?.handle ? `Change to ${handle.name}@pulse` : `Save ${handle.name}@pulse`}
+                loading={savingHandle}
+                onPress={() => void saveId()}
+              />
+            ) : null}
+            <Note>
+              People can pay you at this name. If you change it, your old name stays yours for 30 days so nobody else
+              can take it.
+            </Note>
+          </Card>
+        ) : null}
 
         <Card>
           <Title>Currency</Title>

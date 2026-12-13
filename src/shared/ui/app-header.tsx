@@ -3,9 +3,8 @@ import { useRouter } from 'expo-router'
 import { Bell, ChevronDown, Search, Zap } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 
-import { $session } from '@/features/auth/session-store'
+import { $session, displayName } from '@/features/auth/session-store'
 import { openDrawer } from '@/features/shell/drawer-store'
-import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { Avatar } from '@/shared/ui/avatar'
@@ -42,7 +41,7 @@ function IconButton({ href, label, children }: { children: React.ReactNode; href
 export function AppHeader({ connected, onWalletPress }: { connected: boolean; onWalletPress?: () => void }) {
   const router = useRouter()
   const user = useStore($session)?.user
-  const name = user?.skrName ?? (user ? shortAddress(user.wallet) : '')
+  const name = displayName(user)
   const press = onWalletPress ?? (() => (connected ? openDrawer() : router.push(ROUTES.connect)))
 
   return (
