@@ -1,0 +1,39 @@
+import { useStore } from '@nanostores/react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { $session } from '@/features/auth/session-store'
+import { enableAlerts, fetchAlerts, markAllRead } from '@/features/alerts/data-access/alerts-api'
+import { getPushToken } from '@/features/alerts/data-access/push-token'
+import { requestAlertPermission } from '@/features/alerts/notification-permission'
+import type { AlertsResponse } from '@/shared/api/types'
+
+const KEY = ['alerts']
+
+export function useAlerts() {
+  const session = useStore($session)
+  const token = session && !session.user.local ? session.token : null
+  const client = useQueryClient()
+  const set = (data: AlertsResponse) => client.setQueryData(KEY, data)
+
+  const query = useQuery({
+    enabled: token !== null,
+    queryFn: () => fetchAlerts(token as string),
+    queryKey: KEY,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  })
+
+  /** Asks for the notification permission, then tells the server to start watching this wallet. */
+  const turnOn = useMutation({
+    mutationFn: async () => {
+      const permission = await requestAlertPermission()
+      const pushToken = permission === 'granted' ? await getPushToken() : null
+      return enableAlerts(token as string, pushToken)
+    },
+    onSuccess: set,
+  })
+
+  const readAll = useMutation({ mutationFn: () => markAllRead(token as string), onSuccess: set })
+
+  return { query, readAll, signedIn: token !== null, turnOn }
+}

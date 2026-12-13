@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/shared/ui/coming-soon'
+import { AlertsFeatureHome } from '@/features/alerts/alerts-feature-home'
 
 export default function Alerts() {
-  return <ComingSoon blurb="Price and exit alerts, coming soon." title="Alerts" />
+  return <AlertsFeatureHome />
 }

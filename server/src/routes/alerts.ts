@@ -1,0 +1,59 @@
+import { Hono } from 'hono'
+
+import type { AlertsResponse } from '../api-types'
+import { fail } from '../http'
+import { disableAlerts, enableAlerts, isEnabled, listAlerts, markAllRead } from '../services/alert-store'
+import { isExpoPushToken, sendPush } from '../services/push'
+import { walletFromRequest } from './auth'
+
+export const alerts = new Hono()
+
+function snapshot(user: string): AlertsResponse {
+  const list = listAlerts(user)
+  return {
+    alerts: list.map((a) => ({
+      caption: a.caption,
+      createdAt: new Date(a.at).toISOString(),
+      id: a.id,
+      mint: a.mint,
+      read: a.readAt !== null,
+      symbol: a.symbol,
+      title: a.title,
+      type: a.type,
+    })),
+    enabled: isEnabled(user),
+    unread: list.filter((a) => a.readAt === null).length,
+  }
+}
+
+alerts.get('/alerts', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to see alerts.')
+  return c.json(snapshot(user))
+})
+
+/** Turn alerts on. The push token is optional: without it alerts still land in the inbox. */
+alerts.post('/alerts/enable', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to turn on alerts.')
+  const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown } | null
+  const token = isExpoPushToken(body?.pushToken) ? body.pushToken : null
+  enableAlerts(user, token)
+  if (token)
+    void sendPush({ body: 'We will tell you when a coin you hold drops.', title: 'Pulse alerts are on', to: token })
+  return c.json(snapshot(user))
+})
+
+alerts.post('/alerts/disable', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  disableAlerts(user)
+  return c.json(snapshot(user))
+})
+
+alerts.post('/alerts/read-all', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  markAllRead(user)
+  return c.json(snapshot(user))
+})

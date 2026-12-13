@@ -2,12 +2,14 @@ import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 
 import { env } from './env'
+import { alerts } from './routes/alerts'
 import { auth } from './routes/auth'
 import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
 import { smart } from './routes/smart'
 import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
+import { startAlertEngine } from './services/alert-engine'
 
 const app = new Hono()
 
@@ -19,5 +21,8 @@ app.route('/', tokens)
 app.route('/', portfolio)
 app.route('/', swap)
 app.route('/', smart)
+app.route('/', alerts)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))
+
+startAlertEngine()

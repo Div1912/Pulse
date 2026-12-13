@@ -157,3 +157,23 @@ export interface FollowsResponse {
   wallets: string[]
   max: number
 }
+
+export type AlertType = 'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull'
+
+export interface AlertItem {
+  id: string
+  type: AlertType
+  mint: string
+  symbol: string
+  title: string
+  caption: string
+  createdAt: string
+  read: boolean
+}
+
+export interface AlertsResponse {
+  /** False until the user turns alerts on; the engine only watches wallets that did. */
+  enabled: boolean
+  alerts: AlertItem[]
+  unread: number
+}

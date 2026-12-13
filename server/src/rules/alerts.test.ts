@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+
+import { buildAlert, inCooldown, priceDrop } from './alerts'
+
+const MIN = 60_000
+const now = 1_000_000_000
+const s = (minsAgo: number, price: number) => ({ at: now - minsAgo * MIN, price })
+
+describe('priceDrop', () => {
+  it('fires at −15 % from the 30-min high and reports minutes since the high', () => {
+    const result = priceDrop([s(20, 1), s(10, 0.9), s(0, 0.82)], now)
+    expect(result?.minutes).toBe(20)
+    expect(result?.pct).toBeCloseTo(-18, 6)
+  })
+  it('stays quiet for a smaller fall', () => {
+    expect(priceDrop([s(20, 1), s(0, 0.9)], now)).toBeNull()
+  })
+  it('ignores highs older than 30 min and needs two samples', () => {
+    expect(priceDrop([s(45, 1), s(0, 0.5)], now)).toBeNull()
+    expect(priceDrop([s(0, 0.5)], now)).toBeNull()
+  })
+  it('does not fire when the high is the latest sample', () => {
+    expect(priceDrop([s(10, 0.5), s(0, 1)], now)).toBeNull()
+  })
+})
+
+describe('inCooldown', () => {
+  it('blocks the same type within 30 min but not after', () => {
+    expect(inCooldown([{ at: now - 10 * MIN, type: 'held_drop' }], 'held_drop', now)).toBe(true)
+    expect(inCooldown([{ at: now - 31 * MIN, type: 'held_drop' }], 'held_drop', now)).toBe(false)
+  })
+  it('lets a different type through, and a combined alert blocks both', () => {
+    expect(inCooldown([{ at: now - 5 * MIN, type: 'held_drop' }], 'liquidity_pull', now)).toBe(false)
+    expect(inCooldown([{ at: now - 5 * MIN, type: 'held_drop_liquidity_pull' }], 'liquidity_pull', now)).toBe(true)
+  })
+})
+
+describe('buildAlert', () => {
+  const drop = { minutes: 20, pct: -18 }
+  it('combines a drop and a pull into one alert', () => {
+    expect(buildAlert({ drop, pullPct: -35, symbol: 'ORBIT', valueUsd: 40 })).toEqual({
+      caption: 'Liquidity pulled 35% · you hold $40',
+      title: '$ORBIT −18% in 20 min',
+      type: 'held_drop_liquidity_pull',
+    })
+  })
+  it('builds a drop-only and a pull-only alert, and nothing otherwise', () => {
+    expect(buildAlert({ drop, pullPct: -5, symbol: 'ORBIT', valueUsd: 40 })?.type).toBe('held_drop')
+    expect(buildAlert({ drop: null, pullPct: -31, symbol: 'ORBIT', valueUsd: 40 })?.type).toBe('liquidity_pull')
+    expect(buildAlert({ drop: null, pullPct: null, symbol: 'ORBIT', valueUsd: 40 })).toBeNull()
+  })
+})

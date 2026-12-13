@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import type { AlertType } from '../api-types'
+
+/** Stand-in for the `alerts` and `push_tokens` tables until Postgres is set up (same idea as user-store). */
+const FILE = process.env.ALERTS_FILE ?? fileURLToPath(new URL('../../data/alerts.json', import.meta.url))
+const KEEP_MS = 7 * 24 * 60 * 60_000
+
+export interface StoredAlert {
+  id: string
+  user: string
+  type: AlertType
+  mint: string
+  symbol: string
+  title: string
+  caption: string
+  at: number
+  readAt: number | null
+}
+
+interface Db {
+  /** Wallets that turned alerts on; the push token is null when the build cannot receive pushes. */
+  enabled: Record<string, { pushToken: string | null }>
+  alerts: StoredAlert[]
+}
+
+let db: Db | null = null
+
+function load(): Db {
+  if (db) return db
+  try {
+    db = JSON.parse(readFileSync(FILE, 'utf8')) as Db
+  } catch {
+    db = { alerts: [], enabled: {} }
+  }
+  return db
+}
+
+function save() {
+  mkdirSync(dirname(FILE), { recursive: true })
+  writeFileSync(FILE, JSON.stringify(db, null, 2))
+}
+
+export const isEnabled = (user: string) => user in load().enabled
+export const watchedUsers = () => Object.keys(load().enabled)
+export const pushTokenOf = (user: string) => load().enabled[user]?.pushToken ?? null
+
+export function enableAlerts(user: string, pushToken: string | null) {
+  const existing = load().enabled[user]
+  load().enabled[user] = { pushToken: pushToken ?? existing?.pushToken ?? null }
+  save()
+}
+
+export function disableAlerts(user: string) {
+  delete load().enabled[user]
+  save()
+}
+
+export function addAlert(alert: Omit<StoredAlert, 'id' | 'readAt'>): StoredAlert {
+  const stored: StoredAlert = { ...alert, id: randomUUID(), readAt: null }
+  const d = load()
+  d.alerts.push(stored)
+  d.alerts = d.alerts.filter((a) => Date.now() - a.at <= KEEP_MS)
+  save()
+  return stored
+}
+
+export const recentFor = (user: string, mint: string) => load().alerts.filter((a) => a.user === user && a.mint === mint)
+
+/** Last 7 days, newest first. */
+export const listAlerts = (user: string) =>
+  load()
+    .alerts.filter((a) => a.user === user && Date.now() - a.at <= KEEP_MS)
+    .sort((a, b) => b.at - a.at)
+
+export function markAllRead(user: string) {
+  const now = Date.now()
+  for (const a of load().alerts) if (a.user === user && a.readAt === null) a.readAt = now
+  save()
+}
