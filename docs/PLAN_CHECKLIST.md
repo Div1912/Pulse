@@ -133,7 +133,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Smart wallets row (§05): "71% win · 212 trades" from the same 30-day trades; wallet profile shows 30-day profit, win rate and trades
 - [x] 🧪 Smart buy card (§05): "Copy $20" (opens the $20 buy review) and "Alert me" (follows the wallet so its next buy alerts; shows "Alerts on ✓"); a Danger token shows "View (Danger)" instead of Copy
 - [x] 🧪 Predict call screen (§05): "Weekly rank (Seeker)" row and "Candles by CoinGecko"; streak shown top right
-- [ ] 🟡 Widget (§05): plan has an "Open" button; built opens Pulse on tap anywhere
+- [x] 🧪 Widget (§05): "Open" button on the widget (whole widget also opens Pulse), "Profit data by CoinGecko"; default size 4×3 so every line fits
 
 ## Tests (plan §10)
 

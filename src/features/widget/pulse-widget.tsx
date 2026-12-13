@@ -9,13 +9,17 @@ const MUTED = '#9E9D99'
 const UP = '#87DB7F'
 const DOWN = '#F75F6E'
 const ACCENT = '#61EE81'
+const ACCENT_INK = '#0C1A10'
 
 const time = (at: number) => {
   const d = new Date(at)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/** "Pulse · today live": today's profit, the biggest mover, streak and unread alerts. Tapping opens the app. */
+/**
+ * "Pulse · today live" (plan §05 widget): today's profit, the biggest mover with its exit, streak and unread alerts,
+ * and an Open button. Tapping anywhere also opens the app.
+ */
 export function PulseWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
   const color = snapshot?.up === true ? UP : snapshot?.up === false ? DOWN : TEXT
   return (
@@ -47,8 +51,14 @@ export function PulseWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
               : ''
           }
         />
-        <TextWidget style={{ color: MUTED, fontSize: 11 }} text="Data by CoinGecko" />
+        <FlexWidget
+          clickAction="OPEN_APP"
+          style={{ backgroundColor: ACCENT, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6 }}
+        >
+          <TextWidget style={{ color: ACCENT_INK, fontSize: 13, fontWeight: '700' }} text="Open" />
+        </FlexWidget>
       </FlexWidget>
+      <TextWidget style={{ color: MUTED, fontSize: 10 }} text="Profit data by CoinGecko" />
     </FlexWidget>
   )
 }
