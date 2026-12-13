@@ -27,16 +27,18 @@ export function priceDrop(samples: PriceSample[], now: number): { minutes: numbe
 
 export const liquidityPulled = (changePct: number | null) => changePct !== null && changePct <= PULL_PCT
 
-const typesOf = (type: AlertType): ('drop' | 'pull' | 'tp' | 'sl')[] =>
-  type === 'held_drop'
-    ? ['drop']
-    : type === 'liquidity_pull'
-      ? ['pull']
-      : type === 'take_profit'
-        ? ['tp']
-        : type === 'stop_loss'
-          ? ['sl']
-          : ['drop', 'pull']
+const typesOf = (type: AlertType): ('drop' | 'pull' | 'tp' | 'sl' | 'follow')[] =>
+  type === 'followed_buy'
+    ? ['follow']
+    : type === 'held_drop'
+      ? ['drop']
+      : type === 'liquidity_pull'
+        ? ['pull']
+        : type === 'take_profit'
+          ? ['tp']
+          : type === 'stop_loss'
+            ? ['sl']
+            : ['drop', 'pull']
 
 /** True when an earlier alert for this token already covered one of the wanted types less than 30 min ago. */
 export function inCooldown(earlier: { at: number; type: AlertType }[], wanted: AlertType, now: number): boolean {
@@ -78,4 +80,28 @@ export function buildAlert(args: {
     }
   }
   return null
+}
+
+/** N3 (D-08): a followed wallet's buy of at least $500, alerted within about a minute. */
+export const MIN_FOLLOWED_BUY_USD = 500
+/** Only buys this recent are alerted, so following a wallet never dumps old history on the person. */
+export const FOLLOWED_BUY_WINDOW_MS = 10 * 60_000
+
+const compactUsd = (n: number) =>
+  n >= 1_000_000
+    ? `$${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+    : n >= 1000
+      ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
+      : `$${Math.round(n)}`
+
+export function followedBuyAlert(args: { amountUsd: number; latePct: number | null; symbol: string; wallet: string }) {
+  const { amountUsd, latePct, symbol, wallet } = args
+  const rounded = latePct === null ? null : Math.round(Math.abs(latePct))
+  const late =
+    rounded === null
+      ? 'Check the price before you buy'
+      : rounded === 0
+        ? 'Right at their entry'
+        : `${rounded}% ${latePct !== null && latePct > 0 ? 'above' : 'below'} their entry`
+  return { caption: `${compactUsd(amountUsd)} · ${late}`, title: `${wallet} bought $${symbol}` }
 }

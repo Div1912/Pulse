@@ -1,6 +1,7 @@
 import type { HeldToken, Holding, SmartBuy, SmartMoneyResponse, WalletProfile, WalletTrade } from '../api-types'
 import { averageBuyPrice, latePct, type Trade } from '../rules/late'
 import { countHolders, rankWallets, type TokenTraders } from '../rules/smart-wallets'
+import { FOLLOWED_BUY_WINDOW_MS, MIN_FOLLOWED_BUY_USD } from '../rules/alerts'
 import { profileTrades } from '../rules/wallet-profile'
 import {
   tokenInfo,
@@ -250,4 +251,60 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
     trades: trades.slice(0, PROFILE_TRADES),
     updatedAt: new Date().toISOString(),
   }
+}
+
+export interface FollowedBuy {
+  wallet: string
+  walletLabel: string | null
+  mint: string
+  symbol: string
+  label: HeldToken['label']
+  amountUsd: number
+  /** Block time, ms epoch. */
+  at: number
+  /** Price now against the wallet's average buy in the last 24 h; null when it cannot be worked out. */
+  latePct: number | null
+}
+
+/**
+ * Buys of at least $500 in the last 10 minutes by any of `wallets`, in the tokens the smart-money ranking tracks
+ * (CoinGecko only lists trades per token, so a followed wallet's buy elsewhere is not seen).
+ */
+export async function followedBuys(wallets: Set<string>, now = Date.now()): Promise<FollowedBuy[]> {
+  const base = await ranking()
+  const labels = new Map(base.wallets.map((w) => [w.address, w.label]))
+  const out: FollowedBuy[] = []
+
+  await Promise.all(
+    base.heldTokens.map(async (token) => {
+      try {
+        const price = num(token.priceUsd)
+        const all: Trade[] = (await tokenTrades(token.mint)).value.data.flatMap(({ attributes: a }) => {
+          const volumeUsd = num(a.volume_in_usd)
+          const priceUsd = num(a.kind === 'buy' ? a.price_to_in_usd : a.price_from_in_usd)
+          const tokenSide = a.kind === 'buy' ? a.to_token_address : a.from_token_address
+          if (volumeUsd === null || priceUsd === null || tokenSide !== token.mint) return []
+          return [{ at: Date.parse(a.block_timestamp), kind: a.kind, priceUsd, volumeUsd, wallet: a.tx_from_address }]
+        })
+        for (const t of all) {
+          if (t.kind !== 'buy' || !wallets.has(t.wallet) || t.volumeUsd < MIN_FOLLOWED_BUY_USD) continue
+          if (now - t.at > FOLLOWED_BUY_WINDOW_MS) continue
+          const entry = averageBuyPrice(all, t.wallet)
+          out.push({
+            amountUsd: t.volumeUsd,
+            at: t.at,
+            label: token.label,
+            latePct: entry !== null && price !== null && price > 0 ? latePct(price, entry) : null,
+            mint: token.mint,
+            symbol: token.symbol,
+            wallet: t.wallet,
+            walletLabel: labels.get(t.wallet) ?? null,
+          })
+        }
+      } catch {
+        // No trade data for this token; it adds no alerts.
+      }
+    }),
+  )
+  return out.sort((a, b) => a.at - b.at)
 }

@@ -23,6 +23,7 @@ function snapshot(user: string): AlertsResponse {
       caption: a.caption,
       createdAt: new Date(a.at).toISOString(),
       id: a.id,
+      label: a.label ?? null,
       mint: a.mint,
       read: a.readAt !== null,
       symbol: a.symbol,
@@ -70,9 +71,10 @@ alerts.post('/alerts/read-all', async (c) => {
 alerts.patch('/alerts/prefs', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
-  const body = (await c.req.json().catch(() => null)) as { drop?: unknown; pull?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { drop?: unknown; followed?: unknown; pull?: unknown } | null
   setAlertPrefs(user, {
     drop: typeof body?.drop === 'boolean' ? body.drop : undefined,
+    followed: typeof body?.followed === 'boolean' ? body.followed : undefined,
     pull: typeof body?.pull === 'boolean' ? body.pull : undefined,
   })
   return c.json(snapshot(user))

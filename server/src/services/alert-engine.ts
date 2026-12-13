@@ -1,9 +1,12 @@
 import { exitAlertText, hit } from '../rules/exits'
 import { activeExit, markHit } from './exit-store'
-import { buildAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
+import { buildAlert, followedBuyAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
+import { shortAddress } from '../rules/format'
+import { followedBuys } from './smart-money'
+import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, recordLiquidity } from './liquidity-history'
-import { addAlert, alertPrefs, pushTokenOf, recentFor, watchedUsers } from './alert-store'
+import { addAlert, alertPrefs, hasSeenBuy, markSeenBuy, pushTokenOf, recentFor, watchedUsers } from './alert-store'
 import { recordPrice, priceSamples } from './price-history'
 import { sendPush } from './push'
 import { num } from './token-safety'
@@ -81,6 +84,47 @@ async function checkUser(user: string) {
   }
 }
 
+/** N3: a followed wallet bought. One lookup for everyone's follows, then each person gets each buy once. */
+async function checkFollowed() {
+  const watchers = watchedUsers().filter((u) => alertPrefs(u).followed && listFollows(u).length > 0)
+  if (watchers.length === 0) return
+  const buys = await followedBuys(new Set(watchers.flatMap((u) => listFollows(u))))
+
+  for (const user of watchers) {
+    const mine = new Set(listFollows(user))
+    for (const buy of buys) {
+      if (!mine.has(buy.wallet)) continue
+      const key = `${buy.wallet}:${buy.mint}:${buy.at}`
+      if (hasSeenBuy(user, key)) continue
+      markSeenBuy(user, key)
+      const text = followedBuyAlert({
+        amountUsd: buy.amountUsd,
+        latePct: buy.latePct,
+        symbol: buy.symbol,
+        wallet: buy.walletLabel ?? shortAddress(buy.wallet),
+      })
+      addAlert({
+        ...text,
+        at: buy.at,
+        label: buy.label,
+        mint: buy.mint,
+        symbol: buy.symbol,
+        type: 'followed_buy',
+        user,
+      })
+      const to = pushTokenOf(user)
+      if (to)
+        void sendPush({
+          body: text.caption,
+          categoryId: buy.label === 'danger' ? undefined : 'followed_buy',
+          data: { mint: buy.mint, symbol: buy.symbol },
+          title: text.title,
+          to,
+        })
+    }
+  }
+}
+
 let running = false
 
 async function tick() {
@@ -94,6 +138,7 @@ async function tick() {
         console.error('alert check failed', user.slice(0, 6), error)
       }
     }
+    await checkFollowed().catch((error) => console.error('followed check failed', error))
   } finally {
     running = false
   }

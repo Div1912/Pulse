@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { AlertType } from '../api-types'
+import type { AlertType, SafetyLabel } from '../api-types'
 
 /** Stand-in for the `alerts` and `push_tokens` tables until Postgres is set up (same idea as user-store). */
 const FILE = process.env.ALERTS_FILE ?? fileURLToPath(new URL('../../data/alerts.json', import.meta.url))
@@ -19,12 +19,15 @@ export interface StoredAlert {
   caption: string
   at: number
   readAt: number | null
+  label?: SafetyLabel | null
 }
 
 interface Db {
   /** Wallets that turned alerts on; the push token is null when the build cannot receive pushes. */
-  enabled: Record<string, { pushToken: string | null; drop?: boolean; pull?: boolean }>
+  enabled: Record<string, { pushToken: string | null; drop?: boolean; pull?: boolean; followed?: boolean }>
   alerts: StoredAlert[]
+  /** Followed-wallet buys already alerted, per user, newest last. */
+  seen?: Record<string, string[]>
 }
 
 let db: Db | null = null
@@ -58,13 +61,15 @@ export function enableAlerts(user: string, pushToken: string | null) {
 export const alertPrefs = (user: string) => ({
   drop: load().enabled[user]?.drop !== false,
   pull: load().enabled[user]?.pull !== false,
+  followed: load().enabled[user]?.followed !== false,
 })
 
-export function setAlertPrefs(user: string, patch: { drop?: boolean; pull?: boolean }) {
+export function setAlertPrefs(user: string, patch: { drop?: boolean; pull?: boolean; followed?: boolean }) {
   const entry = load().enabled[user]
   if (!entry) return
   if (typeof patch.drop === 'boolean') entry.drop = patch.drop
   if (typeof patch.pull === 'boolean') entry.pull = patch.pull
+  if (typeof patch.followed === 'boolean') entry.followed = patch.followed
   save()
 }
 
@@ -93,5 +98,18 @@ export const listAlerts = (user: string) =>
 export function markAllRead(user: string) {
   const now = Date.now()
   for (const a of load().alerts) if (a.user === user && a.readAt === null) a.readAt = now
+  save()
+}
+
+const SEEN_KEEP = 300
+
+export const hasSeenBuy = (user: string, key: string) => load().seen?.[user]?.includes(key) ?? false
+
+export function markSeenBuy(user: string, key: string) {
+  const d = load()
+  d.seen ??= {}
+  const list = (d.seen[user] ??= [])
+  list.push(key)
+  if (list.length > SEEN_KEEP) list.splice(0, list.length - SEEN_KEEP)
   save()
 }

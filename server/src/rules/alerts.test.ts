@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildAlert, inCooldown, priceDrop } from './alerts'
+import { buildAlert, followedBuyAlert, inCooldown, priceDrop } from './alerts'
 
 const MIN = 60_000
 const now = 1_000_000_000
@@ -48,5 +48,26 @@ describe('buildAlert', () => {
     expect(buildAlert({ drop, pullPct: -5, symbol: 'ORBIT', valueUsd: 40 })?.type).toBe('held_drop')
     expect(buildAlert({ drop: null, pullPct: -31, symbol: 'ORBIT', valueUsd: 40 })?.type).toBe('liquidity_pull')
     expect(buildAlert({ drop: null, pullPct: null, symbol: 'ORBIT', valueUsd: 40 })).toBeNull()
+  })
+})
+
+describe('followedBuyAlert', () => {
+  it('words the alert with the late meter', () => {
+    expect(followedBuyAlert({ amountUsd: 4200, latePct: 4.2, symbol: 'ZAP', wallet: 'orca.skr' })).toEqual({
+      caption: '$4.2k · 4% above their entry',
+      title: 'orca.skr bought $ZAP',
+    })
+    expect(followedBuyAlert({ amountUsd: 900, latePct: -7.6, symbol: 'ZAP', wallet: '7xQp…f3Lm' }).caption).toBe(
+      '$900 · 8% below their entry',
+    )
+  })
+  it('has no meter when the entry price is unknown', () => {
+    expect(followedBuyAlert({ amountUsd: 500, latePct: null, symbol: 'ZAP', wallet: 'a' }).caption).toBe(
+      '$500 · Check the price before you buy',
+    )
+  })
+  it('does not share a cooldown with drop alerts', () => {
+    const earlier = [{ at: 1000, type: 'followed_buy' as const }]
+    expect(inCooldown(earlier, 'held_drop', 2000)).toBe(false)
   })
 })
