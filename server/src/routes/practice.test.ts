@@ -31,6 +31,20 @@ vi.mock('../services/practice-store', async () => {
   }
 })
 
+const SOL = {
+  baseLotsDecimals: 2,
+  maintenancePct: 50,
+  markPrice: 100,
+  maxLeverage: 20,
+  symbol: 'SOL',
+  takerFee: 0.0005,
+}
+const mark = { value: 100 }
+vi.mock('../services/phoenix', () => ({
+  perpMarket: async (s: string) => (s.toLowerCase() === 'sol' ? { ...SOL, markPrice: mark.value } : null),
+  perpMarkets: async () => [{ ...SOL, markPrice: mark.value }],
+}))
+
 const { practice } = await import('./practice')
 
 const post = (path: string, body: unknown, auth = 'Bearer ok') =>
@@ -81,5 +95,42 @@ describe('practice routes', () => {
   it('refuses a buy above practice cash', async () => {
     const res = await post('/practice/order', { amountUsd: 5000, mint: MINT, side: 'buy' })
     expect(res.status).toBe(409)
+  })
+})
+
+describe('practice perps', () => {
+  it('opens at the mark, then a stop-loss closes it on the next read', async () => {
+    await post('/practice/reset', {})
+    mark.value = 100
+    const opened = await post('/practice/perps/open', {
+      leverage: 2,
+      marginUsd: 50,
+      mode: 'protect',
+      side: 'long',
+      stopLoss: 95,
+      symbol: 'SOL',
+      takeProfit: 120,
+    })
+    expect(opened.status).toBe(200)
+    const book = (await opened.json()) as { cashUsd: number; positions: { liquidation: number }[] }
+    expect(book.cashUsd).toBeCloseTo(1000 - 50 - 0.05)
+    expect(book.positions[0]?.liquidation).toBeCloseTo(75)
+
+    mark.value = 94
+    const read = await practice.request('/practice/perps', { headers: { authorization: 'Bearer ok' } })
+    const after = (await read.json()) as {
+      cashUsd: number
+      closed: { reason: string; pnlUsd: number }[]
+      positions: unknown[]
+    }
+    expect(after.positions).toHaveLength(0)
+    expect(after.closed[0]?.reason).toBe('stop_loss')
+    // Closed at the stop price (95): -5 on 1 SOL, less the closing fee.
+    expect(after.closed[0]?.pnlUsd).toBeCloseTo(-5 - 95 * 0.0005)
+  })
+
+  it('refuses Protect-mode orders without a stop-loss', async () => {
+    const res = await post('/practice/perps/open', { leverage: 2, marginUsd: 50, side: 'long', symbol: 'SOL' })
+    expect(res.status).toBe(422)
   })
 })

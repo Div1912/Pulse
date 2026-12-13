@@ -27,6 +27,9 @@ export interface PracticeBook {
   lots: PracticeLot[]
   trades: PracticeFill[]
   startedAt: number
+  /** Practice perps (books saved before perps existed have none). */
+  perps?: import('./perps').PracticePerp[]
+  perpCloses?: import('./perps').PracticePerpClose[]
 }
 
 export const newBook = (now: number): PracticeBook => ({

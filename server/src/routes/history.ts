@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { HistoryItem, HistoryResponse } from '../api-types'
 import { fail } from '../http'
 import { mergeHistory } from '../rules/history'
+import { perpLogsOf } from '../services/perp-store'
 import { recentSignatures } from '../services/transfer-build'
 import { transfersOf } from '../services/transfer-store'
 import { tradesOf } from '../services/trade-store'
@@ -51,6 +52,18 @@ history.get('/history', async (c) => {
         ? `${t.pay ? 'Paid' : 'Sent'} ${t.amount} ${t.symbol} to ${nameOf(t.to)}`
         : `Received ${t.amount} ${t.symbol} from ${nameOf(t.from)}`,
       usd: t.usd,
+    })
+  }
+
+  for (const p of perpLogsOf(wallet)) {
+    pulse.push({
+      at: p.at,
+      id: `perp:${p.signature ?? p.at}`,
+      kind: 'perp',
+      ok: true,
+      signature: p.signature,
+      title: p.title,
+      usd: p.usd,
     })
   }
 

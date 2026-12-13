@@ -182,13 +182,17 @@ export async function transferInstructions(args: TransferArgs): Promise<Instruct
 
 /** The unsigned transaction as base64, ready for the wallet. */
 export async function buildTransfer(args: TransferArgs): Promise<string> {
-  const instructions = await transferInstructions(args)
+  return compileForWallet(args.from, await transferInstructions(args))
+}
+
+/** Wraps instructions in an unsigned v0 transaction paid by `feePayer`, as base64 for the wallet to sign. */
+export async function compileForWallet(feePayer: string, instructions: readonly Instruction[]): Promise<string> {
   const latest = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>('getLatestBlockhash', [
     { commitment: 'confirmed' },
   ])
   const message = pipe(
     createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayer(address(args.from), m),
+    (m) => setTransactionMessageFeePayer(address(feePayer), m),
     (m) =>
       setTransactionMessageLifetimeUsingBlockhash(
         {

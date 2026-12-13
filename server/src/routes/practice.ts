@@ -1,13 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 
-import type { PracticeFillResult, PracticeResponse, SwapOrder } from '../api-types'
+import type { PracticeFillResult, PracticePerpsResponse, PracticeResponse, SwapOrder } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { rawToDecimal } from '../rules/amount'
 import { applyBuy, applySell, sellTokens, valueBook, type PracticeBook } from '../rules/practice'
+import {
+  closeReturn,
+  exitReached,
+  liquidationPrice,
+  perpPnl,
+  planOrder,
+  stopBeforeLiquidation,
+  type PracticePerp,
+} from '../rules/perps'
 import { priceCheck } from '../rules/price-check'
 import { tokenPools } from '../services/coingecko/rest'
 import { getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
+import { perpMarket, perpMarkets } from '../services/phoenix'
 import { bookOf, resetBook, saveBook } from '../services/practice-store'
 import { mintDecimals } from '../services/solana-rpc'
 import { num } from '../services/token-safety'
@@ -179,4 +189,159 @@ practice.post('/practice/fill', async (c) => {
   if (!next) return fail(c, 409, 'book_changed', 'Your practice book changed. Get a new quote.')
   saveBook(wallet, next)
   return c.json({ book: await respond(next), status: 'success' } satisfies PracticeFillResult)
+})
+
+// ---- Practice perps: paper positions at Phoenix's live mark price, with its fees and maintenance factor ----
+
+const PERP_CLOSES_KEPT = 50
+
+async function settlePerps(book: PracticeBook, now: number) {
+  const open = book.perps ?? []
+  if (open.length === 0) return { book, marks: {} as Record<string, number> }
+  const markets = await perpMarkets()
+  const marks: Record<string, number> = {}
+  for (const m of markets) marks[m.symbol.toLowerCase()] = m.markPrice
+  let cash = book.cashUsd
+  const keepOpen: PracticePerp[] = []
+  const closes = [...(book.perpCloses ?? [])]
+  for (const p of open) {
+    const mark = marks[p.symbol.toLowerCase()]
+    const reason = mark === undefined ? null : exitReached(p, mark)
+    if (reason === null || mark === undefined) {
+      keepOpen.push(p)
+      continue
+    }
+    const fee = markets.find((m) => m.symbol.toLowerCase() === p.symbol.toLowerCase())?.takerFee ?? 0
+    const exitPrice =
+      reason === 'stop_loss' ? (p.stopLoss ?? mark) : reason === 'take_profit' ? (p.takeProfit ?? mark) : mark
+    const r = closeReturn(p, exitPrice, fee, reason)
+    cash += r.back
+    closes.push({ at: now, id: p.id, pnlUsd: r.pnl, reason, side: p.side, symbol: p.symbol })
+  }
+  return {
+    book: { ...book, cashUsd: cash, perpCloses: closes.slice(-PERP_CLOSES_KEPT), perps: keepOpen },
+    marks,
+  }
+}
+
+function perpsResponse(book: PracticeBook, marks: Record<string, number>): PracticePerpsResponse {
+  return {
+    cashUsd: book.cashUsd,
+    closed: [...(book.perpCloses ?? [])].reverse(),
+    positions: (book.perps ?? []).map((p) => {
+      const mark = marks[p.symbol.toLowerCase()] ?? null
+      return { ...p, markPrice: mark, pnlUsd: mark === null ? null : perpPnl(p, mark) }
+    }),
+  }
+}
+
+practice.get('/practice/perps', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to use Practice mode.')
+  try {
+    const { book, marks } = await settlePerps(bookOf(wallet), Date.now())
+    saveBook(wallet, book)
+    return c.json(perpsResponse(book, marks))
+  } catch (error) {
+    console.error('practice perps failed', error)
+    return upstreamDown(c)
+  }
+})
+
+practice.post('/practice/perps/open', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to use Practice mode.')
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  const side = body?.side
+  if (typeof body?.symbol !== 'string' || (side !== 'long' && side !== 'short')) {
+    return fail(c, 400, 'bad_request', 'Choose a market and Long or Short.')
+  }
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)
+  const price = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+  const mode = body.mode === 'smart' || body.mode === 'pro' ? body.mode : 'protect'
+  try {
+    const market = await perpMarket(body.symbol)
+    if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market.')
+    const marginUsd = Math.floor(num(body.marginUsd) * 100) / 100
+    const leverage = Math.floor(num(body.leverage) * 10) / 10
+    const plan = planOrder({
+      leverage,
+      marginUsd,
+      mark: market.markPrice,
+      mode,
+      side,
+      stopLoss: price(body.stopLoss),
+      takeProfit: price(body.takeProfit),
+      takerFee: market.takerFee,
+      venueMaxLeverage: market.maxLeverage,
+    })
+    if (!plan.ok) return fail(c, 422, plan.code, plan.message)
+    const { book } = await settlePerps(bookOf(wallet), Date.now())
+    if (book.cashUsd < marginUsd + plan.feeUsd) {
+      return fail(c, 409, 'low_cash', `You have $${book.cashUsd.toFixed(2)} of practice cash.`)
+    }
+    const liquidation = liquidationPrice(side, market.markPrice, leverage, market.maintenancePct)
+    const stopLoss = price(body.stopLoss)
+    if (stopLoss !== null && !stopBeforeLiquidation(side, stopLoss, liquidation)) {
+      return fail(
+        c,
+        422,
+        'stop_past_liquidation',
+        'Your stop-loss is past the liquidation price. Move it closer or use less leverage.',
+      )
+    }
+    const next: PracticeBook = {
+      ...book,
+      cashUsd: book.cashUsd - marginUsd - plan.feeUsd,
+      perps: [
+        ...(book.perps ?? []),
+        {
+          entry: market.markPrice,
+          id: randomUUID(),
+          leverage,
+          liquidation,
+          marginUsd,
+          openedAt: Date.now(),
+          side,
+          size: plan.quantity,
+          stopLoss,
+          symbol: market.symbol,
+          takeProfit: price(body.takeProfit),
+        },
+      ],
+    }
+    saveBook(wallet, next)
+    return c.json(perpsResponse(next, { [market.symbol.toLowerCase()]: market.markPrice }))
+  } catch (error) {
+    console.error('practice perp open failed', error)
+    return upstreamDown(c)
+  }
+})
+
+practice.post('/practice/perps/close', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to use Practice mode.')
+  const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null
+  try {
+    const { book, marks } = await settlePerps(bookOf(wallet), Date.now())
+    const p = (book.perps ?? []).find((x) => x.id === body?.id)
+    if (!p) return fail(c, 404, 'no_position', 'That practice position is already closed.')
+    const market = await perpMarket(p.symbol)
+    if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market any more.')
+    const r = closeReturn(p, market.markPrice, market.takerFee, 'closed')
+    const next: PracticeBook = {
+      ...book,
+      cashUsd: book.cashUsd + r.back,
+      perpCloses: [
+        ...(book.perpCloses ?? []),
+        { at: Date.now(), id: p.id, pnlUsd: r.pnl, reason: 'closed' as const, side: p.side, symbol: p.symbol },
+      ].slice(-PERP_CLOSES_KEPT),
+      perps: (book.perps ?? []).filter((x) => x.id !== p.id),
+    }
+    saveBook(wallet, next)
+    return c.json(perpsResponse(next, { ...marks, [market.symbol.toLowerCase()]: market.markPrice }))
+  } catch (error) {
+    console.error('practice perp close failed', error)
+    return upstreamDown(c)
+  }
 })

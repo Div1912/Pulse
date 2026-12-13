@@ -552,7 +552,7 @@ export interface SendContact {
 
 export interface HistoryItem {
   id: string
-  kind: 'buy' | 'sell' | 'sent' | 'received' | 'paid' | 'other'
+  kind: 'buy' | 'sell' | 'sent' | 'received' | 'paid' | 'perp' | 'other'
   at: number
   /** Short line, e.g. "Bought BONK", "Sent 1.5 SOL to zack@pulse". */
   title: string
@@ -603,4 +603,110 @@ export interface ShadowResponse {
   method: ShadowMethod | null
   medianSavingUsd: number | null
   limitFillPct: number | null
+}
+
+// ---- Perps (Phoenix) ----
+
+export type PerpMode = 'protect' | 'smart' | 'pro'
+export type PerpSide = 'long' | 'short'
+
+export interface PerpMarketView {
+  symbol: string
+  name: string
+  status: string
+  markPrice: number
+  change24hPct: number | null
+  volume24hUsd: number
+  openInterestUsd: number
+  /** Funding per interval as a fraction (0.0001 = 0.01%); positive means longs pay shorts. Null when unknown. */
+  fundingPerInterval: number | null
+  fundingIntervalHours: number
+  takerFee: number
+  makerFee: number
+  maxLeverage: number
+  maintenancePct: number
+  isolatedOnly: boolean
+}
+
+export interface PerpMarketsResponse {
+  markets: PerpMarketView[]
+  modes: Record<PerpMode, { label: string; maxLeverage: number | null; stopRequired: boolean }>
+  confirmLeverage: number
+  minMarginUsd: number
+  maxMarginUsd: number
+  updatedAt: string
+}
+
+export interface PerpPositionView {
+  symbol: string
+  side: PerpSide
+  size: number
+  entryPrice: number
+  markPrice: number | null
+  pnlUsd: number | null
+  liquidationPrice: number | null
+  takeProfit: number | null
+  stopLoss: number | null
+  subaccountIndex: number
+}
+
+export interface PerpAccountResponse {
+  registered: boolean
+  /** USDC in the Phoenix account that is free to fund a new position or withdraw. */
+  freeUsd: number | null
+  positions: PerpPositionView[]
+  walletUsdc: number | null
+}
+
+export interface PerpTxResponse {
+  requestId: string
+  transaction: string
+}
+
+export interface PerpOpenQuote extends PerpTxResponse {
+  symbol: string
+  side: PerpSide
+  mode: PerpMode
+  marginUsd: number
+  leverage: number
+  notionalUsd: number
+  markPrice: number
+  worstPrice: number | null
+  liquidationPrice: number | null
+  takeProfit: number | null
+  stopLoss: number | null
+  feeUsd: number
+  fundingPerInterval: number | null
+  fundingIntervalHours: number
+  /** True when the app must ask a second time before signing. */
+  secondConfirm: boolean
+  expiresAt: number
+}
+
+export interface PerpSubmitResult {
+  status: 'success' | 'failed' | 'unknown'
+  signature: string | null
+  message: string | null
+}
+
+export interface PracticePerpView {
+  id: string
+  symbol: string
+  side: PerpSide
+  size: number
+  entry: number
+  marginUsd: number
+  leverage: number
+  liquidation: number
+  takeProfit: number | null
+  stopLoss: number | null
+  openedAt: number
+  markPrice: number | null
+  pnlUsd: number | null
+}
+
+export interface PracticePerpsResponse {
+  cashUsd: number
+  positions: PracticePerpView[]
+  closed: { id: string; symbol: string; side: PerpSide; at: number; pnlUsd: number; reason: string }[]
 }

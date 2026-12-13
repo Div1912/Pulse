@@ -19,6 +19,7 @@ import { handles } from './routes/handles'
 import { send } from './routes/send'
 import { history } from './routes/history'
 import { shadow } from './routes/shadow'
+import { perps } from './routes/perps'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
@@ -39,6 +40,7 @@ app.route('/', handles)
 app.route('/', send)
 app.route('/', history)
 app.route('/', shadow)
+app.route('/', perps)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', fx)

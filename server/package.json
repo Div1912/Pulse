@@ -11,6 +11,7 @@
     "start:prod": "tsx src/index.ts"
   },
   "dependencies": {
+    "@ellipsis-labs/rise": "^0.16.0",
     "@hono/node-server": "^1.13.0",
     "@solana-mobile/skr-domain": "^1.1.1",
     "@solana-mobile/skr-genesis-token": "^1.0.1",
