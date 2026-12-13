@@ -71,10 +71,16 @@ alerts.post('/alerts/read-all', async (c) => {
 alerts.patch('/alerts/prefs', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
-  const body = (await c.req.json().catch(() => null)) as { drop?: unknown; followed?: unknown; pull?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as {
+    drop?: unknown
+    followed?: unknown
+    pull?: unknown
+    summary?: unknown
+  } | null
   setAlertPrefs(user, {
     drop: typeof body?.drop === 'boolean' ? body.drop : undefined,
     followed: typeof body?.followed === 'boolean' ? body.followed : undefined,
+    summary: typeof body?.summary === 'boolean' ? body.summary : undefined,
     pull: typeof body?.pull === 'boolean' ? body.pull : undefined,
   })
   return c.json(snapshot(user))

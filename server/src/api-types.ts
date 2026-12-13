@@ -210,7 +210,13 @@ export interface FollowsResponse {
 }
 
 export type AlertType =
-  'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull' | 'take_profit' | 'stop_loss' | 'followed_buy'
+  | 'held_drop'
+  | 'liquidity_pull'
+  | 'held_drop_liquidity_pull'
+  | 'take_profit'
+  | 'stop_loss'
+  | 'followed_buy'
+  | 'morning_summary'
 
 export interface AlertItem {
   id: string
@@ -228,8 +234,8 @@ export interface AlertItem {
 export interface AlertsResponse {
   /** False until the user turns alerts on; the engine only watches wallets that did. */
   enabled: boolean
-  /** Which alert types are on: held-token drops (N1), liquidity pulls (N2) and followed-wallet buys (N3). */
-  prefs: { drop: boolean; pull: boolean; followed: boolean }
+  /** Which alert types are on: held-token drops (N1), liquidity pulls (N2) and followed-wallet buys (N3) and the morning summary (N6). */
+  prefs: { drop: boolean; pull: boolean; followed: boolean; summary: boolean }
   alerts: AlertItem[]
   unread: number
 }

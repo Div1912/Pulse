@@ -2,11 +2,22 @@ import { exitAlertText, hit, nextPeak, trailHit } from '../rules/exits'
 import { activeExit, markHit, setPeak } from './exit-store'
 import { buildAlert, followedBuyAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
 import { shortAddress } from '../rules/format'
+import { buildSummary, isSummaryTime, istDay } from '../rules/summary'
 import { followedBuys } from './smart-money'
 import { listFollows } from './user-store'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, recordLiquidity } from './liquidity-history'
-import { addAlert, alertPrefs, hasSeenBuy, markSeenBuy, pushTokenOf, recentFor, watchedUsers } from './alert-store'
+import {
+  addAlert,
+  alertPrefs,
+  hasSeenBuy,
+  lastSummaryDay,
+  markSeenBuy,
+  markSummaryDay,
+  pushTokenOf,
+  recentFor,
+  watchedUsers,
+} from './alert-store'
 import { recordPrice, priceSamples } from './price-history'
 import { sendPush } from './push'
 import { num } from './token-safety'
@@ -128,6 +139,27 @@ async function checkFollowed() {
   }
 }
 
+/** N6: once a day from 9:00 IST, a card with what the person holds and how it moved overnight. */
+async function checkSummary(user: string, now: number) {
+  const day = istDay(now)
+  if (!alertPrefs(user).summary || lastSummaryDay(user) === day) return
+  const balances = (await walletBalances(user)).value.data.attributes.balances
+  const summary = buildSummary(
+    balances.flatMap((b) => {
+      const valueUsd = num(b.value_usd)
+      return b.token_type === 'spl' && b.address !== WRAPPED_SOL && valueUsd !== null
+        ? [{ change24hPct: num(b.h24_price_change_percentage), symbol: b.symbol, valueUsd }]
+        : []
+    }),
+  )
+  // Mark the day either way: no tokens overnight means no summary today, and we do not ask again.
+  markSummaryDay(user, day)
+  if (!summary) return
+  addAlert({ ...summary, at: now, label: null, mint: '', symbol: '', type: 'morning_summary', user })
+  const to = pushTokenOf(user)
+  if (to) void sendPush({ body: summary.caption, data: { screen: 'portfolio' }, title: summary.title, to })
+}
+
 let running = false
 
 async function tick() {
@@ -139,6 +171,12 @@ async function tick() {
         await checkUser(user)
       } catch (error) {
         console.error('alert check failed', user.slice(0, 6), error)
+      }
+    }
+    const now = Date.now()
+    if (isSummaryTime(now)) {
+      for (const user of watchedUsers()) {
+        await checkSummary(user, now).catch((error) => console.error('summary failed', user.slice(0, 6), error))
       }
     }
     await checkFollowed().catch((error) => console.error('followed check failed', error))
