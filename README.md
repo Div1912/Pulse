@@ -1,63 +1,94 @@
-# pulse
+# Pulse
 
-This is an [Expo](https://expo.dev) development-client app template for Solana Mobile wallets. It uses
-[@solana/kit](https://www.solanakit.com/) and [@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a
-mobile wallet, read account state, and run example wallet actions.
+**Trade Solana from your phone. Know first, exit first.**
 
-## Technologies
+Pulse is an Android app for the Solana Seeker, built for the CoinGecko × Superteam India "Long Tail" hackathon. It
+helps a small trader decide whether a long-tail token is safe to buy, buy it with one tap, and get out in time when
+things go wrong. All market data comes from CoinGecko.
 
-- [@solana/kit](https://www.solanakit.com/)
-- [@wallet-ui/react-native-kit](https://wallet-ui.dev/)
-- [Expo](https://expo.dev)
-- [HeroUI Native](https://heroui.com/docs/native)
-- [Uniwind](https://uniwind.dev/) (Tailwind CSS for React Native)
+## What it does
 
-## Included wallet flows
+- **Discover:** trending and new Solana tokens, each with a plain-words safety label (Safe, Risky, Danger, Unknown)
+  worked out from CoinGecko pool and token data.
+- **Token screen:** live chart, safety checks, buy amount, and a smart-money row (which top wallets hold it and how
+  far above their entry the price is).
+- **Buy and sell:** Jupiter swaps. Pay with USDC or SOL. A calm receipt first, then your wallet signs. Pulse adds no
+  fee and never holds keys.
+- **Smart Money:** top wallets by realized profit, wallet profiles, follow up to 10 wallets.
+- **Alerts:** a held coin drops 15 % in 30 minutes, its liquidity is pulled, a followed wallet buys, a take-profit,
+  stop-loss or trailing-stop level is reached, and a 9:00 IST morning summary. Drop and liquidity alerts have Sell
+  half / Sell all buttons.
+- **Predict:** call whether the next 1, 5 or 10 minute candle closes up or down. Points only, weekly leaderboard,
+  nothing to buy and nothing to cash out.
+- **Portfolio and share card:** holdings and today's move in ₹ or $, positions from Pulse trades, a share card.
+- **Guest mode:** feed, token screens, smart wallets and read-only wallet lookup work without a wallet.
 
-- Connect and disconnect a mobile wallet.
-- Read the connected account balance and recent activity for the selected cluster.
-- Show the connected wallet's primary `.skr` domain and a "Seeker verified" badge when it holds a Seeker Genesis Token.
-- Sign a message with the connected account.
-- Sign a memo transaction.
-- Sign a Solana Sign-In payload.
-- Sign and submit a memo transaction after checking the connected account can pay the transaction fee.
+## How it is built
 
-## Get started
+```
+app (Expo / React Native, Android)  ──►  server (Hono, Node)  ──►  CoinGecko, Jupiter, Solana RPC, Expo push
+        │                                      │
+        └── wallet signs via Mobile Wallet     └── JSON stores (users, follows, alerts, exits, trades, predictions)
+            Adapter (never leaves the phone)
+```
 
-1. Install dependencies.
+- The app only talks to the Pulse server. The CoinGecko and Jupiter keys live on the server and are never in the app
+  or in git.
+- The server never holds a wallet key. Swaps are built by Jupiter and signed in the user's wallet.
+- Safety labels, price checks, alert rules and prediction settlement are pure functions in `server/src/rules`, each
+  with tests.
+
+CoinGecko endpoints used: trending and new pools, token info, token pools, pool OHLCV (minute, hour, day), token
+trades, top traders, wallet balances, and simple price (USDC to INR, SOL to USD). Wallet balances and top traders need
+a plan that includes the onchain wallet endpoints.
+
+## Run it
+
+You need Node 22, an Android phone or emulator, and a development build (the app uses native modules, so Expo Go does
+not work).
+
+1. **Server**
 
    ```bash
+   cd server
+   cp .env.example .env   # fill in COINGECKO_API_KEY, JWT_SECRET, JUPITER_API_KEY
    npm install
+   npm run dev
    ```
 
-2. Build and run the Android development client.
+2. **App**
 
    ```bash
+   cp .env.example .env   # set EXPO_PUBLIC_API_URL to the server (LAN IP in dev)
+   npm install
    npm run android
    ```
 
-This template depends on native modules and `expo-dev-client`, so use a development build instead of Expo Go.
+3. **Checks**
 
-You can start developing by editing the files inside the `src` directory. Expo Router routes live in `src/app`, and
-feature code lives in `src/features`.
+   ```bash
+   npx tsc --noEmit && npm run lint:check && npm run format:check
+   cd server && npm run typecheck && npm test
+   ```
 
-## Wallet and network notes
+Deploying the server and building the release APK: see [docs/RELEASE.md](docs/RELEASE.md).
 
-- Devnet and Testnet have default RPC URLs. Localhost and Mainnet are disabled until you add an RPC URL in
-  Settings > Cluster.
-- The `.skr` domain and Seeker Genesis Token lookups always read from mainnet through the public
-  `https://api.mainnet-beta.solana.com` RPC, whichever cluster is selected.
-- The app asks the selected mobile wallet to approve connection, message signing, sign-in, transaction signing, and
-  transaction submission requests.
-- The sign-and-send demo creates a Memo Program transaction with the text entered in the app. It checks the wallet
-  balance for the estimated fee before submitting.
+## Things to know
 
-## Learn more
+- **Exits are alerts, not on-chain orders.** Pulse checks the price about once a minute and tells you when a take-profit,
+  stop-loss or trailing-stop level is reached. It does not sell for you. See D-58 in `docs/PROGRESS.md`.
+- **Smart-money data is beta.** CoinGecko lists trades per token, so followed-wallet alerts only cover the tokens in the
+  smart-money ranking.
+- **Predictions are points only.** They cannot be bought, sold or cashed out.
+- **Not financial advice.** Safety labels are advice from public data, not a promise.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Docs
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Solana documentation](https://solana.com/docs): Learn how to build on Solana.
-- [Solana Kit documentation](https://www.solanakit.com/): Learn how to use the JavaScript SDK for Solana.
-- [Uniwind documentation](https://uniwind.dev/): Learn how to style your app with Tailwind CSS.
-- [Wallet UI documentation](https://wallet-ui.dev/): Learn how to build wallet-enabled Solana apps on web and mobile.
+`docs/PRODUCT.md` (screens and rules), `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION.md`, `docs/TESTING.md` (demo
+script and test plan), `docs/PROGRESS.md` (every decision, newest last), `docs/design/UI_CONSTITUTION.md`.
+
+## Built with
+
+[Expo](https://expo.dev), [@solana/kit](https://www.solanakit.com/),
+[@wallet-ui/react-native-kit](https://wallet-ui.dev/), TanStack Query, Reanimated, [Hono](https://hono.dev). Data by
+[CoinGecko](https://www.coingecko.com). Swaps by [Jupiter](https://jup.ag).
