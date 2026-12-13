@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics'
 import { ArrowLeftRight, Bell, ChartLine, House, Wallet, type LucideIcon } from 'lucide-react-native'
 import type { Tabs } from 'expo-router'
 import type { ComponentProps } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { GLASS_EDGE, GlassFill } from '@/shared/ui/glass'
@@ -27,7 +27,7 @@ export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) 
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]}>
-      <BlurView intensity={45} style={styles.bar} tint="dark">
+      <Bar>
         <GlassFill strength={0.18} />
         {state.routes.map((route, index) => {
           const tab = TABS[route.name]
@@ -57,8 +57,19 @@ export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) 
             </AppPressable>
           )
         })}
-      </BlurView>
+      </Bar>
     </View>
+  )
+}
+
+/** Frosted on iOS; on Android a plain translucent bar (the Android blur view paints dark patches). */
+function Bar({ children }: { children: React.ReactNode }) {
+  return Platform.OS === 'ios' ? (
+    <BlurView intensity={45} style={styles.bar} tint="dark">
+      {children}
+    </BlurView>
+  ) : (
+    <View style={[styles.bar, { backgroundColor: 'rgba(30,30,34,0.86)' }]}>{children}</View>
   )
 }
 

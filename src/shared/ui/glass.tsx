@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur'
 import { memo } from 'react'
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { colors } from '@/shared/tokens'
@@ -30,7 +30,9 @@ export function Sheen({ strength = 0.2 }: { strength?: number }) {
 export function GlassFill({ blur = false, strength = 0.2 }: { blur?: boolean; strength?: number }) {
   return (
     <>
-      {blur ? <BlurView intensity={28} pointerEvents="none" style={StyleSheet.absoluteFill} tint="dark" /> : null}
+      {blur && Platform.OS === 'ios' ? (
+        <BlurView intensity={28} pointerEvents="none" style={StyleSheet.absoluteFill} tint="dark" />
+      ) : null}
       <Sheen strength={strength} />
     </>
   )

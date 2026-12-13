@@ -11,14 +11,8 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { updatePrefs } from '@/features/auth/session-store'
-import {
-  CandlesVisual,
-  CoinsVisual,
-  ExitVisual,
-  KeysVisual,
-  VisualFade,
-  type VisualProps,
-} from '@/features/onboarding/ui/onboarding-ui-visuals'
+import { CandlesVisual, KeysVisual, VisualFade, type VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
+import { ClipOneVisual, ClipTwoVisual } from '@/features/onboarding/ui/onboarding-ui-video'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
@@ -32,13 +26,13 @@ const slides: readonly Slide[] = [
     body: 'A live Solana feed. Every token gets a Safe, Risky or Danger check from CoinGecko data before you buy.',
     id: 'see',
     title: 'See it first',
-    Visual: CoinsVisual,
+    Visual: ClipOneVisual,
   },
   {
     body: 'Set take-profit and stop-loss when you buy. Sell straight from the alert, in two taps.',
     id: 'exit',
     title: 'Exit first',
-    Visual: ExitVisual,
+    Visual: ClipTwoVisual,
   },
   {
     body: 'Call the next 1, 5 or 10-minute candle on any token. Points only. Free, nothing to buy.',
