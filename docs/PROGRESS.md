@@ -100,3 +100,4 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut li
 - **13 Dec ~13:00** — P0 done: template scaffolded, debug APK built, MWA connect + sign verified on phone.
 - D-31: in-app brand splash (src/shared/ui/brand-splash.tsx) shows 2.4s after the native splash: pulse line draws, wordmark rises, then fades into the boot target. Native splash hides immediately; app boots underneath.
 - D-32: supersedes D-30: signed out and not guest → always start at onboarding (/welcome), not Connect. Native splash hides only after brand splash lays out; splash sized to window and centred, with tagline.
+- **13 Dec ~14:50** — P4 step 5: frosted bottom nav (Discover · Smart Money · Portfolio · Alerts) built; Smart Money/Portfolio/Alerts are placeholders. CoinGecko key lives in backend/.env (gitignored); app never holds it. Screens are built one at a time, one commit each; push is done by the user from Windows (VM cannot push).

@@ -32,7 +32,7 @@ export function FeedFeatureLanding() {
   }
 
   return (
-    <Screen>
+    <Screen tabbed>
       <AppHeader connected={signedIn} onWalletPress={signedIn ? undefined : () => router.push(ROUTES.connect)} />
       <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
         <Text style={[text.title, { color: colors.text }]}>{signedIn ? "You're in." : "You're looking around."}</Text>
