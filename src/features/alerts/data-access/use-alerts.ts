@@ -36,7 +36,7 @@ export function useAlerts() {
   const readAll = useMutation({ mutationFn: () => markAllRead(token as string), onSuccess: set })
 
   const setPrefs = useMutation({
-    mutationFn: (prefs: { drop?: boolean; followed?: boolean; pull?: boolean }) =>
+    mutationFn: (prefs: { drop?: boolean; followed?: boolean; pull?: boolean; summary?: boolean }) =>
       patchAlertPrefs(token as string, prefs),
     onSuccess: set,
   })

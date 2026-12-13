@@ -9,6 +9,7 @@ export const ROUTES = {
   lookup: '/lookup' as Href,
   share: '/share' as Href,
   wallet: (address: string) => `/wallet/${address}` as Href,
+  portfolio: '/portfolio' as Href,
   predictLeaderboard: '/predict/leaderboard' as Href,
   predictHub: '/predict' as Href,
   predict: (mint: string, symbol: string) => `/predict/${mint}?symbol=${encodeURIComponent(symbol)}` as Href,

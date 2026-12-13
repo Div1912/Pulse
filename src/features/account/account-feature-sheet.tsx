@@ -164,6 +164,11 @@ export function AccountFeatureSheet() {
                 onChange={(followed) => setPrefs.mutate({ followed })}
                 value={alerts.prefs.followed}
               />
+              <ToggleRow
+                label="Morning summary at 9:00"
+                onChange={(summary) => setPrefs.mutate({ summary })}
+                value={alerts.prefs.summary}
+              />
             </>
           )}
         </Card>
