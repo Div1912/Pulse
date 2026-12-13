@@ -71,12 +71,13 @@ describe('sendPush via Firebase', () => {
     expect(url).toBe('https://fcm.googleapis.com/v1/projects/pulse-test/messages:send')
     expect(init.headers.authorization).toBe('Bearer ya29.test')
     const message = (JSON.parse(init.body) as { message: Record<string, unknown> }).message
-    expect(message).toMatchObject({
-      android: { notification: { channel_id: 'alerts' }, priority: 'HIGH' },
-      data: { categoryId: 'held_drop', mint: 'M' },
-      notification: { body: 'b', title: 't' },
+    expect(message).toEqual({
+      android: { priority: 'HIGH' },
+      data: { body: '{"mint":"M"}', categoryId: 'held_drop', channelId: 'alerts', message: 'b', title: 't' },
       token: FCM_TOKEN,
     })
+    // No `notification` payload, or Android would show it without the action buttons.
+    expect(message).not.toHaveProperty('notification')
     expect(forget).not.toHaveBeenCalled()
   })
 

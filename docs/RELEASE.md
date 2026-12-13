@@ -71,8 +71,8 @@ the project root and referenced from `app.json`. The app sends its native FCM to
 4. Build the APK (section 4) so it includes `google-services.json`, install it, turn alerts on. The server sends a
    "Pulse alerts are on" push at once, which is the test.
 
-Notes: a push opens the app on the right screen, but action buttons such as "Buy $20" are not shown on the notification
-itself (open the alert in the inbox for them). If Firebase says a token is gone (app uninstalled), the server stops
+Notes: pushes are FCM data messages, so the app draws them with their action buttons (Sell half / Sell all, Buy $20).
+Open the app once after installing so it registers those buttons. If Firebase says a token is gone (app uninstalled), the server stops
 pushing to it. Keys that were pasted anywhere outside this setup: delete and regenerate them after the hackathon.
 
 ## 4. Build the release APK
