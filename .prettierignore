@@ -16,3 +16,4 @@ CLAUDE.md
 /.claude
 .env.example
 /server/node_modules
+google-services.json
