@@ -280,6 +280,10 @@ export interface PredictAccuracy {
 export interface PredictMe {
   points: number
   streak: number
+  /** Points earned since Monday 00:00 IST, and the place among everyone who scored this week (null with none). */
+  weekPoints: number
+  weekRank: number | null
+  weekPlayers: number
   accuracy: PredictAccuracy[]
   recent: PredictCall[]
 }

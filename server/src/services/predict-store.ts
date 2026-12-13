@@ -75,3 +75,6 @@ export function settleCall(
   save()
   return call
 }
+
+/** Every stored call, for the weekly ranking. */
+export const allCalls = () => load()

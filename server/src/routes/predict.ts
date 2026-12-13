@@ -2,9 +2,19 @@ import { Hono } from 'hono'
 
 import type { PredictCall, PredictCandles, PredictMe, PredictState, PredictTf } from '../api-types'
 import { fail, upstreamDown } from '../http'
-import { accuracyOf, canCall, lockAt, nextCandleOpen, streakOf, TIMEFRAMES, toTimeframe } from '../rules/predict'
+import {
+  accuracyOf,
+  canCall,
+  istWeekStart,
+  lockAt,
+  nextCandleOpen,
+  streakOf,
+  TIMEFRAMES,
+  toTimeframe,
+  weeklyStanding,
+} from '../rules/predict'
 import { bestPool, liveCandles, predictMarket } from '../services/predict-market'
-import { addCall, callsOf, findCall, type StoredCall } from '../services/predict-store'
+import { addCall, allCalls, callsOf, findCall, type StoredCall } from '../services/predict-store'
 import { walletFromRequest } from './auth'
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -121,6 +131,7 @@ predict.get('/predict/me', async (c) => {
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to see your calls.')
   const mine = callsOf(user)
   const settled = mine.filter((m) => m.outcome !== 'pending')
+  const week = weeklyStanding(allCalls(), user, istWeekStart(Date.now()))
   return c.json({
     accuracy: accuracyOf(settled),
     points: settled.reduce((sum, m) => sum + m.points, 0),
@@ -129,5 +140,8 @@ predict.get('/predict/me', async (c) => {
       .slice(0, 10)
       .map(toCall),
     streak: streakOf(settled),
+    weekPlayers: week.players,
+    weekPoints: week.points,
+    weekRank: week.rank,
   } satisfies PredictMe)
 })

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   accuracyOf,
+  istWeekStart,
+  weeklyStanding,
   canCall,
   decide,
   isDue,
@@ -115,5 +117,44 @@ describe('toTimeframe', () => {
       [0, 1, 4, 0.5, 3, 2],
       [600, 5, 9, 4, 6, 2],
     ])
+  })
+})
+
+describe('istWeekStart', () => {
+  it('is Monday 00:00 IST', () => {
+    // Sun 13 Dec 2026 16:55 IST → Monday 7 Dec 2026 00:00 IST = 6 Dec 18:30 UTC
+    expect(istWeekStart(Date.UTC(2026, 11, 13, 11, 25))).toBe(Date.UTC(2026, 11, 6, 18, 30))
+  })
+  it('flips at Monday midnight IST', () => {
+    const monday = Date.UTC(2026, 11, 13, 18, 30) // Mon 14 Dec 00:00 IST
+    expect(istWeekStart(monday - 1)).toBe(Date.UTC(2026, 11, 6, 18, 30))
+    expect(istWeekStart(monday)).toBe(monday)
+  })
+})
+
+describe('weeklyStanding', () => {
+  const start = Date.UTC(2026, 11, 6, 18, 30)
+  const call = (user: string, points: number, candleOpen = start + 1000, outcome: 'won' | 'pending' = 'won') => ({
+    candleOpen,
+    outcome,
+    points,
+    user,
+  })
+  it('ranks by points and counts only this week', () => {
+    const calls = [
+      call('a', 30),
+      call('b', 50),
+      call('c', 10),
+      call('a', 99, start - 1),
+      call('b', 0, start + 5, 'pending'),
+    ]
+    expect(weeklyStanding(calls, 'a', start)).toEqual({ players: 3, points: 30, rank: 2 })
+    expect(weeklyStanding(calls, 'b', start).rank).toBe(1)
+  })
+  it('shares rank on ties and gives nobody a rank for zero points', () => {
+    const calls = [call('a', 20), call('b', 20), call('c', 10)]
+    expect(weeklyStanding(calls, 'b', start).rank).toBe(1)
+    expect(weeklyStanding(calls, 'c', start).rank).toBe(3)
+    expect(weeklyStanding(calls, 'z', start)).toEqual({ players: 3, points: 0, rank: null })
   })
 })

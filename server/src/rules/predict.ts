@@ -91,3 +91,46 @@ export function toTimeframe(fiveOrOneMinute: Candle[], tf: PredictTf): Candle[] 
   }
   return [...buckets.values()]
 }
+
+const IST_MS = 5.5 * 3_600_000
+const WEEK_MS = 7 * 86_400_000
+
+/** Monday 00:00 IST of the week that contains `now`, as ms epoch (PRODUCT §7.5, D-11). */
+export function istWeekStart(now: number): number {
+  const ist = now + IST_MS
+  const dayIndex = Math.floor(ist / 86_400_000) // days since Thursday 1 Jan 1970
+  const sinceMonday = (dayIndex + 3) % 7 // 1 Jan 1970 was a Thursday, so Monday is 3 days before day 0
+  return (dayIndex - sinceMonday) * 86_400_000 - IST_MS
+}
+
+export const istWeekEnd = (now: number) => istWeekStart(now) + WEEK_MS
+
+export interface WeeklyCall {
+  user: string
+  outcome: PredictOutcome
+  points: number
+  candleOpen: number
+}
+
+export interface WeeklyStanding {
+  points: number
+  /** 1-based rank among everyone with points this week; null when the user has none. */
+  rank: number | null
+  players: number
+}
+
+/** Points per user from calls settled this week, then the user's place: ties share the better rank. */
+export function weeklyStanding(calls: WeeklyCall[], user: string, weekStart: number): WeeklyStanding {
+  const totals = new Map<string, number>()
+  for (const c of calls) {
+    if (c.outcome === 'pending' || c.candleOpen < weekStart || c.candleOpen >= weekStart + WEEK_MS) continue
+    totals.set(c.user, (totals.get(c.user) ?? 0) + c.points)
+  }
+  const ranked = [...totals.values()].filter((p) => p > 0)
+  const points = totals.get(user) ?? 0
+  return {
+    players: ranked.length,
+    points,
+    rank: points > 0 ? 1 + ranked.filter((p) => p > points).length : null,
+  }
+}
