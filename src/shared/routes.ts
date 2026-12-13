@@ -5,6 +5,8 @@ export const ROUTES = {
   account: '/account' as Href,
   alerts: '/alerts' as Href,
   markets: '/markets' as Href,
+  marketsTab: (tab: string) => `/markets?tab=${tab}` as Href,
+  explore: '/explore' as Href,
   trade: '/trade' as Href,
   connect: '/connect' as Href,
   discover: '/discover' as Href,

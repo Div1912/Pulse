@@ -2,11 +2,12 @@ import { Hono } from 'hono'
 
 import { fail, upstreamDown } from '../http'
 
-import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
+import type { ExploreItem, ExploreResponse, FeedCard, FeedResponse, FeedTab } from '../api-types'
 import { getSmartMoney, smartHoldersNow } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
 import { feedContext } from '../rules/feed-context'
-import { cleanSearch, MAJOR_MINTS } from '../rules/majors'
+import { CATEGORIES, cleanSearch, isCategory, isXStock, MAJOR_MINTS, sameSymbol } from '../rules/majors'
+import { perpMarkets } from '../services/phoenix'
 import {
   feedPools,
   searchPools,
@@ -134,21 +135,57 @@ async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = 
   })
 }
 
-/** Cards for the well-known tokens (SOL, JUP, BTC, ETH …). Cached a minute so the list costs few CoinGecko calls. */
-let topCache: { at: number; cards: FeedCard[] } | null = null
-async function topCards(): Promise<{ at: number; cards: FeedCard[] }> {
-  if (topCache && Date.now() - topCache.at < 60_000) return topCache
-  const found = await inBatches([...MAJOR_MINTS], 4, async (mint) => {
+/**
+ * Cards for a fixed list of tokens, cached a minute per list. With an expected symbol, a token is kept only when
+ * CoinGecko reports that symbol for the mint.
+ */
+const curatedCache = new Map<string, { at: number; cards: FeedCard[]; volumeUsd: number }>()
+async function curatedCards(key: string, entries: readonly (readonly [string, string | null])[]) {
+  const hit = curatedCache.get(key)
+  if (hit && Date.now() - hit.at < 60_000) return hit
+  let volumeUsd = 0
+  const found = await inBatches([...entries], 4, async ([mint, symbol]) => {
     try {
       const pools = await tokenPools(mint)
       const one = bestBasePool(pools.value, mint)
-      return one ? await buildCards({ at: pools.at, value: one }) : []
+      const token = one?.included?.[0]?.attributes
+      if (!one || !token || (symbol !== null && !sameSymbol(symbol, token.symbol))) return []
+      volumeUsd += num(one.data[0]?.attributes.volume_usd?.h24) ?? 0
+      return await buildCards({ at: pools.at, value: one })
     } catch {
       return []
     }
   })
-  topCache = { at: Date.now(), cards: found.flat() }
-  return topCache
+  const entry = { at: Date.now(), cards: found.flat(), volumeUsd }
+  curatedCache.set(key, entry)
+  return entry
+}
+
+const topCards = () =>
+  curatedCards(
+    'top',
+    MAJOR_MINTS.map((m) => [m, null] as const),
+  )
+
+/** Tokenized stocks (xStocks) found through CoinGecko search, most liquid first. */
+async function stockCards() {
+  const hit = curatedCache.get('stocks')
+  if (hit && Date.now() - hit.at < 60_000) return hit
+  const pools = await searchPools('xStock')
+  const tokens = new Map((pools.value.included ?? []).map((t) => [t.id, t.attributes]))
+  const reserve = (p: (typeof pools.value.data)[number]) => num(p.attributes.reserve_in_usd) ?? 0
+  const data = [...pools.value.data]
+    .filter((p) => {
+      const t = tokens.get(p.relationships.base_token.data.id)
+      return t ? isXStock(t.name, t.symbol) : false
+    })
+    .sort((a, b) => reserve(b) - reserve(a))
+    .slice(0, 15)
+  const volumeUsd = data.reduce((sum, p) => sum + (num(p.attributes.volume_usd?.h24) ?? 0), 0)
+  const cards = await buildCards({ at: pools.at, value: { ...pools.value, data } })
+  const entry = { at: Date.now(), cards, volumeUsd }
+  curatedCache.set('stocks', entry)
+  return entry
 }
 
 export const market = new Hono()
@@ -175,6 +212,15 @@ market.get('/search', async (c) => {
 
 market.get('/feed', async (c) => {
   const tab = (c.req.query('tab') ?? 'trending') as FeedTab
+  if (isCategory(tab) || tab === 'stocks') {
+    try {
+      const { at, cards } = tab === 'stocks' ? await stockCards() : await curatedCards(tab, CATEGORIES[tab].tokens)
+      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+    } catch (error) {
+      console.error('category feed failed', error)
+      return upstreamDown(c)
+    }
+  }
   if (tab !== 'top' && tab !== 'trending' && tab !== 'new' && tab !== 'smart') {
     return fail(c, 400, 'bad_tab', 'Unknown feed tab.')
   }
@@ -218,4 +264,65 @@ market.get('/feed', async (c) => {
     console.error('feed failed', error)
     return upstreamDown(c)
   }
+})
+
+/**
+ * The Explore list: every market category with its 24-hour volume. Volumes come from the same CoinGecko pools the
+ * lists use (and Phoenix for perps); a category that fails to load shows no volume rather than a guess.
+ */
+let exploreCache: { at: number; value: ExploreResponse } | null = null
+market.get('/explore', async (c) => {
+  if (exploreCache && Date.now() - exploreCache.at < 10 * 60_000) return c.json(exploreCache.value)
+  const vol = async (load: () => Promise<number>) => {
+    try {
+      return await load()
+    } catch {
+      return null
+    }
+  }
+  const poolVolume = async (tab: 'trending' | 'new') =>
+    (await feedPools(tab)).value.data.reduce((sum, p) => sum + (num(p.attributes.volume_usd?.h24) ?? 0), 0)
+  const [top, memes, defi, staking, stables, stocks, trending, fresh, perps] = await Promise.all([
+    vol(async () => (await topCards()).volumeUsd),
+    vol(async () => (await curatedCards('memes', CATEGORIES.memes.tokens)).volumeUsd),
+    vol(async () => (await curatedCards('defi', CATEGORIES.defi.tokens)).volumeUsd),
+    vol(async () => (await curatedCards('staking', CATEGORIES.staking.tokens)).volumeUsd),
+    vol(async () => (await curatedCards('stables', CATEGORIES.stables.tokens)).volumeUsd),
+    vol(async () => (await stockCards()).volumeUsd),
+    vol(() => poolVolume('trending')),
+    vol(() => poolVolume('new')),
+    vol(async () => (await perpMarkets()).reduce((sum, m) => sum + m.volume24hUsd, 0)),
+  ])
+  const item = (id: ExploreItem['id'], label: string, volume24hUsd: number | null): ExploreItem => ({
+    id,
+    label,
+    volume24hUsd,
+  })
+  const value: ExploreResponse = {
+    groups: [
+      {
+        items: [
+          item('top', 'Top tokens', top),
+          item('memes', CATEGORIES.memes.label, memes),
+          item('defi', CATEGORIES.defi.label, defi),
+          item('staking', CATEGORIES.staking.label, staking),
+          item('stables', CATEGORIES.stables.label, stables),
+        ],
+        title: 'Crypto',
+      },
+      { items: [item('stocks', 'Tokenized stocks', stocks)], title: 'Stocks' },
+      {
+        items: [
+          item('trending', 'Trending', trending),
+          item('new', 'New pools', fresh),
+          item('smart', 'Smart money', null),
+          item('perps', 'Perps on Phoenix', perps),
+        ],
+        title: 'Other',
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  }
+  exploreCache = { at: Date.now(), value }
+  return c.json(value)
 })

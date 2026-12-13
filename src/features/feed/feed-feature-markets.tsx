@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
-import { useRouter } from 'expo-router'
-import { Search, X } from 'lucide-react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Compass, Search, X } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, Text, TextInput, View } from 'react-native'
 
@@ -9,7 +9,7 @@ import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
-import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
+import { FEED_TABS, FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
@@ -25,7 +25,16 @@ import { Screen } from '@/shared/ui/screen'
 export function FeedFeatureMarkets() {
   const router = useRouter()
   const session = useStore($session)
-  const [tab, setTab] = useState<FeedTab>('top')
+  const params = useLocalSearchParams<{ tab?: string }>()
+  // Explore opens Markets on a chosen category: a new `tab` param switches the tab once, then the person can move on.
+  const asked = FEED_TABS.find((t) => t.id === params.tab)?.id ?? null
+  const [choice, setChoice] = useState<{ from: string | undefined; tab: FeedTab }>({
+    from: params.tab,
+    tab: asked ?? 'top',
+  })
+  if (params.tab !== choice.from) setChoice({ from: params.tab, tab: asked ?? choice.tab })
+  const tab = choice.tab
+  const setTab = (next: FeedTab) => setChoice((c) => ({ ...c, tab: next }))
   const [query, setQuery] = useState('')
   const feed = useFeed(tab)
   const search = useTokenSearch(query)
@@ -62,7 +71,20 @@ export function FeedFeatureMarkets() {
           ) : null}
         </View>
       </GlassView>
-      {searching ? null : <FeedTabs onChange={setTab} value={tab} />}
+      {searching ? null : (
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <FeedTabs onChange={setTab} value={tab} />
+          </View>
+          <AppPressable
+            accessibilityLabel="Explore all markets"
+            onPress={() => router.push(ROUTES.explore)}
+            style={{ alignItems: 'center', height: 40, justifyContent: 'center', width: 40 }}
+          >
+            <Compass color={colors.text} size={22} />
+          </AppPressable>
+        </View>
+      )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 4, paddingTop: 14 }}>
         <Text style={[text.caption, { color: colors.textFaint }]}>Token</Text>
         <Text style={[text.caption, { color: colors.textFaint }]}>Price / 1h</Text>
