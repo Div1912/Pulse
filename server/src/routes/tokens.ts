@@ -5,6 +5,7 @@ import { fail, upstreamDown } from '../http'
 import type { ChartRange, ChartResponse, TokenDetail, TokenImagesResponse } from '../api-types'
 import { buildChecklist } from '../rules/checklist'
 import { poolOhlcv, tokenInfo, tokenPools } from '../services/coingecko/rest'
+import { pickMainPool } from '../rules/main-pool'
 import { assess, num } from '../services/token-safety'
 
 // Solana mints are base58, 32–44 characters.
@@ -20,10 +21,7 @@ const RANGES: Record<ChartRange, { aggregate: number; limit: number; timeframe: 
 
 async function mainPool(mint: string) {
   const pools = await tokenPools(mint)
-  // The pool with the most liquidity is the one we price against.
-  const best = [...pools.value.data].sort(
-    (a, b) => (num(b.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0),
-  )[0]
+  const best = pickMainPool(pools.value.data, mint)
   return best ? { at: pools.at, pool: best.attributes } : null
 }
 
