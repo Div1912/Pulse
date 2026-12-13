@@ -107,6 +107,22 @@ export interface TopTradersResponse {
   }
 }
 
+export interface TokenTradesResponse {
+  data: {
+    attributes: {
+      tx_hash: string
+      tx_from_address: string
+      kind: 'buy' | 'sell'
+      volume_in_usd: string | null
+      price_from_in_usd: string | null
+      price_to_in_usd: string | null
+      from_token_address: string
+      to_token_address: string
+      block_timestamp: string
+    }
+  }[]
+}
+
 export interface TokenInfoResponse {
   data: {
     attributes: {
@@ -125,6 +141,7 @@ export interface TokenInfoResponse {
 const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
 const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
+const tradesCache = new TtlCache<TokenTradesResponse>(60_000)
 const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
 const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
@@ -173,4 +190,9 @@ export function topTraders(mint: string) {
       `/onchain/networks/solana/tokens/${mint}/top_traders?traders=10&sort=realized_pnl_usd_desc&include_address_label=true`,
     ),
   )
+}
+
+/** Last 300 trades of the past 24 h across all pools of a token (Analyst plan and above). */
+export function tokenTrades(mint: string) {
+  return tradesCache.get(mint, () => cg<TokenTradesResponse>(`/onchain/networks/solana/tokens/${mint}/trades`))
 }

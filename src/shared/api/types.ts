@@ -148,11 +148,32 @@ export interface HeldToken {
   priceUsd: string | null
   /** How many ranked smart wallets still hold this token. */
   smartHolders: number
+  label: SafetyLabel
+}
+
+/** A recent buy by one of the ranked smart wallets, with the late meter (PRODUCT §7.3). */
+export interface SmartBuy {
+  wallet: string
+  walletLabel: string | null
+  mint: string
+  symbol: string
+  imageUrl: string | null
+  label: SafetyLabel
+  /** What the wallet paid in this buy. */
+  amountUsd: number
+  at: string
+  /** The wallet's average buy price in the last 24 h, and the price now. */
+  entryPriceUsd: number
+  nowPriceUsd: number
+  /** (now − entry) ÷ entry, in percent. Positive = you would pay more than they did. */
+  latePct: number
 }
 
 export interface SmartMoneyResponse {
   wallets: SmartWallet[]
   heldTokens: HeldToken[]
+  /** Newest first. The app shows a followed wallet's buy first. */
+  recentBuys: SmartBuy[]
   /** How many tokens the ranking was built from. */
   tokensChecked: number
   updatedAt: string

@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFollows, useSmartMoney } from '@/features/smart/data-access/use-smart-money'
+import { RecentBuyCard } from '@/features/smart/ui/smart-ui-recent-buy'
 import { WalletRow } from '@/features/smart/ui/smart-ui-wallet-row'
 import { ApiError } from '@/shared/api/client'
 import { formatUsdPrice } from '@/shared/format'
@@ -56,7 +57,9 @@ export function SmartMoneyContent() {
     )
   }
 
-  const { heldTokens, tokensChecked, updatedAt, wallets } = smart.data
+  const { heldTokens, recentBuys, tokensChecked, updatedAt, wallets } = smart.data
+  // A followed wallet's newest buy comes first; with no follows, the newest buy by any ranked wallet.
+  const featured = recentBuys.find((buy) => following.has(buy.wallet)) ?? recentBuys[0] ?? null
 
   return (
     <ScrollView
@@ -87,6 +90,14 @@ export function SmartMoneyContent() {
           ))
         )}
       </View>
+
+      {featured ? (
+        <RecentBuyCard
+          buy={featured}
+          onReview={() => router.push(ROUTES.review(featured.mint, featured.symbol, 20))}
+          onView={() => router.push(ROUTES.token(featured.mint))}
+        />
+      ) : null}
 
       {heldTokens.length > 0 ? (
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
