@@ -40,7 +40,10 @@ async function cg<T>(path: string): Promise<T> {
     headers: { accept: 'application/json', [env.coingeckoHeader]: env.coingeckoKey },
     signal: AbortSignal.timeout(10_000),
   })
-  if (!response.ok) throw new CoinGeckoError(response.status, `CoinGecko ${response.status} for ${path.split('?')[0]}`)
+  if (!response.ok) {
+    const body = (await response.text().catch(() => '')).slice(0, 160)
+    throw new CoinGeckoError(response.status, `CoinGecko ${response.status} for ${path.split('?')[0]} ${body}`.trim())
+  }
   return (await response.json()) as T
 }
 
@@ -321,20 +324,29 @@ export function poolOhlcvLive(pool: string, aggregate: 1 | 5, limit: number) {
 
 const logoCache = new TtlCache<Record<string, string | null>>(60 * 60_000)
 
-/** CoinGecko logos for perp symbols (cached an hour). Never throws: a failure leaves every logo null. */
+/** CoinGecko logos for perp symbols (cached an hour). Never throws: a failed batch leaves its logos null. */
 export async function perpLogos(symbols: string[]): Promise<Record<string, string | null>> {
   const wanted = [...new Set(symbols)].sort()
   if (wanted.length === 0) return {}
-  try {
-    const bases = [...new Set(wanted.map(baseSymbol))].join(',')
-    const hit = await logoCache.get(wanted.join(','), async () =>
-      pickLogos(wanted, await cg<CoinRow[]>(`/coins/markets?vs_currency=usd&symbols=${bases}&per_page=250`)),
-    )
-    const missing = wanted.filter((sym) => !hit.value[sym])
-    if (missing.length > 0) console.warn('perp logos: no CoinGecko logo for', missing.join(', '))
-    return hit.value
-  } catch (error) {
-    console.error('perp logos failed', String(error))
-    return Object.fromEntries(wanted.map((s) => [s, null]))
-  }
+  const hit = await logoCache.get(wanted.join(','), async () => {
+    const out: Record<string, string | null> = Object.fromEntries(wanted.map((s) => [s, null]))
+    // Small batches, and only plain tickers: one odd symbol must not sink the rest.
+    const usable = wanted.filter((s) => /^[a-z0-9]{1,15}$/.test(baseSymbol(s)))
+    for (let i = 0; i < usable.length; i += 20) {
+      const batch = usable.slice(i, i + 20)
+      const bases = [...new Set(batch.map(baseSymbol))].join(',')
+      try {
+        const rows = await cg<CoinRow[]>(
+          `/coins/markets?vs_currency=usd&symbols=${encodeURIComponent(bases)}&per_page=250`,
+        )
+        Object.assign(out, pickLogos(batch, rows))
+      } catch (error) {
+        console.error('perp logos failed for', bases, String(error))
+      }
+    }
+    return out
+  })
+  const missing = wanted.filter((sym) => !hit.value[sym])
+  if (missing.length > 0) console.warn('perp logos: no CoinGecko logo for', missing.join(', '))
+  return hit.value
 }
