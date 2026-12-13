@@ -139,6 +139,15 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 History: Pulse swaps, sends, payments and receipts with names and amounts, plus the wallet's other recent transactions (signature, time, success), grouped by day, each opens Solscan
 - Needs a new build with `npx expo prebuild --clean` (expo-camera added) and a real-phone test of a small send and a Solana Pay QR
 
+## Extra: Shadow Swap and perps (not in the plan, added 14 Dec at the owner's request)
+
+- [x] 🧪 Shadow Swap: after each real Pulse swap the server prices the same trade as a limit order 0.3% better (filled only if a CoinGecko 1-minute candle trades strictly through it within 15 min; otherwise priced with a real Jupiter quote at 15 min) and as two halves 5 min apart (real Jupiter quotes). Screen at /shadow; advice only after 20 scored trades. Practice trades are never shadowed.
+- [x] 🧪 Perps on Phoenix (Rise SDK 0.16.0): markets with mark, 24h change, funding and max leverage; account opening without a referral code (wallet signs as fee payer, Phoenix co-signs as onboarder); add and withdraw USDC; isolated market orders with take-profit and stop-loss; close and sweep; History entries.
+- [x] 🧪 Modes: Protect (isolated, up to 3x, stop-loss required), Smart (up to 10x), Pro (venue cap). Above 5x the app asks twice. Stop-loss past Phoenix's estimated liquidation price is refused. Daily loss limit also pauses new positions.
+- [x] 🧪 Practice perps: paper positions at Phoenix's live mark with its taker fee; liquidation from Phoenix's maintenance factor; stop-loss, take-profit and liquidation settle on each read. Funding is not charged in practice.
+- [ ] ❌ Not tested against Phoenix at all: the build sandbox cannot reach perp-api.phoenix.trade. Unknowns to check on a phone with a small amount: registration co-sign, deposit amount units (quote lots = $1,000,000 per dollar assumed), funding-rate units, symbol format, transaction size, short orders without a price limit (Phoenix default assumed).
+- [ ] ❌ Phoenix availability in India and the legal question in the plan doc are still open.
+
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
@@ -180,4 +189,5 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - Pulse is mainnet only: a devnet wallet shows $0 by design. Use Practice mode to test trades without real money.
 - MetaMask does not connect (not an MWA wallet). Use Phantom, Solflare or Seed Vault.
 - Supabase and Firebase have only been tested with mocks from the build sandbox.
+- Perps mode caps (3x, 10x) and the $5–$5,000 margin range are Pulse's own picks; change them in server/src/rules/perps.ts.
 - Keys pasted in chat (CoinGecko, Supabase secret + DB password + service role, Firebase service account) must be rotated.
