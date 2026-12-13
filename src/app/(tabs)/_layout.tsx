@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router'
+import { View } from 'react-native'
 
+import { AppDrawer } from '@/features/shell/ui/app-drawer'
 import { useWidgetSync } from '@/features/widget/use-widget-sync'
 import { BottomNav } from '@/shared/ui/bottom-nav'
 import { colors } from '@/shared/tokens'
@@ -9,14 +11,17 @@ export default function TabsLayout() {
   // The home-screen widget mirrors today's profit, streak and alerts whenever the app has fresh data.
   useWidgetSync()
   return (
-    <Tabs
-      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
-      tabBar={(props) => <BottomNav {...props} />}
-    >
-      <Tabs.Screen name="discover" />
-      <Tabs.Screen name="smart-money" />
-      <Tabs.Screen name="portfolio" />
-      <Tabs.Screen name="alerts" />
-    </Tabs>
+    <View style={{ backgroundColor: colors.bg, flex: 1 }}>
+      <Tabs
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
+        tabBar={(props) => <BottomNav {...props} />}
+      >
+        <Tabs.Screen name="discover" />
+        <Tabs.Screen name="smart-money" />
+        <Tabs.Screen name="portfolio" />
+        <Tabs.Screen name="alerts" />
+      </Tabs>
+      <AppDrawer />
+    </View>
   )
 }

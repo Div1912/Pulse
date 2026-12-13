@@ -1,44 +1,84 @@
-import { Wallet } from 'lucide-react-native'
+import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
+import { Bell, ChevronDown, Search, Zap } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 
+import { $session } from '@/features/auth/session-store'
+import { openDrawer } from '@/features/shell/drawer-store'
+import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
+import { Avatar } from '@/shared/ui/avatar'
 import { AppPressable } from '@/shared/ui/pressable'
+import type { Href } from 'expo-router'
 
-/** "Wallet ●" pill from the reference header. Dot = accent when signed in, faint in guest mode. */
-export function WalletPill({ connected, onPress }: { connected: boolean; onPress?: () => void }) {
+const pill = {
+  alignItems: 'center' as const,
+  backgroundColor: colors.surface2,
+  borderColor: colors.hairline,
+  borderRadius: radius.pill,
+  borderWidth: 1,
+  flexDirection: 'row' as const,
+  height: 44,
+}
+
+function IconButton({ href, label, children }: { children: React.ReactNode; href: Href; label: string }) {
+  const router = useRouter()
   return (
     <AppPressable
-      accessibilityLabel={connected ? 'Wallet, connected' : 'Wallet, not connected'}
-      onPress={onPress}
-      style={{
-        alignItems: 'center',
-        backgroundColor: colors.surface2,
-        borderRadius: radius.pill,
-        flexDirection: 'row',
-        gap: 8,
-        height: 40,
-        paddingHorizontal: 14,
-      }}
+      accessibilityLabel={label}
+      onPress={() => router.push(href)}
+      style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}
     >
-      <Wallet color={colors.text} size={18} strokeWidth={1.75} />
-      <Text style={[text.label, { color: colors.text }]}>Wallet</Text>
-      <View
-        style={{ backgroundColor: connected ? colors.accent : colors.textFaint, borderRadius: 4, height: 8, width: 8 }}
-      />
+      {children}
     </AppPressable>
   )
 }
 
-/** The wallet pill opens the account sheet (S14) when signed in, and Connect otherwise. */
+/**
+ * Top bar of the tabs: the account pill on the left (opens the drawer, or Connect when signed out) and Predict,
+ * Look up and Alerts icons on the right.
+ */
 export function AppHeader({ connected, onWalletPress }: { connected: boolean; onWalletPress?: () => void }) {
   const router = useRouter()
-  const press = onWalletPress ?? (() => router.push(connected ? ROUTES.account : ROUTES.connect))
+  const user = useStore($session)?.user
+  const name = user?.skrName ?? (user ? shortAddress(user.wallet) : '')
+  const press = onWalletPress ?? (() => (connected ? openDrawer() : router.push(ROUTES.connect)))
+
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', height: 56, justifyContent: 'space-between' }}>
-      <Text style={[text.titleXl, { color: colors.text }]}>Pulse</Text>
-      <WalletPill connected={connected} onPress={press} />
+    <View style={{ alignItems: 'center', flexDirection: 'row', height: 60, justifyContent: 'space-between' }}>
+      <AppPressable
+        accessibilityLabel={connected ? `Account ${name}, open menu` : 'Connect wallet'}
+        onPress={press}
+        style={[pill, { gap: 8, paddingLeft: 4, paddingRight: 14 }]}
+      >
+        {connected ? (
+          <>
+            <Avatar name={name} size={36} />
+            <Text numberOfLines={1} style={[text.label, { color: colors.text, maxWidth: 130 }]}>
+              {name}
+            </Text>
+            <ChevronDown color={colors.textMuted} size={16} />
+          </>
+        ) : (
+          <>
+            <View style={{ width: 10 }} />
+            <Text style={[text.label, { color: colors.text }]}>Connect wallet</Text>
+            <View style={{ backgroundColor: colors.textFaint, borderRadius: 4, height: 8, width: 8 }} />
+          </>
+        )}
+      </AppPressable>
+      <View style={[pill, { paddingHorizontal: 4 }]}>
+        <IconButton href={ROUTES.predictHub} label="Predict">
+          <Zap color={colors.text} size={20} strokeWidth={1.8} />
+        </IconButton>
+        <IconButton href={ROUTES.lookup} label="Look up a wallet">
+          <Search color={colors.text} size={20} strokeWidth={1.8} />
+        </IconButton>
+        <IconButton href={ROUTES.alerts} label="Alerts">
+          <Bell color={colors.text} size={20} strokeWidth={1.8} />
+        </IconButton>
+      </View>
     </View>
   )
 }
