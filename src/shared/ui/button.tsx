@@ -1,0 +1,55 @@
+import { ActivityIndicator, Text, type StyleProp, type ViewStyle } from 'react-native'
+
+import { colors, radius, text } from '@/shared/tokens'
+import { AppPressable } from '@/shared/ui/pressable'
+
+type ButtonProps = {
+  disabled?: boolean
+  label: string
+  loading?: boolean
+  onPress: () => void
+  style?: StyleProp<ViewStyle>
+}
+
+/** Accent fill, 52 high, radius 16 — the one main action on a screen. */
+export function PrimaryButton({ disabled, label, loading, onPress, style }: ButtonProps) {
+  const inactive = disabled || loading
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      disabled={inactive}
+      onPress={onPress}
+      style={[
+        {
+          alignItems: 'center',
+          backgroundColor: colors.accent,
+          borderRadius: radius.button,
+          height: 52,
+          justifyContent: 'center',
+          opacity: disabled && !loading ? 0.4 : 1,
+        },
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.accentInk} />
+      ) : (
+        <Text style={[text.button, { color: colors.accentInk }]}>{label}</Text>
+      )}
+    </AppPressable>
+  )
+}
+
+/** Quiet text-only action (Skip, Look around first, Use a different wallet). */
+export function TextButton({ disabled, label, onPress, style }: Omit<ButtonProps, 'loading'>) {
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[{ alignItems: 'center', height: 48, justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, style]}
+    >
+      <Text style={[text.label, { color: colors.textMuted, fontSize: 15 }]}>{label}</Text>
+    </AppPressable>
+  )
+}

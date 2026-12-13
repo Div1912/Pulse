@@ -1,0 +1,102 @@
+# Pulse — Progress
+
+Update this file after every task (see `CLAUDE.md §2`). Newest log entry on top.
+
+**Now:** P2 Spikes · **Next task:** 2.1 Jupiter swap from phone
+**Deadline:** submit Tue 15 Dec 23:30 IST (hard: 16 Dec 05:29 IST)
+
+## Phase board
+
+| Phase | Status | Notes |
+|---|---|---|
+| P0 Baseline (template, MWA sign on phone, debug APK) | ✅ done | commit "verified Solana Mobile Android and MWA baseline" |
+| P1 Docs | ✅ done | this folder |
+| P2 Spikes | ⬜ todo | 2.1 ⬜ 2.2 ⬜ 2.3 ⬜ 2.4 ⬜ 2.5 ⬜ 2.6 ⬜ |
+| P3 Backend core + feed | ⬜ todo | |
+| P4 App shell (splash, onboarding, sign-in, feed, token) | 🟨 in progress | steps 1–5 done: tokens/motion/ui base, session + boot router, splash, onboarding (S1), connect (S2), sign-in (S3), setup (S4). Left: tab bar, feed (6), token (7) |
+| P5 Trade (buy, sell, exits) | ⬜ todo | |
+| P6 Predictions | ⬜ todo | |
+| P7 Alerts + portfolio | ⬜ todo | |
+| P8 Smart wallets | ⬜ todo | |
+| P9 Polish + Seeker extras | ⬜ todo | |
+| P10 Release + tests | ⬜ todo | |
+| P11 Video, README, submit | ⬜ todo | |
+
+Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut line)
+
+## Spike results (fill in during P2)
+
+| # | Question | Answer |
+|---|---|---|
+| 2.1 | Swap: `/order` + MWA signTransaction + `/execute` works? signature | |
+| 2.2 | Trigger: JWT via signMessage ok? vault register? min size? cancel returns a tx? how to sell tokens held in vault (Q-03)? order history path | |
+| 2.3 | Wallet PnL fields; how to get "today"; data delay after a trade | |
+| 2.4 | Token info field names (top-10 %, mint/freeze authority, honeypot, gt_score) | |
+| 2.5 | CoinGecko WS URL, auth, subscribe format, message shape | |
+| 2.6 | Push action button opens app to route with params on Seeker | |
+
+## Decisions (choices not spelled out in Rev 4.1 — change here first, then code)
+
+| ID | Decision |
+|---|---|
+| D-01 | Default display currency ₹ when phone region is India, else $ |
+| D-02 | Smart-money tab = tokens bought in last 6 h by ranked smart wallets, sorted by count then size |
+| D-03 | Buys pay with SOL by default; USDC if the user holds more USDC than SOL value |
+| D-04 | Share card can hide amounts (show % only) |
+| D-05 | "Liquidity −30% in 1 h" is skipped (not Unknown) until 1 h of snapshots exist |
+| D-06 | Allowlisted majors (SOL, USDC, USDT, JUP, SKR…) skip mint/freeze authority checks |
+| D-07 | Held-token drop alert: −15% from the 30-min high; cooldown 30 min per token per type |
+| D-08 | Followed-wallet buy alert only for buys ≥ $500 |
+| D-09 | Prediction eligibility: liquidity ≥ $100k, 24 h volume ≥ $50k, not Danger |
+| D-10 | Prediction points: correct 10 (×2 Genesis), wrong 0, void 0 |
+| D-11 | Weekly rank week = Monday 00:00 – Sunday 23:59 IST |
+| D-12 | One wallet interface: MWA (wallet-ui) everywhere; Seeker Connect button added behind it on certified devices (P9) |
+| D-13 | Push via Expo Push Service (FCM underneath); Firebase project required |
+| D-14 | Max $1,000 per trade in v1 (server-enforced) |
+| D-15 | Candle chart drawn with react-native-svg (no chart library) |
+| D-16 | Account = wallet; Pulse session JWT 30 days after SIWS; guest mode for browsing |
+| D-17 | Exit orders expire after 30 days (Jupiter V2 requires `expiresAt`) |
+| D-18 | Dark theme only in v1 (no light mode) |
+| D-19 | Wallet: Solana Mobile Stack only (MWA + Seeker Connect); Reown AppKit not used |
+| D-20 | Single accent = reference green `#61EE81`; up/Safe text uses softer `#87DB7F` |
+| D-21 | Inter for all UI and numbers (tabular); Instrument Serif only for Portfolio hero, onboarding headlines, share card |
+| D-22 | Navigation follows the reference: Discover · Smart Money · Portfolio · Alerts + Wallet pill; Smart money tab in Discover shows the Smart Money content |
+| D-23 | Buy lives on the token screen (chips, TP/SL rows, Pulse fee, Review buy); separate buy sheet replaced by a calm review receipt |
+| D-24 | Icons: lucide-react-native outline set, 24 px, 1.75 stroke |
+| D-25 | Dev builds with no `EXPO_PUBLIC_API_URL`: sign-in still makes the wallet really sign, then keeps a phone-only session (`user.local`). Release builds refuse instead. Lets screens be built before the backend exists |
+| D-26 | Onboarding slides 1–2 have a "Next" button (slide 3 has Connect / Look around); swipe also works |
+| D-27 | Fonts load at runtime with the native splash held until ready (no flash), not via the config plugin |
+| D-28 | Template wallet/settings/tools screens moved to `src/app/(dev)/` (URLs `/wallet`, `/settings`, `/tools`) so `/` is the boot gate; removed in P10 |
+| D-29 | Home route is `/discover` (`(tabs)/discover.tsx`), not `(tabs)/index.tsx`, because `/` is the boot gate |
+| D-30 | Returning user with no session and no wallet goes to Connect (S2); guest mode returns to Discover |
+
+## Open questions
+
+| ID | Question | Needed by | Default if no answer |
+|---|---|---|---|
+| Q-01 | Android package id (can't change after dApp Store publish) | P4 | `app.pulsetrade.seeker` |
+| Q-02 | https domain for API (SIWS domain + Seeker Connect identity uri) | P3 | Railway domain `*.up.railway.app` |
+| Q-03 | Selling tokens that sit in a Jupiter exit vault: cancel+withdraw then swap? | P5 | cancel exits first (extra signature), then sell |
+| Q-04 | Can `/order` take a higher priority level for alert sells? | P7 | Jupiter managed default |
+| Q-06 | Predict is not in the reference nav. Where does it live? (a) row "Predict next candle" on the token screen + hub from Portfolio, (b) 5th nav item, (c) a 4th tab in Discover | P4 | (a) token-screen row + streak/rank card on Portfolio |
+| Q-05 | Which keys are ready: CoinGecko Analyst, Jupiter, Helius, Firebase, Railway? | P2 | — must have before 14:00 |
+
+## Log
+
+- **13 Dec 14:05** — Built P4 steps 1–5: shared tokens/motion/storage/api client, base UI (AppPressable,
+  PrimaryButton, ChoiceChips, WalletPill, SafetyPill, PulseMark), session store + boot router,
+  S1 Welcome (3 slides, parallax + animated dots), S2 Connect, S3 Sign-in, S4 Setup (₹/$, alerts
+  permission, loss limit), temporary Discover landing with Sign out. Logo + icon + splash assets
+  generated. New deps added to package.json (run `npm install`, then `npm run android` to rebuild the
+  dev client — new native modules). Next: tab bar + Discover feed (P4 step 5/6) after backend P3.
+- **13 Dec 13:35** — Added `docs/design/UI_CONSTITUTION.md` (user's UI rules verbatim + Expo RN
+  mapping + conflicts settled) and reference images in `docs/design/refs/`. Rewrote
+  DESIGN_SYSTEM (colours sampled from the reference, Inter/Instrument Serif, spring motion,
+  components); updated SCREENS, PRODUCT, ARCHITECTURE routes, IMPLEMENTATION P4–P8 to the
+  reference nav and token+buy screen (D-19…D-24, Q-06). Next: P2 spike 2.1.
+- **13 Dec 13:45** — P1 done: wrote CLAUDE.md and docs/ (PRODUCT, ARCHITECTURE,
+  IMPLEMENTATION, TESTING, PROGRESS, design/). Verified Jupiter Swap V2, Trigger V2 (min $10,
+  JWT + vault deposit) and CoinGecko WS limits. Next: P2 spike 2.1.
+- **13 Dec ~13:00** — P0 done: template scaffolded, debug APK built, MWA connect + sign verified on phone.
+- D-31: in-app brand splash (src/shared/ui/brand-splash.tsx) shows 2.4s after the native splash: pulse line draws, wordmark rises, then fades into the boot target. Native splash hides immediately; app boots underneath.
+- D-32: supersedes D-30: signed out and not guest → always start at onboarding (/welcome), not Connect. Native splash hides only after brand splash lays out; splash sized to window and centred, with tagline.

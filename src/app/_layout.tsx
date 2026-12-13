@@ -1,62 +1,73 @@
 import '../global.css'
 
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { Tabs } from 'expo-router/js-tabs'
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular'
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium'
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold'
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold'
+import { InstrumentSerif_400Regular } from '@expo-google-fonts/instrument-serif/400Regular'
+import { useFonts } from 'expo-font'
+import * as SplashScreen from 'expo-splash-screen'
+import { Stack } from 'expo-router/stack'
+import { useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
+import { Uniwind } from 'uniwind'
+
+import { useBoot } from '@/features/auth/use-boot'
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+import { BRAND_SPLASH_MS, BrandSplash } from '@/shared/ui/brand-splash'
+import { colors } from '@/shared/tokens'
+
+void SplashScreen.preventAutoHideAsync()
+
+// Pulse is dark-only in v1 (D-18).
+Uniwind.setTheme('dark')
 
 export default function Layout() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    InstrumentSerif_400Regular,
+  })
+
+  // The native splash stays up until fonts are in, so text never flashes in a system font.
+  if (!fontsLoaded) return null
+
   return (
     <AppProviders>
-      <AppTabs />
+      <RootStack />
     </AppProviders>
   )
 }
 
-function AppTabs() {
-  const { backgroundColor, isDark, mutedColor, tintColor } = useTheme()
+function RootStack() {
+  const ready = useBoot(true)
+  const [minDone, setMinDone] = useState(false)
+  const [splashGone, setSplashGone] = useState(false)
+  const onExited = useCallback(() => setSplashGone(true), [])
+
+  // The native splash is hidden only once the animated brand splash is on screen (no double logo).
+  const onShown = useCallback(() => void SplashScreen.hideAsync(), [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinDone(true), BRAND_SPLASH_MS)
+    return () => clearTimeout(timer)
+  }, [])
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor },
-        tabBarActiveTintColor: tintColor,
-        tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: mutedColor,
-        tabBarStyle: {
-          backgroundColor,
-          borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
-          ),
-          title: 'Wallet',
-        }}
-      />
-      <Tabs.Screen
-        name="tools"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'construct' : 'construct-outline'} size={size} />
-          ),
-          title: 'Tools',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'settings' : 'settings-outline'} size={size} />
-          ),
-          title: 'Settings',
-        }}
-      />
-    </Tabs>
+    <View style={{ backgroundColor: colors.bg, flex: 1 }}>
+      {ready ? (
+        <Stack
+          screenOptions={{
+            animation: 'fade',
+            contentStyle: { backgroundColor: colors.bg },
+            gestureEnabled: true,
+            headerShown: false,
+          }}
+        />
+      ) : null}
+      {splashGone ? null : <BrandSplash exiting={ready && minDone} onExited={onExited} onShown={onShown} />}
+    </View>
   )
 }
