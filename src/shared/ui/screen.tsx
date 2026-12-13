@@ -8,9 +8,10 @@ import { AppBackdrop } from '@/shared/ui/glass'
 /** Edge-to-edge screen: background runs behind the system bars; content is padded by the insets. */
 export function Screen({
   children,
+  glowOnTop = false,
   style,
   tabbed = false,
-}: PropsWithChildren<{ style?: StyleProp<ViewStyle>; tabbed?: boolean }>) {
+}: PropsWithChildren<{ glowOnTop?: boolean; style?: StyleProp<ViewStyle>; tabbed?: boolean }>) {
   const insets = useSafeAreaInsets()
   return (
     <View
@@ -25,8 +26,10 @@ export function Screen({
         style,
       ]}
     >
-      <AppBackdrop />
+      {/* With glowOnTop the glow is drawn over the content, so a video under it gets the same tint as the page. */}
+      {glowOnTop ? null : <AppBackdrop />}
       {children}
+      {glowOnTop ? <AppBackdrop overlay /> : null}
     </View>
   )
 }

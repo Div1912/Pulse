@@ -135,7 +135,7 @@ export function OnboardingFeatureWelcome() {
   }
 
   return (
-    <Screen style={{ paddingHorizontal: 0 }}>
+    <Screen glowOnTop style={{ paddingHorizontal: 0 }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, height: 20, paddingHorizontal: 20 }}>
         {slides.map((slide, i) => (
           <Bar index={i} key={slide.id} scrollX={scrollX} width={width} />
