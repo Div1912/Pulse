@@ -3,10 +3,13 @@ import { Hono } from 'hono'
 import { fail, upstreamDown } from '../http'
 
 import type { Holding, PortfolioResponse } from '../api-types'
+import { buildPositions } from '../rules/positions'
+import { tradesOf } from '../services/trade-store'
 import { walletBalances } from '../services/coingecko/rest'
 import { num } from '../services/token-safety'
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const SETTLE_MS = 3 * 60_000
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 
 export const portfolio = new Hono()
@@ -44,8 +47,23 @@ portfolio.get('/portfolio/:address', async (c) => {
       base += before
     }
 
+    // A trade from the last few minutes may not show in CoinGecko's balances yet; leave that token out for now
+    // rather than showing a false −100 %.
+    const values = new Map(holdings.map((h) => [h.mint, h.valueUsd]))
+    const settling = new Set(
+      tradesOf(address)
+        .filter((t) => Date.now() - t.at < SETTLE_MS && !values.has(t.mint))
+        .map((t) => t.mint),
+    )
+    const positions = buildPositions(
+      tradesOf(address).filter((t) => !settling.has(t.mint)),
+      values,
+    )
+
     return c.json({
       address,
+      allTimePnlUsd: positions.length > 0 ? positions.reduce((sum, p) => sum + p.pnlUsd, 0) : null,
+      positions,
       change24hPct: base > 0 ? (changeUsd / base) * 100 : null,
       change24hUsd: base > 0 ? changeUsd : null,
       holdings,

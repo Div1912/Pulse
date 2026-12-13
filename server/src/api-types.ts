@@ -81,8 +81,29 @@ export interface Holding {
   change24hPct: number | null
 }
 
+/** A token the wallet traded through Pulse, with profit worked out from the trade log (not from CoinGecko). */
+export interface Position {
+  mint: string
+  symbol: string
+  /** Total USD spent on buys and received from sells. */
+  investedUsd: number
+  soldUsd: number
+  /** Current value of what is still held (0 once fully sold). */
+  valueUsd: number
+  /** value + sold − invested. */
+  pnlUsd: number
+  pnlPct: number | null
+  /** Average price paid per token over all buys. */
+  avgEntryUsd: number | null
+  open: boolean
+}
+
 export interface PortfolioResponse {
   address: string
+  /** Pulse trades only; empty when this wallet never traded through Pulse. */
+  positions: Position[]
+  /** Sum of position profits (open and closed), or null when there are no Pulse trades. */
+  allTimePnlUsd: number | null
   totalValueUsd: number
   /** Value change over 24 h, derived from each holding's own 24 h price change. */
   change24hUsd: number | null

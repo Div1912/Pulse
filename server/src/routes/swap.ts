@@ -7,6 +7,7 @@ import { priceCheck } from '../rules/price-check'
 import { tokenPools } from '../services/coingecko/rest'
 import { execute, getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
 import { mintDecimals, tokenBalanceRaw } from '../services/solana-rpc'
+import { logTrade } from '../services/trade-store'
 import { num } from '../services/token-safety'
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -15,6 +16,22 @@ const MIN_USD = 1
 const MAX_USD = 10_000
 
 export const swap = new Hono()
+
+/** Orders waiting for the wallet's signature; used to log the trade once Jupiter confirms it. */
+const pending = new Map<
+  string,
+  { at: number; mint: string; side: 'buy' | 'sell'; symbol: string; taker: string; tokens: number; usd: number }
+>()
+const PENDING_TTL_MS = 10 * 60_000
+
+function remember(requestId: string, entry: Omit<NonNullable<ReturnType<typeof pending.get>>, 'at'>) {
+  const now = Date.now()
+  for (const [id, e] of pending) if (now - e.at > PENDING_TTL_MS) pending.delete(id)
+  pending.set(requestId, { ...entry, at: now })
+}
+
+const symbolOf = (pools: { included?: { attributes: { address: string; symbol: string } }[] }, mint: string) =>
+  pools.included?.find((t) => t.attributes.address === mint)?.attributes.symbol ?? 'TOKEN'
 
 /** Buy `mint` with `amountUsd` of USDC. The wallet signs; Pulse never holds keys. */
 swap.post('/swap/order', async (c) => {
@@ -56,6 +73,14 @@ swap.post('/swap/order', async (c) => {
       )
     }
 
+    remember(order.requestId, {
+      mint,
+      side: 'buy',
+      symbol: symbolOf(pools.value, mint),
+      taker,
+      tokens: received,
+      usd: amountUsd,
+    })
     return c.json({
       amountUsd,
       coingeckoPriceUsd: cgPrice,
@@ -125,6 +150,14 @@ swap.post('/swap/sell-order', async (c) => {
       )
     }
 
+    remember(order.requestId, {
+      mint,
+      side: 'sell',
+      symbol: symbolOf(pools.value, mint),
+      taker,
+      tokens: soldTokens,
+      usd: receivedUsd,
+    })
     return c.json({
       amountUsd: receivedUsd,
       coingeckoPriceUsd: cgPrice,
@@ -156,6 +189,20 @@ swap.post('/swap/execute', async (c) => {
   try {
     const result = await execute({ requestId: body.requestId, signedTransaction: body.signedTransaction })
     const ok = result.status === 'Success'
+    const order = pending.get(body.requestId)
+    if (ok && order) {
+      pending.delete(body.requestId)
+      logTrade({
+        at: Date.now(),
+        mint: order.mint,
+        side: order.side,
+        signature: result.signature ?? null,
+        symbol: order.symbol,
+        tokens: order.tokens,
+        usd: order.usd,
+        wallet: order.taker,
+      })
+    }
     return c.json({
       message: ok ? null : 'The swap did not go through. Your funds were not spent.',
       signature: result.signature ?? null,
