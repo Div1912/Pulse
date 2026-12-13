@@ -159,6 +159,29 @@ export interface SwapResult {
   status: 'success' | 'failed'
   signature: string | null
   message: string | null
+  /** Raw (smallest-unit) amount received, when Jupiter reports it. A buy uses it to size the TP/SL order. */
+  outputAmountRaw: string | null
+}
+
+/** Tokens for the user's own Jupiter Trigger session. The app keeps them; the Pulse server never stores them. */
+export interface TriggerSession {
+  accessToken: string
+  refreshToken: string
+  expiresAt: string
+}
+
+/** A deposit for a Jupiter order, ready for the wallet to sign. */
+export interface TriggerCraft {
+  requestId: string
+  transaction: string
+  /** What the order will do, for the receipt before signing. */
+  summary: string
+}
+
+/** A withdrawal that cancels a Jupiter order, ready for the wallet to sign. */
+export interface TriggerCancel {
+  requestId: string
+  transaction: string
 }
 
 export interface User {
@@ -346,6 +369,8 @@ export interface ExitAlert {
   peakPriceUsd: number
   status: 'active' | 'tp_hit' | 'sl_hit' | 'trail_hit'
   createdAt: string
+  /** Jupiter Trigger order id when the exit is a real on-chain order (runs while Pulse is closed); null = Pulse alert. */
+  orderId: string | null
 }
 
 export interface ExitsResponse {

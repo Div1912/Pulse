@@ -32,5 +32,5 @@ export function useExits() {
     onSuccess: set,
   })
 
-  return { query, remove, save, signedIn: token !== null }
+  return { query, remove, save, set, signedIn: token !== null }
 }

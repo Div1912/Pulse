@@ -21,6 +21,8 @@ export async function api<T>(
   path: string,
   options: {
     body?: unknown
+    /** Extra headers, e.g. the user's own Jupiter session for TP/SL orders. */
+    headers?: Record<string, string>
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     timeoutMs?: number
     token?: string | null
@@ -39,6 +41,7 @@ export async function api<T>(
       headers: {
         'Content-Type': 'application/json',
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+        ...options.headers,
       },
       method: options.method ?? 'GET',
       signal: controller.signal,

@@ -83,6 +83,14 @@ export async function seekerSignBase64Transaction(base64Transaction: string): Pr
   return getBase64Decoder().decode(signed)
 }
 
+/** Signs a message in the Seeker wallet; returns what the wallet gives back (the signature is its last 64 bytes). */
+export async function seekerSignMessage(address: string, message: Uint8Array): Promise<Uint8Array> {
+  await configure()
+  const [signed] = await SeekerConnect.signMessages([address], [message])
+  if (!signed) throw new SeekerConnectError('wallet-error', 'The wallet returned no signature.')
+  return signed
+}
+
 /** Forgets the Seeker authorization (no wallet launch) and goes back to the normal wallet path. */
 export async function disconnectSeeker() {
   try {

@@ -28,6 +28,7 @@ export const exitsOf = (user: string): ExitAlert[] =>
     // Exits saved before the trailing stop existed have neither field.
     .map(({ user: _user, ...rest }) => ({
       ...rest,
+      orderId: rest.orderId ?? null,
       peakPriceUsd: rest.peakPriceUsd ?? rest.basePriceUsd,
       trailPct: rest.trailPct ?? null,
     }))
@@ -35,11 +36,15 @@ export const exitsOf = (user: string): ExitAlert[] =>
 export const activeExit = (user: string, mint: string) =>
   load().find((e) => e.user === user && e.mint === mint && e.status === 'active') ?? null
 
-export function setExit(user: string, exit: Omit<ExitAlert, 'status' | 'createdAt' | 'peakPriceUsd'>) {
+export function setExit(
+  user: string,
+  exit: Omit<ExitAlert, 'status' | 'createdAt' | 'peakPriceUsd' | 'orderId'> & { orderId?: string | null },
+) {
   const list = load()
   const i = list.findIndex((e) => e.user === user && e.mint === exit.mint)
   const stored: Stored = {
     ...exit,
+    orderId: exit.orderId ?? null,
     peakPriceUsd: exit.basePriceUsd,
     createdAt: new Date().toISOString(),
     status: 'active',
@@ -72,3 +77,6 @@ export function setPeak(user: string, mint: string, peak: number) {
     save()
   }
 }
+
+/** The exit for a token, active or not (to find its Jupiter order). */
+export const exitFor = (user: string, mint: string) => load().find((e) => e.user === user && e.mint === mint) ?? null

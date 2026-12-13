@@ -34,10 +34,10 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 ## 3. Take-profit and stop-loss at buy time (plan §04 #3, §07)
 
-- [ ] 🟡 **Changed (D-58):** TP / SL / trailing are server price **alerts** that open a ready sell. Plan: real **Jupiter Trigger API V2** orders (OCO TP+SL, trailing 50–9000 bps) that run while the app is closed
-- [ ] ❌ Jupiter Trigger V2: vault deposit + JWT sign-in, create OCO order, show it, cancel it, trailing order
+- [x] 🧪 Real **Jupiter Trigger API V2** orders: OCO take-profit + stop-loss, or a trailing stop (1000–3000 bps from the offered levels), held in the user's Jupiter vault and executed while Pulse is closed. Pulse alerts stay as the free fallback (and for positions under $10)
+- [x] 🧪 Jupiter Trigger V2: JWT sign-in (wallet signs Jupiter's challenge once; access/refresh tokens kept on the phone), vault register, deposit craft → wallet signs → create order, shown on the exits screen and portfolio, cancel = withdrawal the wallet signs
 - [x] 🧪 TP/SL or trailing stop chosen **inside the buy screen** (default TP +50% · SL −20%, button "Buy $20 · TP/SL on"), set right after the buy lands
-- [ ] ❌ Second wallet signature after the buy to create the on-chain Jupiter order (needs Trigger V2 above)
+- [x] 🧪 Second wallet signature after the buy creates the Jupiter order ("Create Jupiter order · sign in wallet", with a plain-words summary before signing)
 - [x] ✅ Exits screen lists and cancels exits (S10)
 - [x] 🧪 Portfolio nudge "$X has no stop loss · Tap to set one"
 

@@ -16,7 +16,9 @@ export function exitText(exit: ExitAlert | null): string {
     exit.slPct !== null ? `SL −${exit.slPct}%` : null,
     exit.trailPct !== null ? `Trailing stop ${exit.trailPct}%` : null,
   ].filter((p): p is string => p !== null)
-  return parts.length > 0 ? parts.join(' · ') : 'No exit set'
+  if (parts.length === 0) return 'No exit set'
+  // A real Jupiter order sells by itself; plain exits are Pulse alerts.
+  return `${parts.join(' · ')}${exit.orderId ? ' · Jupiter order' : ''}`
 }
 
 /** Wallet-home style row: icon · symbol · price + change · value · amount, and its exits on your own wallet. */

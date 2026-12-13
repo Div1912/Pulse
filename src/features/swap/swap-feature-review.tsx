@@ -8,7 +8,9 @@ import { useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
+import { createJupiterOrder } from '@/features/exits/data-access/jupiter-orders'
 import { useExits } from '@/features/exits/data-access/use-exits'
+import { useWalletSigner } from '@/features/wallet/use-wallet-signer'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { executeSwap, requestOrder, requestSellOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
@@ -26,7 +28,7 @@ type Phase =
   | { kind: 'review' }
   | { kind: 'signing' }
   | { kind: 'sending' }
-  | { kind: 'done'; signature: string | null; exits: string | null }
+  | { kind: 'done'; signature: string | null; exits: string | null; outputAmountRaw: string | null }
   | { kind: 'failed'; message: string }
 
 const STALE_AFTER_MS = 10_000
@@ -76,6 +78,35 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [slPct, setSlPct] = useState(20)
   const [trailPct, setTrailPct] = useState(15)
   const withExits = side === 'buy' && exits.signedIn && exitMode !== 'off'
+  const signer = useWalletSigner()
+  // After the buy: turn the exits into a real Jupiter order (second signature, plan §07 trade flow 1).
+  const [jupiter, setJupiter] = useState<
+    { kind: 'idle' } | { kind: 'busy' } | { kind: 'live' } | { kind: 'failed'; message: string }
+  >({ kind: 'idle' })
+
+  async function makeJupiterOrder(outputAmountRaw: string | null) {
+    if (!session || session.user.local) return
+    setJupiter({ kind: 'busy' })
+    try {
+      const saved = await createJupiterOrder({
+        amountRaw: outputAmountRaw,
+        choice: exitMode === 'trail' ? { trailPct } : { slPct, tpPct },
+        mint,
+        pulseToken: session.token,
+        signer,
+        wallet: session.user.wallet,
+      })
+      exits.set(saved)
+      setJupiter({ kind: 'live' })
+    } catch (error) {
+      if (isWalletCancel(error)) return setJupiter({ kind: 'idle' })
+      setJupiter({
+        kind: 'failed',
+        message:
+          error instanceof ApiError ? error.message : 'Jupiter did not create the order. Your Pulse alerts still work.',
+      })
+    }
+  }
 
   const order = useQuery({
     enabled: taker !== null,
@@ -122,7 +153,12 @@ export function SwapFeatureReview(props: ReviewProps) {
             exitsSet = 'Exits could not be set. Open the token to set them.'
           }
         }
-        setPhase({ exits: exitsSet, kind: 'done', signature: result.signature })
+        setPhase({
+          exits: exitsSet,
+          kind: 'done',
+          outputAmountRaw: result.outputAmountRaw,
+          signature: result.signature,
+        })
       } else {
         setPhase({ kind: 'failed', message: result.message ?? 'The swap did not go through.' })
       }
@@ -178,6 +214,38 @@ export function SwapFeatureReview(props: ReviewProps) {
           </Text>
           {ok && phase.kind === 'done' && phase.exits ? (
             <Text style={[text.bodyStrong, { color: colors.accent, textAlign: 'center' }]}>Exits: {phase.exits}</Text>
+          ) : null}
+          {ok && phase.kind === 'done' && phase.exits && withExits && data && data.amountUsd >= 10 ? (
+            <View
+              style={{
+                alignSelf: 'stretch',
+                backgroundColor: colors.surface,
+                borderRadius: radius.card,
+                gap: 8,
+                padding: 16,
+              }}
+            >
+              <Text style={[text.bodyStrong, { color: colors.text }]}>
+                {jupiter.kind === 'live' ? 'Jupiter order is live' : 'Make it a real Jupiter order'}
+              </Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                {jupiter.kind === 'live'
+                  ? `Jupiter sells your ${symbol} for USDC when a level is hit, even with Pulse closed.`
+                  : exitMode === 'trail'
+                    ? `Jupiter sells your ${symbol} for USDC if it falls ${trailPct}% from its high, even with Pulse closed. Your wallet signs a deposit into your own Jupiter vault; cancel any time to get it back.`
+                    : `Jupiter sells your ${symbol} for USDC at +${tpPct}% or −${slPct}%, even with Pulse closed. Your wallet signs a deposit into your own Jupiter vault; cancel any time to get it back.`}
+              </Text>
+              {jupiter.kind === 'failed' ? (
+                <Text style={[text.caption, { color: colors.dangerFg }]}>{jupiter.message}</Text>
+              ) : null}
+              {jupiter.kind !== 'live' ? (
+                <PrimaryButton
+                  label="Create Jupiter order · sign in wallet"
+                  loading={jupiter.kind === 'busy'}
+                  onPress={() => void makeJupiterOrder(phase.outputAmountRaw)}
+                />
+              ) : null}
+            </View>
           ) : null}
           {ok && phase.kind === 'done' && phase.signature ? (
             <TextButton

@@ -263,6 +263,7 @@ swap.post('/swap/execute', async (c) => {
     }
     return c.json({
       message: ok ? null : 'The swap did not go through. Your funds were not spent.',
+      outputAmountRaw: ok ? (result.outputAmountResult ?? result.totalOutputAmount ?? null) : null,
       signature: result.signature ?? null,
       status: ok ? 'success' : 'failed',
     } satisfies SwapResult)

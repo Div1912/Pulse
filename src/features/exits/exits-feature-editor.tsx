@@ -1,10 +1,15 @@
 import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
+import { useStore } from '@nanostores/react'
 import { useState } from 'react'
 import { Alert, ScrollView, Text, View } from 'react-native'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
+import { $session } from '@/features/auth/session-store'
+import { cancelJupiterOrder, createJupiterOrder } from '@/features/exits/data-access/jupiter-orders'
 import { useExits } from '@/features/exits/data-access/use-exits'
+import { useWalletSigner } from '@/features/wallet/use-wallet-signer'
+import { isWalletCancel } from '@/features/wallet/util/wallet-errors'
 import { useToken } from '@/features/token/data-access/use-token'
 import { ApiError } from '@/shared/api/client'
 import { formatUsdPrice } from '@/shared/format'
@@ -31,7 +36,10 @@ const TRAIL: readonly Choice<number | null>[] = [
 /** S10 Exit editor: set take-profit and stop-loss alerts for a token you hold. Pulse tells you; you tap to sell. */
 export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: string }) {
   const router = useRouter()
-  const { query, remove, save, signedIn } = useExits()
+  const { query, remove, save, set, signedIn } = useExits()
+  const session = useStore($session)
+  const signer = useWalletSigner()
+  const [jupBusy, setJupBusy] = useState(false)
   const alerts = useAlerts()
   const token = useToken(mint)
   const current = query.data?.exits.find((e) => e.mint === mint) ?? null
@@ -45,6 +53,30 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.token(mint)))
   const fail = (error: unknown) =>
     Alert.alert("Couldn't save", error instanceof ApiError ? error.message : 'Please try again.')
+
+  const onchain = active?.orderId ? active : null
+  // Jupiter runs one order per token: take-profit + stop-loss together (OCO), or a trailing stop.
+  const jupChoice = tp !== null && sl !== null ? { slPct: sl, tpPct: tp } : trail !== null ? { trailPct: trail } : null
+
+  async function jupiter(action: 'create' | 'cancel') {
+    if (!session || session.user.local) return
+    setJupBusy(true)
+    try {
+      const args = { mint, pulseToken: session.token, signer, wallet: session.user.wallet }
+      const next =
+        action === 'create'
+          ? jupChoice
+            ? await createJupiterOrder({ ...args, amountRaw: null, choice: jupChoice })
+            : null
+          : await cancelJupiterOrder(args)
+      if (next) set(next)
+      if (action === 'cancel') close()
+    } catch (error) {
+      if (!isWalletCancel(error)) fail(error)
+    } finally {
+      setJupBusy(false)
+    }
+  }
 
   const target = (pct: number | null, sign: 1 | -1) =>
     pct === null || price === null || !Number.isFinite(price)
@@ -71,6 +103,24 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
             {token.data ? formatUsdPrice(token.data.priceUsd) : '…'}
           </Text>
         </View>
+
+        {onchain ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 8, padding: 16 }}>
+            <Text style={[text.bodyStrong, { color: colors.accent }]}>Jupiter order is live</Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>
+              {onchain.trailPct !== null
+                ? `Sells for USDC if ${symbol} falls ${onchain.trailPct}% from its high.`
+                : `Sells for USDC at +${onchain.tpPct}% or −${onchain.slPct}%.`}{' '}
+              Your tokens wait in your own Jupiter vault and Jupiter sells even while Pulse is closed. To change the
+              levels, cancel the order (your wallet signs the withdrawal) and set new ones.
+            </Text>
+            <PrimaryButton
+              label="Cancel order · sign in wallet"
+              loading={jupBusy}
+              onPress={() => void jupiter('cancel')}
+            />
+          </View>
+        ) : null}
 
         {current && current.status !== 'active' ? (
           <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
@@ -130,21 +180,41 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
           </Text>
         </View>
 
+        {!onchain ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 8, padding: 16 }}>
+            <Text style={[text.bodyStrong, { color: colors.text }]}>Real order with Jupiter</Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>
+              {jupChoice === null
+                ? 'Pick a take-profit and a stop-loss, or a trailing stop, to place them as one Jupiter order.'
+                : 'trailPct' in jupChoice
+                  ? `Jupiter sells your ${symbol} for USDC if it falls ${jupChoice.trailPct}% from its high, even with Pulse closed.`
+                  : `Jupiter sells your ${symbol} for USDC at +${jupChoice.tpPct}% or −${jupChoice.slPct}%, even with Pulse closed.`}{' '}
+              Your wallet signs a deposit into your own Jupiter vault. Minimum $10.
+            </Text>
+            <PrimaryButton
+              disabled={!signedIn || jupChoice === null}
+              label="Create Jupiter order · sign in wallet"
+              loading={jupBusy}
+              onPress={() => void jupiter('create')}
+            />
+          </View>
+        ) : null}
+
         <Text style={[text.caption, { color: colors.textMuted }]}>
-          Pulse checks the price about once a minute and sends you an alert with Sell buttons when a target is reached.
-          It does not sell for you, and a fast move can pass your level before the next check.
+          Pulse alerts: Pulse watches the price live and sends an alert with Sell buttons when a target is reached.
+          Alerts do not sell for you; a Jupiter order does.
         </Text>
 
         <View style={{ gap: 4 }}>
           <PrimaryButton
-            disabled={!signedIn || !alertsOn || (tp === null && sl === null && trail === null)}
+            disabled={!signedIn || !alertsOn || onchain !== null || (tp === null && sl === null && trail === null)}
             label={active ? 'Update exits' : 'Save exits'}
             loading={save.isPending}
             onPress={() =>
               save.mutate({ mint, slPct: sl, tpPct: tp, trailPct: trail }, { onError: fail, onSuccess: close })
             }
           />
-          {active ? (
+          {active && !onchain ? (
             <TextButton
               disabled={remove.isPending}
               label="Remove exits"

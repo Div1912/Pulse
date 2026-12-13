@@ -52,13 +52,15 @@ function evaluate(user: string, mint: string, h: Held, price: number, pullPct: n
   const reached = fixed ?? (exit && trailHit(peak, price, exit.trailPct ?? null) ? ('trail' as const) : null)
   if (exit && reached) {
     markHit(user, mint, reached)
-    const text = exitAlertText(reached, h.symbol, exit.tpPct, exit.slPct, exit.trailPct ?? null)
+    const base = exitAlertText(reached, h.symbol, exit.tpPct, exit.slPct, exit.trailPct ?? null)
+    // A Jupiter order sells by itself; the alert says so instead of asking for a tap.
+    const text = exit.orderId ? { ...base, caption: 'Your Jupiter order is selling it' } : base
     addAlert({ ...text, at: now, mint, symbol: h.symbol, type: reached === 'tp' ? 'take_profit' : 'stop_loss', user })
     const to = pushTokenOf(user)
     if (to)
       void sendPush({
         body: text.caption,
-        categoryId: 'held_drop',
+        categoryId: exit.orderId ? undefined : 'held_drop',
         data: { mint, symbol: h.symbol },
         title: text.title,
         to,

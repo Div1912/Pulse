@@ -4,7 +4,7 @@ import type { ExitsResponse } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { SL_CHOICES, TP_CHOICES, TRAIL_CHOICES, targets } from '../rules/exits'
 import { tokenPools } from '../services/coingecko/rest'
-import { removeExit, exitsOf, setExit } from '../services/exit-store'
+import { activeExit, removeExit, exitsOf, setExit } from '../services/exit-store'
 import { num } from '../services/token-safety'
 import { walletFromRequest } from './auth'
 
@@ -41,6 +41,10 @@ exits.put('/exits/:mint', async (c) => {
     return fail(c, 400, 'bad_level', 'Pick at least a take-profit, a stop-loss or a trailing stop.')
   }
 
+  if (activeExit(user, mint)?.orderId) {
+    return fail(c, 409, 'onchain_order', 'This token has a Jupiter order. Cancel it first, then set new exits.')
+  }
+
   try {
     const pools = await tokenPools(mint)
     const best = [...pools.value.data].sort(
@@ -70,6 +74,9 @@ exits.put('/exits/:mint', async (c) => {
 exits.delete('/exits/:mint', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  if (activeExit(user, c.req.param('mint'))?.orderId) {
+    return fail(c, 409, 'onchain_order', 'This exit is a Jupiter order. Cancel the order to remove it.')
+  }
   removeExit(user, c.req.param('mint'))
   return c.json({ exits: exitsOf(user) } satisfies ExitsResponse)
 })

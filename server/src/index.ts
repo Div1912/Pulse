@@ -12,6 +12,7 @@ import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
 import { predict } from './routes/predict'
 import { smart } from './routes/smart'
+import { trigger } from './routes/trigger'
 import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
@@ -31,6 +32,7 @@ app.route('/', alerts)
 app.route('/', fx)
 app.route('/', exits)
 app.route('/', predict)
+app.route('/', trigger)
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
 

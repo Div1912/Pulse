@@ -31,6 +31,7 @@ export interface JupiterExecute {
   error?: string
   totalInputAmount?: string
   totalOutputAmount?: string
+  outputAmountResult?: string
 }
 
 async function jup<T>(path: string, init?: RequestInit): Promise<T> {
