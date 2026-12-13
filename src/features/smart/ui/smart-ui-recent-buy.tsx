@@ -7,7 +7,7 @@ import { PrimaryButton } from '@/shared/ui/button'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 /** Late meter colours: under 5 % green, 5–20 % amber, over 20 % red (PRODUCT §7.3). */
-function tone(pct: number) {
+export function tone(pct: number) {
   return pct < 5
     ? { bg: colors.accentTint, fg: colors.up }
     : pct <= 20
