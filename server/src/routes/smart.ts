@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 
-import type { FollowsResponse, SmartMoneyResponse } from '../api-types'
+import type { FollowsResponse, SmartMoneyResponse, WalletProfile } from '../api-types'
 import { fail, upstreamDown } from '../http'
-import { getSmartMoney } from '../services/smart-money'
+import { getSmartMoney, getWalletProfile } from '../services/smart-money'
 import { addFollow, listFollows, MAX_FOLLOWS, removeFollow } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
@@ -15,6 +15,17 @@ smart.get('/smart-money', async (c) => {
     return c.json((await getSmartMoney()) satisfies SmartMoneyResponse)
   } catch (error) {
     console.error('smart money failed', error)
+    return upstreamDown(c)
+  }
+})
+
+smart.get('/wallets/:address', async (c) => {
+  const address = c.req.param('address')
+  if (!ADDRESS.test(address)) return fail(c, 400, 'bad_address', 'That is not a valid wallet address.')
+  try {
+    return c.json((await getWalletProfile(address)) satisfies WalletProfile)
+  } catch (error) {
+    console.error('wallet profile failed', error)
     return upstreamDown(c)
   }
 })

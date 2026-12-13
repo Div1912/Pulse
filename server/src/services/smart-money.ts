@@ -1,7 +1,15 @@
-import type { HeldToken, SmartBuy, SmartMoneyResponse } from '../api-types'
+import type { HeldToken, Holding, SmartBuy, SmartMoneyResponse, WalletProfile, WalletTrade } from '../api-types'
 import { averageBuyPrice, latePct, type Trade } from '../rules/late'
 import { countHolders, rankWallets, type TokenTraders } from '../rules/smart-wallets'
-import { tokenInfo, tokenTrades, topTraders, trendingPools, type PoolAttributes } from './coingecko/rest'
+import { profileTrades } from '../rules/wallet-profile'
+import {
+  tokenInfo,
+  tokenTrades,
+  topTraders,
+  trendingPools,
+  walletBalances,
+  type PoolAttributes,
+} from './coingecko/rest'
 import { assess, num } from './token-safety'
 
 /** Eligibility (D-09): liquidity ≥ $100k and 24 h volume ≥ $50k. */
@@ -165,4 +173,81 @@ async function ranking(): Promise<Ranking> {
 export async function getSmartMoney(): Promise<SmartMoneyResponse> {
   const base = await ranking()
   return { ...base, recentBuys: await recentBuys(base) }
+}
+
+const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
+const PROFILE_HOLDINGS = 5
+const PROFILE_TRADES = 15
+
+/** S12: one wallet's place in the ranking, its trades in the tracked tokens (24 h) and its biggest holdings. */
+export async function getWalletProfile(address: string): Promise<WalletProfile> {
+  const base = await ranking()
+  const index = base.wallets.findIndex((w) => w.address === address)
+  const ranked = index >= 0 ? base.wallets[index] : null
+
+  const trades: WalletTrade[] = []
+  await Promise.all(
+    base.heldTokens.map(async (token) => {
+      try {
+        const now = num(token.priceUsd)
+        const all: Trade[] = (await tokenTrades(token.mint)).value.data.flatMap(({ attributes: a }) => {
+          const volumeUsd = num(a.volume_in_usd)
+          const priceUsd = num(a.kind === 'buy' ? a.price_to_in_usd : a.price_from_in_usd)
+          const tokenSide = a.kind === 'buy' ? a.to_token_address : a.from_token_address
+          if (volumeUsd === null || priceUsd === null || tokenSide !== token.mint) return []
+          return [{ at: Date.parse(a.block_timestamp), kind: a.kind, priceUsd, volumeUsd, wallet: a.tx_from_address }]
+        })
+        for (const t of profileTrades(all, address, now)) {
+          trades.push({
+            amountUsd: t.volumeUsd,
+            at: new Date(t.at).toISOString(),
+            imageUrl: token.imageUrl,
+            kind: t.kind,
+            label: token.label,
+            latePct: t.latePct,
+            mint: token.mint,
+            soldPct: t.soldPct,
+            symbol: token.symbol,
+          })
+        }
+      } catch {
+        // No trade data for this token; it just adds no rows.
+      }
+    }),
+  )
+  trades.sort((a, b) => b.at.localeCompare(a.at))
+
+  const holdings: Holding[] | null = await walletBalances(address)
+    .then((res) =>
+      res.value.data.attributes.balances
+        .flatMap((b): Holding[] => {
+          const valueUsd = num(b.value_usd)
+          if (valueUsd === null || b.balance === null) return []
+          return [
+            {
+              balance: b.balance,
+              change24hPct: num(b.h24_price_change_percentage),
+              mint: b.token_type === 'native' ? WRAPPED_SOL : b.address,
+              name: b.name,
+              priceUsd: num(b.price_usd),
+              symbol: b.symbol,
+              valueUsd,
+            },
+          ]
+        })
+        .slice(0, PROFILE_HOLDINGS),
+    )
+    .catch(() => null)
+
+  return {
+    address,
+    holdings,
+    label: ranked?.label ?? null,
+    rank: ranked ? index + 1 : null,
+    realizedPnlUsd: ranked?.realizedPnlUsd ?? null,
+    tokensInProfit: ranked?.tokensInProfit ?? null,
+    tokensTraded: ranked?.tokensTraded ?? null,
+    trades: trades.slice(0, PROFILE_TRADES),
+    updatedAt: new Date().toISOString(),
+  }
 }
