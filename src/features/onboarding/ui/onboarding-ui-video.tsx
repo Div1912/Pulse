@@ -1,9 +1,18 @@
-import { useVideoPlayer, VideoView } from 'expo-video'
+import type * as ExpoVideo from 'expo-video'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
-import type { VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
+import { CoinsVisual, ExitVisual, type VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
 import { colors } from '@/shared/tokens'
+
+/** expo-video is a native module. A build made before it was added doesn't have it, so the code animations stand in. */
+let video: typeof ExpoVideo | null = null
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  video = require('expo-video') as typeof ExpoVideo
+} catch {
+  video = null
+}
 
 // Clips live in assets/videos. They play muted and loop; Metro bundles them with the app.
 const SLIDE_1 = require('../../../../assets/videos/slide-1.mp4') as number
@@ -36,6 +45,7 @@ function EdgeFade({ height, width }: VisualProps) {
 }
 
 function ClipVisual({ height, source, width }: VisualProps & { source: number }) {
+  const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
   const player = useVideoPlayer(source, (p) => {
     p.loop = true
     p.muted = true
@@ -56,5 +66,7 @@ function ClipVisual({ height, source, width }: VisualProps & { source: number })
   )
 }
 
-export const ClipOneVisual = (props: VisualProps) => <ClipVisual {...props} source={SLIDE_1} />
-export const ClipTwoVisual = (props: VisualProps) => <ClipVisual {...props} source={SLIDE_2} />
+export const ClipOneVisual = (props: VisualProps) =>
+  video ? <ClipVisual {...props} source={SLIDE_1} /> : <CoinsVisual {...props} />
+export const ClipTwoVisual = (props: VisualProps) =>
+  video ? <ClipVisual {...props} source={SLIDE_2} /> : <ExitVisual {...props} />
