@@ -1,7 +1,6 @@
-import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
 import { useCallback, useMemo } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
 
 import { useExits } from '@/features/exits/data-access/use-exits'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
@@ -13,6 +12,7 @@ import { formatChange } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
+import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
 import { useMoney } from '@/shared/use-money'
 
@@ -65,97 +65,103 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
   }
 
   return (
-    <FlashList
-      ListEmptyComponent={
-        <Text style={[text.body, { color: colors.textMuted, paddingTop: 24, textAlign: 'center' }]}>
-          {readOnly
-            ? 'This wallet holds nothing yet.'
-            : 'Nothing in this wallet yet. Tokens you hold will show up here.'}
-        </Text>
+    <ScrollView
+      contentContainerStyle={{ paddingBottom: readOnly ? 24 : 150 }}
+      refreshControl={
+        <RefreshControl
+          onRefresh={() => void portfolio.refetch()}
+          refreshing={portfolio.isRefetching}
+          tintColor={colors.accent}
+        />
       }
-      ListFooterComponent={
-        <Text style={[text.micro, { color: colors.textFaint, paddingTop: 16, textAlign: 'center' }]}>
-          {data.pnl ? 'Profit data by CoinGecko' : 'Data by CoinGecko'} ·{' '}
-          {new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={{ gap: 4, paddingBottom: 20, paddingTop: 8 }}>
+        <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 40, lineHeight: 46 }]}>
+          {money(data.totalValueUsd)}
         </Text>
-      }
-      ListHeaderComponent={
-        <View style={{ gap: 4, paddingBottom: 20, paddingTop: 8 }}>
-          <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 40, lineHeight: 46 }]}>
-            {money(data.totalValueUsd)}
+        {data.change24hUsd !== null && data.change24hPct !== null ? (
+          <Text style={[text.body, tabular, { color: up ? colors.up : colors.down }]}>
+            {up ? '+' : '−'}
+            {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)}){' '}
+            <Text style={{ color: colors.textMuted }}>24h</Text>
           </Text>
-          {data.change24hUsd !== null && data.change24hPct !== null ? (
-            <Text style={[text.body, tabular, { color: up ? colors.up : colors.down }]}>
-              {up ? '+' : '−'}
-              {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)}){' '}
-              <Text style={{ color: colors.textMuted }}>24h</Text>
+        ) : null}
+        {data.pnl ? (
+          <Text style={[text.body, tabular, { color: colors.textMuted }]}>
+            All-time{' '}
+            <Text style={{ color: data.pnl.totalUsd >= 0 ? colors.up : colors.down }}>
+              {data.pnl.totalUsd >= 0 ? '+' : '−'}
+              {money(Math.abs(data.pnl.totalUsd))}
             </Text>
-          ) : null}
-          {data.pnl ? (
-            <Text style={[text.body, tabular, { color: colors.textMuted }]}>
-              All-time{' '}
-              <Text style={{ color: data.pnl.totalUsd >= 0 ? colors.up : colors.down }}>
-                {data.pnl.totalUsd >= 0 ? '+' : '−'}
-                {money(Math.abs(data.pnl.totalUsd))}
-              </Text>
-              <Text style={[text.caption, { color: colors.textFaint }]}>
-                {'  '}realized {data.pnl.realizedUsd >= 0 ? '+' : '−'}
-                {money(Math.abs(data.pnl.realizedUsd))}
-              </Text>
+            <Text style={[text.caption, { color: colors.textFaint }]}>
+              {'  '}realized {data.pnl.realizedUsd >= 0 ? '+' : '−'}
+              {money(Math.abs(data.pnl.realizedUsd))}
             </Text>
-          ) : null}
-          {data.allTimePnlUsd !== null ? (
-            <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-              Pulse trades all-time{' '}
-              <Text style={{ color: data.allTimePnlUsd >= 0 ? colors.up : colors.down }}>
-                {data.allTimePnlUsd >= 0 ? '+' : '−'}
-                {money(Math.abs(data.allTimePnlUsd))}
-              </Text>
+          </Text>
+        ) : null}
+        {data.allTimePnlUsd !== null ? (
+          <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+            Pulse trades all-time{' '}
+            <Text style={{ color: data.allTimePnlUsd >= 0 ? colors.up : colors.down }}>
+              {data.allTimePnlUsd >= 0 ? '+' : '−'}
+              {money(Math.abs(data.allTimePnlUsd))}
             </Text>
-          ) : null}
-          {data.note ? <Text style={[text.caption, { color: colors.riskyFg, paddingTop: 8 }]}>{data.note}</Text> : null}
-          {unprotected ? (
-            <AppPressable
-              accessibilityLabel={`${unprotected.symbol} has no stop loss. Tap to set one.`}
-              onPress={() => router.push(ROUTES.exits(unprotected.mint, unprotected.symbol))}
-              style={{
-                backgroundColor: colors.surface,
-                borderRadius: radius.card,
-                gap: 2,
-                marginTop: 16,
-                padding: 16,
-              }}
-            >
-              <Text style={[text.bodyStrong, { color: colors.riskyFg }]}>{unprotected.symbol} has no stop loss</Text>
-              <Text style={[text.caption, { color: colors.textMuted }]}>Tap to set one</Text>
-            </AppPressable>
-          ) : null}
-          {data.positions.length > 0 ? (
-            <View style={{ paddingTop: 20 }}>
-              <Text style={[text.headline, { color: colors.text }]}>Positions</Text>
+          </Text>
+        ) : null}
+        {data.note ? <Text style={[text.caption, { color: colors.riskyFg, paddingTop: 8 }]}>{data.note}</Text> : null}
+        {unprotected ? (
+          <AppPressable
+            accessibilityLabel={`${unprotected.symbol} has no stop loss. Tap to set one.`}
+            onPress={() => router.push(ROUTES.exits(unprotected.mint, unprotected.symbol))}
+            style={{
+              backgroundColor: colors.surface,
+              borderRadius: radius.card,
+              gap: 2,
+              marginTop: 16,
+              padding: 16,
+            }}
+          >
+            <Text style={[text.bodyStrong, { color: colors.riskyFg }]}>{unprotected.symbol} has no stop loss</Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Tap to set one</Text>
+          </AppPressable>
+        ) : null}
+        {data.positions.length > 0 ? (
+          <View style={{ paddingTop: 12 }}>
+            <SectionHeading title="Positions" />
+            <GroupCard>
               {data.positions.map((position) => (
                 <PositionRow key={position.mint} onPress={openPosition} position={position} />
               ))}
-            </View>
-          ) : null}
-          <Text style={[text.headline, { color: colors.text, paddingTop: 20 }]}>Holdings</Text>
-        </View>
-      }
-      data={data.holdings}
-      keyExtractor={(holding) => holding.mint}
-      onRefresh={() => void portfolio.refetch()}
-      refreshing={portfolio.isRefetching}
-      extraData={activeExits}
-      renderItem={({ item }) => (
-        <HoldingRow
-          exit={activeExits.get(item.mint) ?? null}
-          holding={item}
-          onPress={openToken}
-          showExit={showExits && item.mint !== WRAPPED_SOL}
-        />
-      )}
-      showsVerticalScrollIndicator={false}
-    />
+            </GroupCard>
+          </View>
+        ) : null}
+      </View>
+      <SectionHeading title="Holdings" />
+      <GroupCard>
+        {data.holdings.length === 0 ? (
+          <Text style={[text.body, { color: colors.textMuted, paddingVertical: 20, textAlign: 'center' }]}>
+            {readOnly
+              ? 'This wallet holds nothing yet.'
+              : 'Nothing in this wallet yet. Tokens you hold will show up here.'}
+          </Text>
+        ) : (
+          data.holdings.map((holding) => (
+            <HoldingRow
+              exit={activeExits.get(holding.mint) ?? null}
+              holding={holding}
+              key={holding.mint}
+              onPress={openToken}
+              showExit={showExits && holding.mint !== WRAPPED_SOL}
+            />
+          ))
+        )}
+      </GroupCard>
+      <Text style={[text.micro, { color: colors.textFaint, paddingTop: 16, textAlign: 'center' }]}>
+        {data.pnl ? 'Profit data by CoinGecko' : 'Data by CoinGecko'} ·{' '}
+        {new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </Text>
+    </ScrollView>
   )
 }
 

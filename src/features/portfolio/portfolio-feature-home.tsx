@@ -11,6 +11,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { FloatingActions } from '@/shared/ui/floating-actions'
 import { Screen } from '@/shared/ui/screen'
 
 /** T4 Portfolio. Own wallet when signed in; guests get Connect and the read-only lookup (S15). */
@@ -44,8 +45,10 @@ export function PortfolioFeatureHome() {
           <View style={{ flex: 1 }}>
             <PortfolioView address={wallet} />
           </View>
-          <PrimaryButton label="Share today's card" onPress={() => router.push(ROUTES.share)} />
-          <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
+          <FloatingActions
+            primary={{ label: 'Share today’s card', onPress: () => router.push(ROUTES.share) }}
+            secondary={{ label: 'Look up', onPress: () => router.push(ROUTES.lookup) }}
+          />
         </>
       )}
     </Screen>
