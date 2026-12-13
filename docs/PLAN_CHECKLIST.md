@@ -51,7 +51,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [ ] 🟡 Wallet trades polled every 60 s. Plan: every 30–60 s and alert within 60 s; check the real delay
 - [ ] ❌ Warning when the copied wallet has already sold more than half its position (plan §08)
 - [ ] ❌ Top predictors listed in Smart wallets so others can follow them (plan §04 #7)
-- [ ] ❌ `.skr` names shown for followed wallets (resolved on the server)
+- [x] 🧪 `.skr` names shown for smart and followed wallets, wallet profiles, followed-buy alerts and the Predict leaderboard (resolved on the server, cached a day)
 - [ ] 🧪 Late meter matches a hand calculation for three real wallet buys
 
 ## 5. Alerts with action buttons (plan §04 #5, §07, §08)
@@ -97,7 +97,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 - [ ] ❌ **Seeker Connect** one-tap "Connect with Seeker" button (now plain MWA connect)
 - [x] 🧪 `.skr` name resolved on the server at sign-in and shown on the trader card
-- [ ] ❌ `.skr` names shown for followed wallets (see §4)
+- [x] 🧪 `.skr` names shown for followed wallets (see §4)
 - [x] 🧪 Genesis Token checked at sign-in on the server, "Genesis Token · 2× points" badge on the trader card, 2x points
 - [ ] ❌ SKR in the feed with its own safety label
 - [ ] ❌ dApp Store-ready release (signing, listing assets)

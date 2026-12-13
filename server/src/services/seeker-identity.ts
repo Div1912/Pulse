@@ -31,7 +31,7 @@ const withTimeout = <T>(promise: Promise<T>) =>
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), TIMEOUT_MS).unref()),
   ])
 
-const asSkr = (name: string | null) => {
+export const asSkr = (name: string | null) => {
   if (!name) return null
   const clean = name.trim().toLowerCase()
   if (!/^[a-z0-9-]{1,63}(\.skr)?$/.test(clean)) return null
@@ -57,3 +57,43 @@ export async function lookupSeekerIdentity(
     ...(skr.status === 'fulfilled' ? { skrName: asSkr(skr.value) } : {}),
   }
 }
+
+// ---- .skr names for other wallets (smart wallets, follows, alerts, leaderboard) ----
+
+const NAME_TTL_MS = 24 * 60 * 60_000
+const MISS_TTL_MS = 6 * 60 * 60_000
+const PARALLEL = 5
+const names = new Map<string, { at: number; name: string | null }>()
+
+/** The `.skr` name already looked up for this wallet, or null. Never waits on the chain. */
+export function skrNameOf(wallet: string): string | null {
+  return names.get(wallet)?.name ?? null
+}
+
+/**
+ * Looks up `.skr` names for wallets not seen in the last day (6 h for wallets without one), a few at a time.
+ * Failures are not cached, so the next call tries again.
+ */
+export async function resolveSkrNames(
+  wallets: readonly string[],
+  lookup: SeekerLookups['skr'] = chainLookups.skr,
+  now = Date.now(),
+): Promise<void> {
+  const due = [...new Set(wallets)].filter((w) => {
+    const hit = names.get(w)
+    return !hit || now - hit.at > (hit.name ? NAME_TTL_MS : MISS_TTL_MS)
+  })
+  for (let i = 0; i < due.length; i += PARALLEL) {
+    await Promise.all(
+      due.slice(i, i + PARALLEL).map(async (wallet) => {
+        try {
+          names.set(wallet, { at: now, name: asSkr(await withTimeout(lookup(wallet))) })
+        } catch {
+          // RPC busy or slow: keep the address for now.
+        }
+      }),
+    )
+  }
+}
+
+export const resetSkrNames = () => names.clear()

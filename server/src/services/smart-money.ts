@@ -12,6 +12,7 @@ import {
   type PoolAttributes,
 } from './coingecko/rest'
 import { assess, num } from './token-safety'
+import { resolveSkrNames, skrNameOf } from './seeker-identity'
 
 /** Eligibility (D-09): liquidity ≥ $100k and 24 h volume ≥ $50k. */
 const MIN_LIQUIDITY = 100_000
@@ -73,7 +74,10 @@ async function build(): Promise<Ranking> {
   )
   const checked = results.filter((r): r is TokenTraders => r !== null)
 
-  const wallets = rankWallets(checked)
+  const ranked = rankWallets(checked)
+  // .skr name first (plan §07 Seeker bonus), then CoinGecko's label.
+  await resolveSkrNames(ranked.map((w) => w.address))
+  const wallets = ranked.map((w) => ({ ...w, label: skrNameOf(w.address) ?? w.label }))
   const holders = countHolders(checked, wallets)
   const heldTokens: HeldToken[] = await Promise.all(
     picked
@@ -182,7 +186,7 @@ const PROFILE_TRADES = 15
 
 /** S12: one wallet's place in the ranking, its trades in the tracked tokens (24 h) and its biggest holdings. */
 export async function getWalletProfile(address: string): Promise<WalletProfile> {
-  const base = await ranking()
+  const [base] = await Promise.all([ranking(), resolveSkrNames([address])])
   const index = base.wallets.findIndex((w) => w.address === address)
   const ranked = index >= 0 ? base.wallets[index] : null
 
@@ -243,7 +247,7 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
   return {
     address,
     holdings,
-    label: ranked?.label ?? null,
+    label: skrNameOf(address) ?? ranked?.label ?? null,
     rank: ranked ? index + 1 : null,
     realizedPnlUsd: ranked?.realizedPnlUsd ?? null,
     tokensInProfit: ranked?.tokensInProfit ?? null,
@@ -273,6 +277,11 @@ export interface FollowedBuy {
 export async function followedBuys(wallets: Set<string>, now = Date.now()): Promise<FollowedBuy[]> {
   const base = await ranking()
   const labels = new Map(base.wallets.map((w) => [w.address, w.label]))
+  await resolveSkrNames([...wallets])
+  for (const w of wallets) {
+    const skr = skrNameOf(w)
+    if (skr) labels.set(w, skr)
+  }
   const out: FollowedBuy[] = []
 
   await Promise.all(

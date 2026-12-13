@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { lookupSeekerIdentity } from './seeker-identity'
+import { lookupSeekerIdentity, resetSkrNames, resolveSkrNames, skrNameOf } from './seeker-identity'
 
 const W = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
 
@@ -31,5 +31,25 @@ describe('lookupSeekerIdentity', () => {
       skr: async () => null,
     })
     expect(id).toEqual({ skrName: null })
+  })
+})
+
+describe('resolveSkrNames', () => {
+  it('looks names up once a day, keeps misses for 6 h and retries failures', async () => {
+    resetSkrNames()
+    const lookup = vi.fn(async (w: string) => {
+      if (w === 'fail') throw new Error('429')
+      return w === 'a' ? 'alice' : null
+    })
+    await resolveSkrNames(['a', 'b', 'fail', 'a'], lookup, 0)
+    expect(skrNameOf('a')).toBe('alice.skr')
+    expect(skrNameOf('b')).toBe(null)
+    expect(lookup).toHaveBeenCalledTimes(3)
+
+    await resolveSkrNames(['a', 'b', 'fail'], lookup, 60 * 60_000)
+    expect(lookup).toHaveBeenCalledTimes(4) // only the failed one again
+
+    await resolveSkrNames(['a', 'b'], lookup, 7 * 60 * 60_000)
+    expect(lookup).toHaveBeenCalledTimes(5) // the miss is checked again after 6 h, the name is still fresh
   })
 })

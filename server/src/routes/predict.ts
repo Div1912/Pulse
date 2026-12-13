@@ -17,6 +17,7 @@ import {
 } from '../rules/predict'
 import { bestPool, liveCandles, predictMarket } from '../services/predict-market'
 import { addCall, allCalls, callsOf, findCall, type StoredCall } from '../services/predict-store'
+import { findUser } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -158,7 +159,7 @@ predict.get('/predict/leaderboard', async (c) => {
   const toEntry = (r: (typeof board)[number]) => ({
     accuracyPct: r.accuracyPct,
     calls: r.calls,
-    label: null,
+    label: findUser(r.user)?.skrName ?? null,
     points: r.points,
     rank: r.rank,
     wallet: r.user,
