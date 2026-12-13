@@ -8,6 +8,7 @@ import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native'
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
 import { patchMe } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { disconnectSeeker } from '@/features/wallet/seeker-connect'
 import { isBackendConfigured } from '@/shared/api/client'
 import { shortAddress, type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
@@ -83,6 +84,7 @@ export function AccountFeatureSheet() {
   async function signOut() {
     await clearSession()
     updatePrefs({ guest: false })
+    await disconnectSeeker()
     try {
       await disconnect()
     } catch {

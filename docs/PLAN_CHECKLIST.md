@@ -96,7 +96,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 ## Seeker bonus (plan §01, §07)
 
-- [ ] ❌ **Seeker Connect** one-tap "Connect with Seeker" button (now plain MWA connect)
+- [x] 🧪 **Seeker Connect**: "Sign in with Seeker" button (`@solana-mobile/seeker-connect-react-native`) on a Seeker, one wallet launch for connect + sign-in; swaps then sign through Seeker Connect. Other phones keep the normal Connect wallet
 - [x] 🧪 `.skr` name resolved on the server at sign-in and shown on the trader card
 - [x] 🧪 `.skr` names shown for followed wallets (see §4)
 - [x] 🧪 Genesis Token checked at sign-in on the server, "Genesis Token · 2× points" badge on the trader card, 2x points

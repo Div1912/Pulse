@@ -3,6 +3,7 @@ import type { Account, SignInOutput, SignInPayload } from '@wallet-ui/react-nati
 import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
 import { walletBytes } from '@/features/auth/wallet-bytes'
 import { $prefs, saveSession, type User } from '@/features/auth/session-store'
+import { setWalletKind } from '@/features/wallet/seeker-connect'
 import { executeWalletSignIn } from '@/features/wallet/util/execute-wallet-sign-in'
 import { createSignInSession } from '@/features/wallet/util/create-sign-in-session'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
@@ -39,6 +40,7 @@ export async function signInToPulse({
       signedMessage: walletBytes(output.signedMessage),
     })
     await saveSession({ token: result.token, user: result.user })
+    setWalletKind('mwa')
     return { isNew: result.isNew }
   }
 

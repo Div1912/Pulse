@@ -1,11 +1,14 @@
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { BadgeDollarSign, Fingerprint, KeyRound } from 'lucide-react-native'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { Text, View } from 'react-native'
 
 import { updatePrefs } from '@/features/auth/session-store'
+import { seekerAvailability, signInWithSeeker } from '@/features/wallet/seeker-connect'
 import { isNoWalletFound, isWalletCancel } from '@/features/wallet/util/wallet-errors'
+import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
 import { colors, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
@@ -23,6 +26,33 @@ export function OnboardingFeatureConnect() {
   const { connect } = useMobileWallet()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  // "Sign in with Seeker" only where the Seeker wallet is the one that would answer (a Seeker phone).
+  const [seeker, setSeeker] = useState(false)
+  useEffect(() => {
+    let live = true
+    void seekerAvailability().then((a) => live && setSeeker(a === 'certified'))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  async function onSeeker() {
+    if (busy) return
+    setMessage(null)
+    setBusy(true)
+    try {
+      const { isNew } = await signInWithSeeker()
+      updatePrefs({ guest: false, onboardingDone: true })
+      router.replace(isNew ? ROUTES.setup : ROUTES.discover)
+    } catch (error) {
+      if (isWalletCancel(error)) return
+      setMessage(
+        error instanceof ApiError ? error.message : "Couldn't sign in with Seeker. Try again, or use Connect wallet.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function onConnect() {
     setMessage(null)
@@ -79,7 +109,20 @@ export function OnboardingFeatureConnect() {
       </View>
 
       {message ? <Text style={[text.body, { color: colors.dangerFg, marginBottom: 12 }]}>{message}</Text> : null}
-      <PrimaryButton label="Connect wallet" loading={busy} onPress={() => void onConnect()} />
+      {seeker ? (
+        <SeekerConnectButton
+          enabled={!busy}
+          onPress={() => void onSeeker()}
+          style={{ height: 56, marginBottom: 8 }}
+          theme="dark"
+          variant="sign-in"
+        />
+      ) : null}
+      <PrimaryButton
+        label={seeker ? 'Use another wallet' : 'Connect wallet'}
+        loading={busy}
+        onPress={() => void onConnect()}
+      />
       <TextButton label="Look around first" onPress={lookAround} style={{ marginTop: 4 }} />
     </Screen>
   )

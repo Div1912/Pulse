@@ -1,0 +1,94 @@
+import { SeekerConnect, SeekerConnectError, type WalletAvailability } from '@solana-mobile/seeker-connect-react-native'
+import { getBase64Decoder, getBase64Encoder } from '@solana/kit'
+import { atom } from 'nanostores'
+import { Platform } from 'react-native'
+
+import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
+import { saveSession } from '@/features/auth/session-store'
+import { kv } from '@/shared/storage'
+
+/**
+ * Seeker Connect (plan §07): a one-tap "Sign in with Seeker" button that opens the Seeker wallet with no wallet chooser.
+ * It runs on Mobile Wallet Adapter underneath, so every other wallet keeps using the normal Connect flow.
+ *
+ * The rest of the app asks `$walletKind` which path signs: 'seeker' after signing in with Seeker, else 'mwa'.
+ */
+export type WalletKind = 'mwa' | 'seeker'
+
+const KIND_KEY = 'pulse.wallet-kind'
+export const $walletKind = atom<WalletKind>(kv.getString(KIND_KEY) === 'seeker' ? 'seeker' : 'mwa')
+
+export function setWalletKind(kind: WalletKind) {
+  kv.set(KIND_KEY, kind)
+  $walletKind.set(kind)
+}
+
+// Mobile Wallet Adapter needs an absolute https identity; the Seeker wallet ends sessions for custom schemes.
+const IDENTITY = { icon: 'favicon.ico', name: 'Pulse', uri: 'https://github.com/Div1912/Pulse' }
+
+let configured: Promise<void> | null = null
+function configure() {
+  configured ??= SeekerConnect.configure({ chain: 'solana:mainnet', identity: IDENTITY }).catch((error: unknown) => {
+    configured = null
+    throw error
+  })
+  return configured
+}
+
+/** 'certified' on a Seeker with its wallet; the button only shows then. Never throws. */
+export async function seekerAvailability(): Promise<WalletAvailability> {
+  if (Platform.OS !== 'android') return 'none'
+  try {
+    await configure()
+    return await SeekerConnect.walletAvailability()
+  } catch {
+    return 'none'
+  }
+}
+
+/** Connect and Sign-in-with-Solana in one wallet launch, verified by the Pulse server like the normal flow. */
+export async function signInWithSeeker(): Promise<{ isNew: boolean }> {
+  await configure()
+  const issued = await requestSiwsPayload()
+  const output = await SeekerConnect.signIn({
+    chainId: issued.chainId,
+    domain: issued.domain,
+    expirationTime: issued.expirationTime,
+    issuedAt: issued.issuedAt,
+    nonce: issued.nonce,
+    notBefore: issued.notBefore,
+    requestId: issued.requestId,
+    resources: issued.resources ? [...issued.resources] : undefined,
+    statement: issued.statement,
+    uri: issued.uri,
+    version: issued.version,
+  })
+  const result = await verifySiws({
+    address: output.address,
+    nonce: issued.nonce as string,
+    signature: Array.from(output.signature),
+    signedMessage: Array.from(output.signedMessage),
+  })
+  await saveSession({ token: result.token, user: result.user })
+  setWalletKind('seeker')
+  return { isNew: result.isNew }
+}
+
+/** Signs Jupiter's base64 transaction in the Seeker wallet and returns it as base64 for /swap/execute. */
+export async function seekerSignBase64Transaction(base64Transaction: string): Promise<string> {
+  await configure()
+  const bytes = getBase64Encoder().encode(base64Transaction)
+  const [signed] = await SeekerConnect.signTransactions([new Uint8Array(bytes)])
+  if (!signed) throw new SeekerConnectError('wallet-error', 'The wallet returned no signed transaction.')
+  return getBase64Decoder().decode(signed)
+}
+
+/** Forgets the Seeker authorization (no wallet launch) and goes back to the normal wallet path. */
+export async function disconnectSeeker() {
+  try {
+    if ($walletKind.get() === 'seeker') await SeekerConnect.disconnect()
+  } catch {
+    // already forgotten
+  }
+  setWalletKind('mwa')
+}
