@@ -60,6 +60,18 @@ export function enableAlerts(user: string, pushToken: string | null) {
   save()
 }
 
+/** Firebase said this token is gone (app uninstalled): stop pushing to it. Alerts still land in the inbox. */
+export function forgetPushToken(token: string) {
+  let changed = false
+  for (const entry of Object.values(load().enabled)) {
+    if (entry.pushToken === token) {
+      entry.pushToken = null
+      changed = true
+    }
+  }
+  if (changed) save()
+}
+
 /** Held-token drop (N1) and liquidity pull (N2) switches; both on until the user turns one off. */
 export const alertPrefs = (user: string) => ({
   drop: load().enabled[user]?.drop !== false,

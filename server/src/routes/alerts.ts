@@ -11,7 +11,7 @@ import {
   markAllRead,
   setAlertPrefs,
 } from '../services/alert-store'
-import { isExpoPushToken, sendPush } from '../services/push'
+import { isPushToken, sendPush } from '../services/push'
 import { walletFromRequest } from './auth'
 
 export const alerts = new Hono()
@@ -47,7 +47,7 @@ alerts.post('/alerts/enable', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to turn on alerts.')
   const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown } | null
-  const token = isExpoPushToken(body?.pushToken) ? body.pushToken : null
+  const token = isPushToken(body?.pushToken) ? body.pushToken : null
   enableAlerts(user, token)
   if (token)
     void sendPush({ body: 'We will tell you when a coin you hold drops.', title: 'Pulse alerts are on', to: token })

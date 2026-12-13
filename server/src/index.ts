@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 
 import { env } from './env'
 import { flushPersistence, startPersistence } from './persist'
+import { fcmProject } from './services/fcm'
 import { alerts } from './routes/alerts'
 import { auth } from './routes/auth'
 import { exits } from './routes/exits'
@@ -32,6 +33,8 @@ app.route('/', exits)
 app.route('/', predict)
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
+
+console.log(`Push: ${fcmProject() ? `Firebase (${fcmProject()})` : 'not configured (alerts land in the inbox only)'}`)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))
 

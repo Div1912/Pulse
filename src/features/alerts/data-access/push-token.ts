@@ -1,17 +1,16 @@
-import Constants from 'expo-constants'
-import { getExpoPushTokenAsync } from 'expo-notifications'
+import { getDevicePushTokenAsync } from 'expo-notifications'
+import { Platform } from 'react-native'
 
 /**
- * The Expo push token for this phone, or null when this build cannot get one (no EAS project id, or Firebase
- * is not set up yet). Alerts still reach the inbox without it.
+ * This phone's Firebase (FCM) registration token, or null when this build cannot get one (not an Android build, or
+ * built without google-services.json). The server sends pushes straight to Firebase with it. Alerts still reach the
+ * inbox without a token.
  */
 export async function getPushToken(): Promise<string | null> {
+  if (Platform.OS !== 'android') return null
   try {
-    const projectId =
-      (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ??
-      Constants.easConfig?.projectId
-    if (!projectId) return null
-    return (await getExpoPushTokenAsync({ projectId })).data
+    const token = await getDevicePushTokenAsync()
+    return typeof token.data === 'string' && token.data.length > 0 ? token.data : null
   } catch {
     return null
   }

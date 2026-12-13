@@ -38,17 +38,26 @@ CI (types, lint, format, server tests) runs on GitHub. Fix anything red before b
    `https://<domain>/feed?tab=trending` must return tokens. If it returns an error about the wallet endpoints, your
    CoinGecko plan does not include them (Portfolio, Smart Money and Alerts need it).
 
-## 3. Push notifications (Firebase and EAS)
+## 3. Push notifications (straight through Firebase)
 
-Without this, alerts still appear in the Alerts tab but nothing buzzes the phone.
+The server calls Firebase Cloud Messaging (FCM v1) itself. No Expo account or EAS project id is needed for push.
+Without a service account, alerts still appear in the Alerts tab but nothing buzzes the phone.
 
-1. `npx eas-cli login`, then in `D:\pulse`: `npx eas-cli init`. This creates the EAS project id the app needs to get a push
-   token.
-2. In the Firebase console create an Android app with the package name from `app.json` (`android.package`). Download
-   `google-services.json` into the project root and add `"googleServicesFile": "./google-services.json"` under
-   `expo.android` in `app.json`. Upload the FCM v1 service-account key to EAS (`eas credentials`).
-3. The package name is still `com.anonymous.pulse`. Change it in `app.json` before the first release build if you want a
-   proper id, and use the same one in Firebase. A new id installs as a separate app.
+Already done in the repo: Firebase project `pulse-dbd61`, Android app `com.div1912.pulse`, `google-services.json` in
+the project root and referenced from `app.json`. The app sends its native FCM token when alerts are turned on.
+
+1. Firebase console -> Project settings -> Service accounts -> Generate new private key. Save the JSON as
+   `server/firebase-service-account.json` (the name contains `service-account`, so git ignores it). Never commit it.
+2. Local: `server/.env` has `FIREBASE_SERVICE_ACCOUNT_FILE=./firebase-service-account.json`. Railway: paste the whole JSON
+   into a variable called `FIREBASE_SERVICE_ACCOUNT` (no file needed).
+3. On start the server log says `Push: Firebase (pulse-dbd61)`. If it says `not configured`, the file or variable is
+   missing or unreadable.
+4. Build the APK (section 4) so it includes `google-services.json`, install it, turn alerts on. The server sends a
+   "Pulse alerts are on" push at once, which is the test.
+
+Notes: a push opens the app on the right screen, but action buttons such as "Buy $20" are not shown on the notification
+itself (open the alert in the inbox for them). If Firebase says a token is gone (app uninstalled), the server stops
+pushing to it. Keys that were pasted anywhere outside this setup: delete and regenerate them after the hackathon.
 
 ## 4. Build the release APK
 
