@@ -347,6 +347,11 @@ export interface PredictMe {
   weekPoints: number
   weekRank: number | null
   weekPlayers: number
+  /** True when the wallet holds a Genesis Token or a `.skr` name: a Seeker owner. */
+  isSeeker: boolean
+  /** Place among Seeker owners who scored this week ("Weekly rank (Seeker)"); null for non-Seeker or no points. */
+  seekerRank: number | null
+  seekerPlayers: number
   accuracy: PredictAccuracy[]
   recent: PredictCall[]
 }
@@ -438,6 +443,8 @@ export interface PredictLeaderboardEntry {
 
 /** T2 weekly leaderboard: top 50 and the signed-in user's own place. */
 export interface PredictLeaderboard {
+  /** "seeker": Seeker owners only (Genesis Token or `.skr` name), the plan's weekly Seeker rank. "all": everyone. */
+  scope: 'seeker' | 'all'
   /** Week bounds, ms epoch (IST week). */
   weekStart: number
   weekEnd: number

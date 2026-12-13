@@ -17,7 +17,7 @@ import {
 } from '../rules/predict'
 import { bestPool, liveCandles, predictMarket } from '../services/predict-market'
 import { addCall, allCalls, callsOf, findCall, type StoredCall } from '../services/predict-store'
-import { findUser } from '../services/user-store'
+import { findUser, isSeekerUser } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -139,7 +139,14 @@ predict.get('/predict/me', async (c) => {
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to see your calls.')
   const mine = callsOf(user)
   const settled = mine.filter((m) => m.outcome !== 'pending')
-  const week = weeklyStanding(allCalls(), user, istWeekStart(Date.now()))
+  const weekStart = istWeekStart(Date.now())
+  const week = weeklyStanding(allCalls(), user, weekStart)
+  const isSeeker = isSeekerUser(user)
+  const seeker = weeklyStanding(
+    allCalls().filter((call) => isSeekerUser(call.user)),
+    user,
+    weekStart,
+  )
   return c.json({
     accuracy: accuracyOf(settled),
     points: settled.reduce((sum, m) => sum + m.points, 0),
@@ -148,6 +155,9 @@ predict.get('/predict/me', async (c) => {
       .slice(0, 10)
       .map(toCall),
     streak: streakOf(settled),
+    isSeeker,
+    seekerPlayers: seeker.players,
+    seekerRank: isSeeker ? seeker.rank : null,
     weekPlayers: week.players,
     weekPoints: week.points,
     weekRank: week.rank,
@@ -156,11 +166,16 @@ predict.get('/predict/me', async (c) => {
 
 const BOARD_SIZE = 50
 
-/** Weekly top 50. Public; a signed-in user also gets their own entry when it is outside the top 50. */
+/**
+ * Weekly top 50 (plan §04 #7 "a weekly Seeker rank"): Seeker owners by default, `?scope=all` for everyone. Public; a
+ * signed-in user also gets their own entry when it is outside the top 50.
+ */
 predict.get('/predict/leaderboard', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
+  const scope = c.req.query('scope') === 'all' ? 'all' : 'seeker'
   const weekStart = istWeekStart(Date.now())
-  const board = weeklyBoard(allCalls(), weekStart)
+  const calls = scope === 'seeker' ? allCalls().filter((call) => isSeekerUser(call.user)) : allCalls()
+  const board = weeklyBoard(calls, weekStart)
   const toEntry = (r: (typeof board)[number]) => ({
     accuracyPct: r.accuracyPct,
     calls: r.calls,
@@ -174,6 +189,7 @@ predict.get('/predict/leaderboard', async (c) => {
     entries: board.slice(0, BOARD_SIZE).map(toEntry),
     me: mine ? toEntry(mine) : null,
     players: board.length,
+    scope,
     weekEnd: istWeekEnd(Date.now()),
     weekStart,
   } satisfies PredictLeaderboard)

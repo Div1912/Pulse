@@ -22,4 +22,5 @@ export const fetchPredictMe = (token: string) => api<PredictMe>('/predict/me', {
 export const fetchPredictCandles = (mint: string, tf: PredictTf) =>
   api<PredictCandles>(`/predict/candles?mint=${mint}&tf=${tf}`)
 
-export const fetchLeaderboard = (token: string | null) => api<PredictLeaderboard>('/predict/leaderboard', { token })
+export const fetchLeaderboard = (token: string | null, scope: 'seeker' | 'all') =>
+  api<PredictLeaderboard>(`/predict/leaderboard?scope=${scope}`, { token })

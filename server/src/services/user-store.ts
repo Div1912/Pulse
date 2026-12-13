@@ -28,6 +28,12 @@ export function findUser(wallet: string): User | null {
   return load()[wallet] ?? null
 }
 
+/** A Seeker owner, as Pulse can prove it on chain: holds a Genesis Token or a `.skr` name. */
+export function isSeekerUser(wallet: string): boolean {
+  const user = findUser(wallet)
+  return Boolean(user && (user.isGenesis || user.skrName))
+}
+
 export function upsertUser(wallet: string): { isNew: boolean; user: User } {
   const existing = findUser(wallet)
   if (existing) return { isNew: false, user: existing }

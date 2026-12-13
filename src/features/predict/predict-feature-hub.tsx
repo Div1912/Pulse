@@ -54,11 +54,19 @@ export function PredictFeatureHub() {
         >
           <Stat label="Streak" value={stats ? String(stats.streak) : '—'} />
           <Stat label="Points this week" value={stats ? String(stats.weekPoints) : '—'} />
-          <Stat
-            label="Weekly rank"
-            value={stats ? (stats.weekRank === null ? '—' : `#${stats.weekRank}`) : '—'}
-            note={stats && stats.weekRank !== null ? `of ${stats.weekPlayers}` : null}
-          />
+          {stats?.isSeeker ? (
+            <Stat
+              label="Weekly rank (Seeker)"
+              value={stats.seekerRank === null ? '—' : `#${stats.seekerRank}`}
+              note={stats.seekerRank !== null ? `of ${stats.seekerPlayers}` : null}
+            />
+          ) : (
+            <Stat
+              label="Weekly rank"
+              value={stats ? (stats.weekRank === null ? '—' : `#${stats.weekRank}`) : '—'}
+              note={stats && stats.weekRank !== null ? `of ${stats.weekPlayers}` : null}
+            />
+          )}
         </AppPressable>
         <Text style={[text.caption, { color: colors.accent, marginTop: -16 }]}>See the weekly top 50</Text>
         {!wallet ? (

@@ -87,13 +87,13 @@ export function usePredictMe() {
   })
 }
 
-/** Weekly top 50 and the user's own place. Public, but a signed-in user also gets their own entry. */
-export function useLeaderboard() {
+/** Weekly top 50 (Seeker owners, or everyone) and the user's own place. Public; a signed-in user also gets their entry. */
+export function useLeaderboard(scope: 'seeker' | 'all') {
   const session = useStore($session)
   const token = session && !session.user.local ? session.token : null
   return useQuery({
-    queryFn: () => fetchLeaderboard(token),
-    queryKey: ['predict-leaderboard', token !== null],
+    queryFn: () => fetchLeaderboard(token, scope),
+    queryKey: ['predict-leaderboard', scope, token !== null],
     refetchInterval: 60_000,
     retry: 1,
     staleTime: 30_000,

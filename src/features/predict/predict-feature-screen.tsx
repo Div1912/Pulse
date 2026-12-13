@@ -183,11 +183,23 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
               ? `Accuracy ${tf} min ${accuracy.pct}% · ${accuracy.correct + accuracy.wrong} calls`
               : `Accuracy shows after 10 calls (${accuracy ? accuracy.correct + accuracy.wrong : 0} so far)`}
         </Text>
+        {me.data ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Weekly rank (Seeker)</Text>
+            <Text style={[text.label, tabular, { color: colors.text }]}>
+              {!me.data.isSeeker
+                ? 'Needs a Genesis Token or .skr'
+                : me.data.seekerRank === null
+                  ? 'Score to rank'
+                  : `#${me.data.seekerRank}`}
+            </Text>
+          </View>
+        ) : null}
         <Text style={[text.micro, { color: colors.textFaint }]}>
           Points only. Nothing to buy and nothing to cash out. Not financial advice.
         </Text>
         <TextButton label={`Buy ${symbol} instead`} onPress={() => router.push(ROUTES.token(mint))} />
-        <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>Data by CoinGecko</Text>
+        <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>Candles by CoinGecko</Text>
       </ScrollView>
     </Screen>
   )

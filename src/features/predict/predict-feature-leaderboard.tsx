@@ -1,5 +1,6 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 
 import { useLeaderboard } from '@/features/predict/data-access/use-predict'
@@ -10,14 +11,19 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
+import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' })
 
-/** Weekly leaderboard: top 50 by points, your own place pinned below. Points only. */
+/**
+ * Weekly leaderboard: top 50 by points, your own place pinned below. Points only. Seeker owners (Genesis Token or
+ * `.skr` name) by default, the plan's weekly Seeker rank; "All players" shows everyone.
+ */
 export function PredictFeatureLeaderboard() {
   const router = useRouter()
-  const board = useLeaderboard()
+  const [scope, setScope] = useState<'seeker' | 'all'>('seeker')
+  const board = useLeaderboard(scope)
   const data = board.data
   const back = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.predictHub))
   const meInList = data?.me ? data.entries.some((e) => e.wallet === data.me?.wallet) : false
@@ -27,6 +33,10 @@ export function PredictFeatureLeaderboard() {
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, marginLeft: -12, minHeight: 56 }}>
         <BackButton onPress={back} />
         <Text style={[text.headline, { color: colors.text }]}>Weekly top 50</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 12 }}>
+        <ScopeChip active={scope === 'seeker'} label="Seeker" onPress={() => setScope('seeker')} />
+        <ScopeChip active={scope === 'all'} label="All players" onPress={() => setScope('all')} />
       </View>
 
       {board.isPending ? (
@@ -53,7 +63,9 @@ export function PredictFeatureLeaderboard() {
             <FlashList
               ListEmptyComponent={
                 <Text style={[text.body, { color: colors.textMuted, paddingTop: 24, textAlign: 'center' }]}>
-                  No one has scored this week yet. Make a call and be first.
+                  {scope === 'seeker'
+                    ? 'No Seeker owner has scored this week yet. Seeker rank counts wallets with a Genesis Token or a .skr name.'
+                    : 'No one has scored this week yet. Make a call and be first.'}
                 </Text>
               }
               ListFooterComponent={
@@ -108,6 +120,24 @@ function Row({ entry, mine }: { entry: PredictLeaderboardEntry; mine: boolean })
       </View>
       <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{entry.points}</Text>
     </View>
+  )
+}
+
+function ScopeChip({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={{
+        backgroundColor: active ? colors.accentTint : colors.surface,
+        borderRadius: radius.pill,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+      }}
+    >
+      <Text style={[text.label, { color: active ? colors.accent : colors.textMuted }]}>{label}</Text>
+    </AppPressable>
   )
 }
 

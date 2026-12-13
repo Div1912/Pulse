@@ -91,7 +91,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Result by push, points, streak, accuracy, weekly rank (IST week), leaderboard
 - [x] ✅ Points only, never cashable; "Buy $X instead"; Momentum (buyers %)
 - [x] 🧪 Genesis Token holders get 2x points: server checks the Genesis Token on chain at sign-in (and refreshes on app open)
-- [ ] 🟡 Weekly rank is across all Pulse users. Plan: "Weekly rank (Seeker)"
+- [x] 🧪 Weekly rank (Seeker): leaderboard defaults to Seeker owners (wallets with a Genesis Token or `.skr` name, checked on chain), "All players" tab for everyone; Predict hub and call screen show "Weekly rank (Seeker) #N" for Seeker owners
 - [x] ✅🧪 Live candles from the `OnchainOHLCV` WebSocket (1m, 5m) on the prediction screen; pool streamed while viewed, dropped after 3 idle min; REST history + backup; settlement stays on REST
 - [ ] 🧪 20 calls on 1 and 5 min match the candles by hand; late calls refused; no-trade candle refunds
 
@@ -132,7 +132,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Feed card line (§05 mock-up): Safe cards show the strongest real signal — "3 smart wallets in", "Whale bought 40 SOL" (biggest ≥ $5k buy in the last hour, from CoinGecko token trades), "Volume up 4x" (1 h volume vs 24 h hourly average), else buys/sells; Risky/Danger/Unknown show the reason ("Top 10 hold 58%")
 - [x] 🧪 Smart wallets row (§05): "71% win · 212 trades" from the same 30-day trades; wallet profile shows 30-day profit, win rate and trades
 - [x] 🧪 Smart buy card (§05): "Copy $20" (opens the $20 buy review) and "Alert me" (follows the wallet so its next buy alerts; shows "Alerts on ✓"); a Danger token shows "View (Danger)" instead of Copy
-- [ ] 🟡 Predict screen (§05): plan shows "Weekly rank (Seeker) #N" and "Candles by CoinGecko" on the call screen; built shows rank only on the Predict hub and "Data by CoinGecko"
+- [x] 🧪 Predict call screen (§05): "Weekly rank (Seeker)" row and "Candles by CoinGecko"; streak shown top right
 - [ ] 🟡 Widget (§05): plan has an "Open" button; built opens Pulse on tap anywhere
 
 ## Tests (plan §10)
