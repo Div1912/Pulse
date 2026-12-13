@@ -50,7 +50,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Follow up to 10 wallets
 - [x] ✅ Late meter: (price now − their avg buy) ÷ their buy; green < 5%, amber 5–20%, red > 20%
 - [x] ✅ Followed-wallet buy alert with late %
-- [ ] 🟡 Wallet trades polled every 60 s. Plan: every 30–60 s and alert within 60 s; check the real delay
+- [x] 🧪 Followed-wallet trades polled every 30 s on their own timer (trades cached 25 s), plus live over `OnchainTrade` on the pools smart wallets trade — inside the plan's 30–60 s, alert within 60 s (real delay still to measure on the phone, see §10)
 - [x] 🧪 Warning when the copied wallet has already sold more than half its position: on the recent smart trade card, the wallet profile and in followed-buy alerts / pushes (plan §08)
 - [x] 🧪 Top 5 predictors of the week listed in Smart wallets with accuracy, points and a Follow button (plan §04 #7)
 - [x] 🧪 `.skr` names shown for smart and followed wallets, wallet profiles, followed-buy alerts and the Predict leaderboard (resolved on the server, cached a day)

@@ -346,9 +346,23 @@ async function tick() {
         await checkSummary(user, now).catch((error) => console.error('summary failed', user.slice(0, 6), error))
       }
     }
-    await checkFollowed().catch((error) => console.error('followed check failed', error))
   } finally {
     running = false
+  }
+}
+
+/** Followed-wallet buys polled every 30 s on their own (plan §06: 30–60 s), not behind the held-token checks. */
+const FOLLOWED_MS = 30_000
+let followedRunning = false
+async function followedTick() {
+  if (followedRunning) return
+  followedRunning = true
+  try {
+    await checkFollowed()
+  } catch (error) {
+    console.error('followed check failed', error)
+  } finally {
+    followedRunning = false
   }
 }
 
@@ -385,5 +399,7 @@ export function startAlertEngine() {
     console.log('Alerts: 60 s poll (CoinGecko WebSocket needs a paid plan)')
   }
   setInterval(() => void tick(), TICK_MS).unref()
+  setInterval(() => void followedTick(), FOLLOWED_MS).unref()
   void tick()
+  void followedTick()
 }
