@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const WALLET = 'W1111111111111111111111111111111111111111'
+const MINT = 'M1111111111111111111111111111111111111111'
+
+vi.mock('./auth', () => ({
+  walletFromRequest: async (h: string | undefined) => (h === 'Bearer ok' ? WALLET : null),
+}))
+vi.mock('../services/solana-rpc', () => ({ mintDecimals: async () => 6 }))
+vi.mock('../services/coingecko/rest', () => ({
+  tokenPools: async () => ({
+    value: {
+      data: [{ attributes: { base_token_price_usd: '0.5', reserve_in_usd: '100000' } }],
+      included: [{ attributes: { address: MINT, symbol: 'TST' } }],
+    },
+  }),
+}))
+const getOrder = vi.fn()
+vi.mock('../services/jupiter', () => ({
+  getOrder: (p: unknown) => getOrder(p),
+  JupiterError: class extends Error {},
+  USDC_MINT: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+}))
+vi.mock('../services/practice-store', async () => {
+  const { newBook } = await import('../rules/practice')
+  let book = newBook(0)
+  return {
+    bookOf: () => book,
+    resetBook: () => (book = newBook(0)),
+    saveBook: (_w: string, b: typeof book) => (book = b),
+  }
+})
+
+const { practice } = await import('./practice')
+
+const post = (path: string, body: unknown, auth = 'Bearer ok') =>
+  practice.request(path, {
+    body: JSON.stringify(body),
+    headers: { authorization: auth, 'content-type': 'application/json' },
+    method: 'POST',
+  })
+
+describe('practice routes', () => {
+  beforeEach(async () => {
+    getOrder.mockReset()
+    await post('/practice/reset', {})
+  })
+
+  it('needs sign-in', async () => {
+    expect((await post('/practice/order', { amountUsd: 10, mint: MINT }, 'Bearer no')).status).toBe(401)
+  })
+
+  it('quotes a buy with Jupiter without a taker and fills it into the book', async () => {
+    getOrder.mockResolvedValue({ outAmount: '20000000', requestId: 'j', transaction: null })
+    const res = await post('/practice/order', { amountUsd: 10, mint: MINT, side: 'buy' })
+    expect(res.status).toBe(200)
+    const order = (await res.json()) as { requestId: string; receiveAmount: string; transaction: string }
+    expect(getOrder.mock.calls[0]?.[0]).not.toHaveProperty('taker')
+    expect(order.receiveAmount).toBe('20')
+    expect(order.transaction).toBe('')
+
+    const filled = await post('/practice/fill', { requestId: order.requestId })
+    const body = (await filled.json()) as { book: { cashUsd: number; positions: { tokens: number }[] } }
+    expect(body.book.cashUsd).toBe(990)
+    expect(body.book.positions[0]?.tokens).toBe(20)
+    // A quote fills once.
+    expect((await post('/practice/fill', { requestId: order.requestId })).status).toBe(404)
+  })
+
+  it('stops a route far from the CoinGecko price', async () => {
+    getOrder.mockResolvedValue({ outAmount: '10000000', requestId: 'j', transaction: null })
+    const res = await post('/practice/order', { amountUsd: 10, mint: MINT, side: 'buy' })
+    expect(res.status).toBe(422)
+  })
+
+  it('refuses a sell of a token the book does not hold', async () => {
+    const res = await post('/practice/order', { mint: MINT, percent: 50, side: 'sell' })
+    expect(res.status).toBe(409)
+  })
+
+  it('refuses a buy above practice cash', async () => {
+    const res = await post('/practice/order', { amountUsd: 5000, mint: MINT, side: 'buy' })
+    expect(res.status).toBe(409)
+  })
+})

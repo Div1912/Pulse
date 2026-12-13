@@ -455,3 +455,40 @@ export interface PredictLeaderboard {
   /** The signed-in user's entry, also when outside the top 50; null when signed out or with no points. */
   me: PredictLeaderboardEntry | null
 }
+
+/** Practice mode (paper trading): real Jupiter quotes and CoinGecko prices, practice money. */
+export interface PracticePosition {
+  mint: string
+  symbol: string
+  tokens: number
+  costUsd: number
+  priceUsd: number | null
+  valueUsd: number | null
+  pnlUsd: number | null
+  pnlPct: number | null
+}
+
+export interface PracticeTrade {
+  at: number
+  mint: string
+  symbol: string
+  side: 'buy' | 'sell'
+  tokens: number
+  usd: number
+}
+
+export interface PracticeResponse {
+  startUsd: number
+  cashUsd: number
+  /** Cash plus positions at market price; null when a held token has no price right now. */
+  totalUsd: number | null
+  pnlUsd: number | null
+  positions: PracticePosition[]
+  /** Newest first. */
+  trades: PracticeTrade[]
+}
+
+export interface PracticeFillResult {
+  status: 'success'
+  book: PracticeResponse
+}

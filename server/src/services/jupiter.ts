@@ -46,8 +46,16 @@ async function jup<T>(path: string, init?: RequestInit): Promise<T> {
   return body
 }
 
-export const getOrder = (params: { amount: string; inputMint: string; outputMint: string; taker: string }) =>
-  jup<JupiterOrder>(`/order?${new URLSearchParams(params).toString()}`)
+/** Without a taker Jupiter returns only the quote (no transaction); Practice mode uses that. */
+export const getOrder = (params: { amount: string; inputMint: string; outputMint: string; taker?: string }) => {
+  const query = new URLSearchParams({
+    amount: params.amount,
+    inputMint: params.inputMint,
+    outputMint: params.outputMint,
+  })
+  if (params.taker) query.set('taker', params.taker)
+  return jup<JupiterOrder>(`/order?${query.toString()}`)
+}
 
 export const execute = (body: { requestId: string; signedTransaction: string }) =>
   jup<JupiterExecute>('/execute', { body: JSON.stringify(body), method: 'POST' })
