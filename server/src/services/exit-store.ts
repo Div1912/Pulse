@@ -1,7 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-
 import { dataFile } from '../data-dir'
+import { readJson, writeJson } from '../persist'
 import type { ExitAlert } from '../api-types'
 
 /** Stand-in for an `exits` table until Postgres is set up. One exit setting per user and token. */
@@ -13,7 +11,7 @@ let exits: Stored[] | null = null
 function load(): Stored[] {
   if (exits) return exits
   try {
-    exits = JSON.parse(readFileSync(FILE, 'utf8')) as Stored[]
+    exits = readJson<Stored[]>(FILE)
   } catch {
     exits = []
   }
@@ -21,8 +19,7 @@ function load(): Stored[] {
 }
 
 function save() {
-  mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, JSON.stringify(exits, null, 2))
+  writeJson(FILE, exits)
 }
 
 export const exitsOf = (user: string): ExitAlert[] =>

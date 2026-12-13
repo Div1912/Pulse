@@ -1,7 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-
 import { dataFile } from '../data-dir'
+import { readJson, writeJson } from '../persist'
 import type { LoggedTrade } from '../rules/positions'
 
 /** Stand-in for the `trades` table until Postgres is set up. Only swaps that Jupiter confirmed are logged. */
@@ -18,7 +16,7 @@ let trades: StoredTrade[] | null = null
 function load(): StoredTrade[] {
   if (trades) return trades
   try {
-    trades = JSON.parse(readFileSync(FILE, 'utf8')) as StoredTrade[]
+    trades = readJson<StoredTrade[]>(FILE)
   } catch {
     trades = []
   }
@@ -27,8 +25,7 @@ function load(): StoredTrade[] {
 
 export function logTrade(trade: StoredTrade) {
   load().push(trade)
-  mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, JSON.stringify(trades, null, 2))
+  writeJson(FILE, trades)
 }
 
 export const tradesOf = (wallet: string) => load().filter((t) => t.wallet === wallet)

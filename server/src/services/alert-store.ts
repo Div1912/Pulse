@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
 
 import { dataFile } from '../data-dir'
+import { readJson, writeJson } from '../persist'
 import type { AlertType, SafetyLabel } from '../api-types'
 
 /** Stand-in for the `alerts` and `push_tokens` tables until Postgres is set up (same idea as user-store). */
@@ -40,7 +39,7 @@ let db: Db | null = null
 function load(): Db {
   if (db) return db
   try {
-    db = JSON.parse(readFileSync(FILE, 'utf8')) as Db
+    db = readJson<Db>(FILE)
   } catch {
     db = { alerts: [], enabled: {} }
   }
@@ -48,8 +47,7 @@ function load(): Db {
 }
 
 function save() {
-  mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, JSON.stringify(db, null, 2))
+  writeJson(FILE, db)
 }
 
 export const isEnabled = (user: string) => user in load().enabled

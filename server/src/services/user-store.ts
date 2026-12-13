@@ -1,7 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-
 import { dataFile } from '../data-dir'
+import { readJson, writeJson } from '../persist'
 import type { User } from '../api-types'
 
 /**
@@ -15,7 +13,7 @@ let users: Record<string, User> | null = null
 function load() {
   if (users) return users
   try {
-    users = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, User>
+    users = readJson<Record<string, User>>(FILE)
   } catch {
     users = {}
   }
@@ -23,8 +21,7 @@ function load() {
 }
 
 function save() {
-  mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, JSON.stringify(users, null, 2))
+  writeJson(FILE, users)
 }
 
 export function findUser(wallet: string): User | null {
@@ -57,7 +54,7 @@ let follows: Record<string, string[]> | null = null
 function loadFollows() {
   if (follows) return follows
   try {
-    follows = JSON.parse(readFileSync(FOLLOWS_FILE, 'utf8')) as Record<string, string[]>
+    follows = readJson<Record<string, string[]>>(FOLLOWS_FILE)
   } catch {
     follows = {}
   }
@@ -65,8 +62,7 @@ function loadFollows() {
 }
 
 function saveFollows() {
-  mkdirSync(dirname(FOLLOWS_FILE), { recursive: true })
-  writeFileSync(FOLLOWS_FILE, JSON.stringify(follows, null, 2))
+  writeJson(FOLLOWS_FILE, follows)
 }
 
 export const listFollows = (user: string) => loadFollows()[user] ?? []

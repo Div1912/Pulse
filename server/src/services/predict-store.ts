@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
 
 import { dataFile } from '../data-dir'
+import { readJson, writeJson } from '../persist'
 import type { PredictDirection, PredictOutcome, PredictTf } from '../api-types'
 
 /** Stand-in for the `predictions` table until Postgres is set up. */
@@ -28,7 +27,7 @@ let calls: StoredCall[] | null = null
 function load(): StoredCall[] {
   if (calls) return calls
   try {
-    calls = JSON.parse(readFileSync(FILE, 'utf8')) as StoredCall[]
+    calls = readJson<StoredCall[]>(FILE)
   } catch {
     calls = []
   }
@@ -36,8 +35,7 @@ function load(): StoredCall[] {
 }
 
 function save() {
-  mkdirSync(dirname(FILE), { recursive: true })
-  writeFileSync(FILE, JSON.stringify(calls, null, 2))
+  writeJson(FILE, calls)
 }
 
 export function findCall(user: string, mint: string, tf: PredictTf, candleOpen: number) {

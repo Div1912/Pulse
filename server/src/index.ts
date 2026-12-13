@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 
 import { env } from './env'
+import { flushPersistence, startPersistence } from './persist'
 import { alerts } from './routes/alerts'
 import { auth } from './routes/auth'
 import { exits } from './routes/exits'
@@ -30,7 +31,14 @@ app.route('/', fx)
 app.route('/', exits)
 app.route('/', predict)
 
+console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
+
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))
 
 startAlertEngine()
 startPredictSettle()
+
+// A deploy sends SIGTERM: write any change that is still waiting before the process ends.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => void flushPersistence().finally(() => process.exit(0)))
+}

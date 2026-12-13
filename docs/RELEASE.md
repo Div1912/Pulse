@@ -15,21 +15,26 @@ CI (types, lint, format, server tests) runs on GitHub. Fix anything red before b
 
 1. New project → Deploy from GitHub repo → `Div1912/Pulse`. In the service settings set **Root Directory** to `server`.
    `server/railway.json` already sets the start command and the `/health` check.
-2. Add a **Volume** to the service and mount it at `/data`. Without it every deploy wipes users, follows, alerts, exits,
-   trades and predictions.
+2. Where the data lives. Preferred: **Supabase**. In the Supabase SQL editor run `server/supabase.sql` once (it creates the
+   `kv` table with row level security on), then set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` below. The server then keeps
+   users, follows, alerts, exits, trades and predictions in Supabase and survives deploys. If you skip Supabase, add a
+   **Volume** mounted at `/data` and set `DATA_DIR=/data`; with neither, every deploy wipes that data.
 3. Variables (Service → Variables). Never commit these:
 
-   | Variable | Value |
-   | --- | --- |
-   | `COINGECKO_API_KEY` | your CoinGecko key |
-   | `COINGECKO_PLAN` | `pro` for a paid key, `demo` for a demo key |
-   | `JUPITER_API_KEY` | from developers.jup.ag/portal |
-   | `JWT_SECRET` | a new random value: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-   | `DATA_DIR` | `/data` |
-   | `SOLANA_RPC_URL` | a Helius or similar URL (the public one is rate-limited) |
-   | `SIWS_DOMAIN` | `pulse` |
+   | Variable              | Value                                                                                          |
+   | --------------------- | ---------------------------------------------------------------------------------------------- |
+   | `COINGECKO_API_KEY`   | your CoinGecko key                                                                             |
+   | `COINGECKO_PLAN`      | `pro` for a paid key, `demo` for a demo key                                                    |
+   | `JUPITER_API_KEY`     | from developers.jup.ag/portal                                                                  |
+   | `JWT_SECRET`          | a new random value: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+   | `SUPABASE_URL`        | `https://<project>.supabase.co`                                                                |
+   | `SUPABASE_SECRET_KEY` | the `sb_secret_...` key (never the publishable one, never in the app)                          |
+   | `DATA_DIR`            | `/data` only if you use a volume instead of Supabase                                           |
+   | `SOLANA_RPC_URL`      | a Helius or similar URL (the public one is rate-limited)                                       |
+   | `SIWS_DOMAIN`         | `pulse`                                                                                        |
 
-4. Generate a public domain. Open `https://<domain>/health`: it must return `{"ok":true}`. Then
+4. On start the log says `Storage: Supabase`. If it crashes with "Supabase answered 404 for the kv table", the SQL has not
+   been run. Generate a public domain. Open `https://<domain>/health`: it must return `{"ok":true}`. Then
    `https://<domain>/feed?tab=trending` must return tokens. If it returns an error about the wallet endpoints, your
    CoinGecko plan does not include them (Portfolio, Smart Money and Alerts need it).
 
