@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
+import { dataFile } from '../data-dir'
 import type { LoggedTrade } from '../rules/positions'
 
 /** Stand-in for the `trades` table until Postgres is set up. Only swaps that Jupiter confirmed are logged. */
-const FILE = process.env.TRADES_FILE ?? fileURLToPath(new URL('../../data/trades.json', import.meta.url))
+const FILE = dataFile('trades.json', process.env.TRADES_FILE)
 
 export interface StoredTrade extends LoggedTrade {
   wallet: string

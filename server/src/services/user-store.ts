@@ -1,14 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
+import { dataFile } from '../data-dir'
 import type { User } from '../api-types'
 
 /**
  * Stand-in for the Postgres `users` table until the database is set up (P3 step 2): a JSON file next to the
  * server. Fine for one instance; replace with Drizzle later without touching callers.
  */
-const FILE = process.env.USERS_FILE ?? fileURLToPath(new URL('../../data/users.json', import.meta.url))
+const FILE = dataFile('users.json', process.env.USERS_FILE)
 
 let users: Record<string, User> | null = null
 

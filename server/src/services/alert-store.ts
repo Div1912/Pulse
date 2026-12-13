@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
+import { dataFile } from '../data-dir'
 import type { AlertType, SafetyLabel } from '../api-types'
 
 /** Stand-in for the `alerts` and `push_tokens` tables until Postgres is set up (same idea as user-store). */
-const FILE = process.env.ALERTS_FILE ?? fileURLToPath(new URL('../../data/alerts.json', import.meta.url))
+const FILE = dataFile('alerts.json', process.env.ALERTS_FILE)
 const KEEP_MS = 7 * 24 * 60 * 60_000
 
 export interface StoredAlert {

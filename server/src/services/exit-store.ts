@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
+import { dataFile } from '../data-dir'
 import type { ExitAlert } from '../api-types'
 
 /** Stand-in for an `exits` table until Postgres is set up. One exit setting per user and token. */
-const FILE = process.env.EXITS_FILE ?? fileURLToPath(new URL('../../data/exits.json', import.meta.url))
+const FILE = dataFile('exits.json', process.env.EXITS_FILE)
 
 type Stored = ExitAlert & { user: string }
 let exits: Stored[] | null = null

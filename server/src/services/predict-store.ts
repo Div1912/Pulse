@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
+import { dataFile } from '../data-dir'
 import type { PredictDirection, PredictOutcome, PredictTf } from '../api-types'
 
 /** Stand-in for the `predictions` table until Postgres is set up. */
-const FILE = process.env.PREDICT_FILE ?? fileURLToPath(new URL('../../data/predictions.json', import.meta.url))
+const FILE = dataFile('predictions.json', process.env.PREDICT_FILE)
 
 export interface StoredCall {
   id: string
