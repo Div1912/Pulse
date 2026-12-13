@@ -130,6 +130,15 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Portfolio: holdings and positions in rounded group cards
 - Left out on purpose (Pulse has no such feature): perps, stocks, commodities, card, scan and pay, send, seed phrase. They can be added later
 
+## Extra: pay and send (not in the plan, added 14 Dec at the owner's request)
+
+- [x] 🧪 Pulse ID: pick `name@pulse` in setup (like a UPI ID), change it in Account; old names held for their owner for 30 days; Pulse and partner names reserved; header and drawer show it
+- [x] 🧪 Send: to `name@pulse` or an address, SOL or any held token; the server builds the transfer (creates the receiver's token account when needed), the wallet signs, the server sends and waits for confirmation. Receipt shows the full address in groups, network fee, first-time warning, and a look-alike (address-poisoning) warning that needs a second confirm. Off in Practice mode (real money)
+- [x] 🧪 Scan & Pay: camera scanner (and paste) for Solana Pay transfer requests (amount, token, reference, label, memo), plain addresses and Pulse IDs; references and memo go into the transfer as the Solana Pay spec says. Transaction requests (`solana:https://…`) are refused with a clear message
+- [x] 🧪 Receive: your QR (Solana Pay request, with an optional amount in USDC or SOL) labelled with your Pulse ID, share and copy
+- [x] 🧪 History: Pulse swaps, sends, payments and receipts with names and amounts, plus the wallet's other recent transactions (signature, time, success), grouped by day, each opens Solscan
+- Needs a new build with `npx expo prebuild --clean` (expo-camera added) and a real-phone test of a small send and a Solana Pay QR
+
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
