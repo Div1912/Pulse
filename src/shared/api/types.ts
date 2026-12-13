@@ -205,7 +205,8 @@ export interface FollowsResponse {
   max: number
 }
 
-export type AlertType = 'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull' | 'take_profit' | 'stop_loss'
+export type AlertType =
+  'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull' | 'take_profit' | 'stop_loss' | 'followed_buy'
 
 export interface AlertItem {
   id: string
@@ -216,13 +217,15 @@ export interface AlertItem {
   caption: string
   createdAt: string
   read: boolean
+  /** Safety label of the token, set on followed-wallet buys so the app can keep Buy off Danger tokens. */
+  label: SafetyLabel | null
 }
 
 export interface AlertsResponse {
   /** False until the user turns alerts on; the engine only watches wallets that did. */
   enabled: boolean
-  /** Which alert types are on: held-token drops (N1) and liquidity pulls (N2). */
-  prefs: { drop: boolean; pull: boolean }
+  /** Which alert types are on: held-token drops (N1), liquidity pulls (N2) and followed-wallet buys (N3). */
+  prefs: { drop: boolean; pull: boolean; followed: boolean }
   alerts: AlertItem[]
   unread: number
 }

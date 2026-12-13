@@ -38,7 +38,7 @@ export function AlertsFeatureHome() {
         <Centered>
           <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Connect to get alerts</Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-            We tell you when a coin you hold drops or its liquidity is pulled.
+            We tell you when a coin you hold drops, its liquidity is pulled, or a wallet you follow buys.
           </Text>
           <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
             <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
@@ -62,7 +62,7 @@ export function AlertsFeatureHome() {
             <Text style={[text.headline, { color: colors.text }]}>Know before it dumps</Text>
             <Text style={[text.body, { color: colors.textMuted }]}>
               Get an alert when a coin you hold falls 15% in 30 minutes, or when its pool liquidity drops 30% in an
-              hour.
+              hour. Follow a smart wallet and we tell you when it buys $500 or more.
             </Text>
             <View style={{ marginTop: 8 }}>
               <PrimaryButton label="Turn on alerts" loading={turnOn.isPending} onPress={onTurnOn} />
@@ -92,6 +92,7 @@ export function AlertsFeatureHome() {
           renderItem={({ item }) => (
             <AlertRow
               alert={item}
+              onBuy={() => router.push(ROUTES.review(item.mint, item.symbol, 20))}
               onPress={() => router.push(ROUTES.token(item.mint))}
               onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}
             />

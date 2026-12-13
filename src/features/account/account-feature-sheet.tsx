@@ -159,6 +159,11 @@ export function AccountFeatureSheet() {
                 onChange={(pull) => setPrefs.mutate({ pull })}
                 value={alerts.prefs.pull}
               />
+              <ToggleRow
+                label="A wallet I follow buys $500 or more"
+                onChange={(followed) => setPrefs.mutate({ followed })}
+                value={alerts.prefs.followed}
+              />
             </>
           )}
         </Card>

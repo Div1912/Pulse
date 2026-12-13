@@ -8,13 +8,16 @@ import { AppPressable } from '@/shared/ui/pressable'
 /** One alert. Drop and liquidity alerts carry Sell buttons; the sell screen re-quotes on tap (PRODUCT T5). */
 export function AlertRow({
   alert,
+  onBuy,
   onPress,
   onSell,
 }: {
   alert: AlertItem
+  onBuy: () => void
   onPress: () => void
   onSell: (percent: 50 | 100) => void
 }) {
+  const followed = alert.type === 'followed_buy'
   return (
     <View style={{ gap: 10, paddingVertical: 12 }}>
       <AppPressable
@@ -39,21 +42,31 @@ export function AlertRow({
         </View>
       </AppPressable>
       <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 20 }}>
-        <Pill label="Sell half" onPress={() => onSell(50)} />
-        <Pill label="Sell all" onPress={() => onSell(100)} />
+        {followed ? (
+          <>
+            {alert.label === 'danger' ? null : <Pill label="Buy $20" onPress={onBuy} primary />}
+            <Pill label={alert.label === 'danger' ? 'View (marked Danger)' : 'View'} onPress={onPress} />
+          </>
+        ) : (
+          <>
+            <Pill label="Sell half" onPress={() => onSell(50)} />
+            <Pill label="Sell all" onPress={() => onSell(100)} />
+          </>
+        )}
       </View>
     </View>
   )
 }
 
-function Pill({ label, onPress }: { label: string; onPress: () => void }) {
+function Pill({ label, onPress, primary = false }: { label: string; onPress: () => void; primary?: boolean }) {
   return (
     <AppPressable
       accessibilityLabel={label}
       onPress={onPress}
       style={{
         alignItems: 'center',
-        borderColor: colors.textFaint,
+        backgroundColor: primary ? colors.accent : 'transparent',
+        borderColor: primary ? colors.accent : colors.textFaint,
         borderRadius: radius.pill,
         borderWidth: 1,
         height: 36,
@@ -61,7 +74,7 @@ function Pill({ label, onPress }: { label: string; onPress: () => void }) {
         paddingHorizontal: 16,
       }}
     >
-      <Text style={[text.label, { color: colors.text }]}>{label}</Text>
+      <Text style={[text.label, { color: primary ? colors.accentInk : colors.text }]}>{label}</Text>
     </AppPressable>
   )
 }
