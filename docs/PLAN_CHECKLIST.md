@@ -29,7 +29,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Refused if Jupiter and CoinGecko prices differ by more than 3%
 - [x] ✅ Danger token needs a second confirm that repeats the reason
 - [x] ✅ Sell (half / all) through the same flow
-- [ ] ❌ Higher priority fee on sells (especially sells from alerts), shown before signing
+- [x] 🧪 Higher priority fee on every sell (Jupiter `/build` at the 75th-percentile compute-unit price, limit sized by simulation, sent through Jupiter `/submit`), shown as "Priority fee (fast sell) ≈ X SOL" before signing; falls back to a normal Jupiter order if the fast build fails
 - [ ] 🧪 Real $2–5 mainnet buy and sell with signatures on screen
 
 ## 3. Take-profit and stop-loss at buy time (plan §04 #3, §07)

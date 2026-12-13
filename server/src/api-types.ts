@@ -153,6 +153,8 @@ export interface SwapOrder {
   feePct: number | null
   /** Ms epoch after which the quote should be re-requested. */
   quoteExpiresAt: number
+  /** Sells: the extra priority fee in SOL so the sell lands in a crash (plan §07), shown before signing; else null. */
+  priorityFeeSol: number | null
 }
 
 export interface SwapResult {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 
 import type { SwapOrder, SwapResult } from '../api-types'
@@ -5,7 +6,8 @@ import { fail, upstreamDown } from '../http'
 import { lamportsToUsd, percentOfRaw, rawToDecimal, SOL_FEE_RESERVE, usdToLamports } from '../rules/amount'
 import { priceCheck } from '../rules/price-check'
 import { solPriceUsd, tokenPools } from '../services/coingecko/rest'
-import { execute, getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
+import { execute, getOrder, JupiterError, USDC_MINT, type JupiterExecute } from '../services/jupiter'
+import { buildFastSell, submitSigned, waitForConfirmation } from '../services/jupiter-build'
 import { mintDecimals, solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
 import { lossLimitReached } from '../rules/loss-limit'
 import { logTrade, tradesOf } from '../services/trade-store'
@@ -128,6 +130,7 @@ swap.post('/swap/order', async (c) => {
       receiveAmount,
       requestId: order.requestId,
       router: order.router ?? null,
+      priorityFeeSol: null,
       sellAmount: null,
       side: 'buy',
       transaction: order.transaction,
@@ -182,14 +185,27 @@ swap.post('/swap/sell-order', async (c) => {
       }
       solUsd = sol
     }
-    const order = await getOrder({
-      amount: sellRaw.toString(),
-      inputMint: mint,
-      outputMint: toSol ? WRAPPED_SOL : USDC_MINT,
-      taker,
-    })
-    if (!order.transaction) {
-      return fail(c, 422, 'no_route', order.errorMessage ?? 'No route found for this swap right now.')
+    // Sells use a high priority fee so they land in a crash (plan §07). If the fast build fails, Jupiter's normal
+    // order (its own fee strategy) is used instead, so a sell is never blocked by it.
+    const outputMint = toSol ? WRAPPED_SOL : USDC_MINT
+    let order: { outAmount: string; requestId: string; transaction: string; feeBps?: number; router?: string }
+    let priorityFeeSol: number | null = null
+    try {
+      const fast = await buildFastSell({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
+      order = {
+        outAmount: fast.outAmount,
+        requestId: `fast:${randomUUID()}`,
+        router: 'Jupiter (fast)',
+        transaction: fast.transaction,
+      }
+      priorityFeeSol = Number(fast.priorityLamports) / 1e9
+    } catch (error) {
+      console.error('fast sell build failed, using a normal order', String(error))
+      const normal = await getOrder({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
+      if (!normal.transaction) {
+        return fail(c, 422, 'no_route', normal.errorMessage ?? 'No route found for this swap right now.')
+      }
+      order = { ...normal, transaction: normal.transaction }
     }
 
     const sellAmount = rawToDecimal(sellRaw.toString(), decimals)
@@ -228,6 +244,7 @@ swap.post('/swap/sell-order', async (c) => {
       requestId: order.requestId,
       router: order.router ?? null,
       sellAmount,
+      priorityFeeSol,
       side: 'sell',
       transaction: order.transaction,
     } satisfies SwapOrder)
@@ -238,6 +255,15 @@ swap.post('/swap/sell-order', async (c) => {
   }
 })
 
+/** A fast sell: send through Jupiter's landing service, then wait for the chain to confirm it. */
+async function executeFast(signedTransaction: string): Promise<JupiterExecute> {
+  const { signature } = await submitSigned(signedTransaction)
+  if (!signature) return { status: 'Failed' }
+  const landed = await waitForConfirmation(signature)
+  // Unknown after 30 s: report it with the signature so the person can check the explorer instead of retrying blind.
+  return landed === false ? { signature, status: 'Failed' } : { signature, status: 'Success' }
+}
+
 swap.post('/swap/execute', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { requestId?: unknown; signedTransaction?: unknown } | null
   if (typeof body?.requestId !== 'string' || typeof body.signedTransaction !== 'string') {
@@ -245,7 +271,9 @@ swap.post('/swap/execute', async (c) => {
   }
 
   try {
-    const result = await execute({ requestId: body.requestId, signedTransaction: body.signedTransaction })
+    const result = body.requestId.startsWith('fast:')
+      ? await executeFast(body.signedTransaction)
+      : await execute({ requestId: body.requestId, signedTransaction: body.signedTransaction })
     const ok = result.status === 'Success'
     const order = pending.get(body.requestId)
     if (ok && order) {

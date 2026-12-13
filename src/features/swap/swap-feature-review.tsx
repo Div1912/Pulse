@@ -407,6 +407,12 @@ export function SwapFeatureReview(props: ReviewProps) {
               <Row label="Jupiter fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
               <Row label="Pulse fee" value="$0.00" />
               <Row label="Network fee" value="Paid in SOL by your wallet" />
+              {data.priorityFeeSol !== null ? (
+                <Row
+                  label="Priority fee (fast sell)"
+                  value={`≈ ${data.priorityFeeSol < 0.000001 ? '<0.000001' : data.priorityFeeSol.toPrecision(2)} SOL`}
+                />
+              ) : null}
             </View>
 
             <AppPressable
