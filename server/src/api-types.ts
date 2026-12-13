@@ -568,3 +568,39 @@ export interface HistoryResponse {
   /** True when on-chain activity outside Pulse could not be read this time. */
   chainMissing: boolean
 }
+
+export type ShadowMethod = 'market' | 'limit' | 'split'
+
+/** One real swap priced three ways against the CoinGecko price at the moment it was confirmed (USD). */
+export interface ShadowReport {
+  id: string
+  at: number
+  symbol: string
+  mint: string
+  side: 'buy' | 'sell'
+  usd: number
+  signature: string | null
+  /** False until the 15-minute window has closed and every step is in. */
+  done: boolean
+  /** When the report should be complete (ms). */
+  readyAt: number
+  arrivalPriceUsd: number
+  limitPriceUsd: number
+  /** Positive = paid more than the arrival price was worth. */
+  marketCostUsd: number
+  limit: { status: 'filled' | 'not_filled' | 'unknown' | 'pending'; costUsd: number | null }
+  split: { status: 'done' | 'missed' | 'pending'; costUsd: number | null }
+  best: ShadowMethod | null
+  savingUsd: number | null
+}
+
+export interface ShadowResponse {
+  reports: ShadowReport[]
+  /** Trades scored so far and how many are needed before advice is given. */
+  scored: number
+  needed: number
+  /** The method that would have cost least on your trades, once there are enough of them. */
+  method: ShadowMethod | null
+  medianSavingUsd: number | null
+  limitFillPct: number | null
+}

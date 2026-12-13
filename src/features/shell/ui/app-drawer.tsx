@@ -7,6 +7,7 @@ import {
   QrCode,
   ScanLine,
   FlaskConical,
+  Ghost,
   History as HistoryIcon,
   Search,
   Send,
@@ -178,6 +179,7 @@ export function AppDrawer() {
               }
             />
             <Row Icon={HistoryIcon} label="History" onPress={() => go(ROUTES.history)} />
+            <Row Icon={Ghost} label="Shadow Swap" onPress={() => go(ROUTES.shadow)} />
             <Row Icon={Bell} label="Notifications" onPress={() => go(ROUTES.alerts)} />
           </>
         ) : (

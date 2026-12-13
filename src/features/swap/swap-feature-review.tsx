@@ -280,6 +280,9 @@ export function SwapFeatureReview(props: ReviewProps) {
               ) : null}
             </View>
           ) : null}
+          {ok && phase.kind === 'done' && !practice ? (
+            <TextButton label="Shadow Swap report in about 17 min" onPress={() => router.push(ROUTES.shadow)} />
+          ) : null}
           {ok && phase.kind === 'done' && phase.signature ? (
             <TextButton
               label={`View transaction ${shortAddress(phase.signature, 6, 6)}`}

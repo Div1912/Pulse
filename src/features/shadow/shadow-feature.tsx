@@ -1,0 +1,207 @@
+import { useStore } from '@nanostores/react'
+import { useQuery } from '@tanstack/react-query'
+import { useRouter } from 'expo-router'
+import { X } from 'lucide-react-native'
+import { ActivityIndicator, FlatList, Linking, RefreshControl, Text, View } from 'react-native'
+
+import { $session } from '@/features/auth/session-store'
+import { api, ApiError } from '@/shared/api/client'
+import type { ShadowMethod, ShadowReport, ShadowResponse } from '@/shared/api/types'
+import { ROUTES } from '@/shared/routes'
+import { colors, radius, tabular, text } from '@/shared/tokens'
+import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { GroupCard } from '@/shared/ui/group-card'
+import { AppPressable } from '@/shared/ui/pressable'
+import { Screen } from '@/shared/ui/screen'
+import { useMoney } from '@/shared/use-money'
+
+const METHOD: Record<ShadowMethod, string> = {
+  limit: 'Limit order 0.3% better',
+  market: 'Market order',
+  split: 'Half now, half in 5 min',
+}
+
+const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+/** Cost against the CoinGecko price at the moment of the trade, in words. Under a cent reads as "at market". */
+function useCostText() {
+  const money = useMoney()
+  return (usd: number | null) => {
+    if (usd === null) return '—'
+    if (Math.abs(usd) < 0.005) return 'at market'
+    return usd > 0 ? `${money(usd)} worse` : `${money(-usd)} better`
+  }
+}
+
+function Line({ label, sub, value, strong }: { label: string; strong?: boolean; sub?: string; value: string }) {
+  return (
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 36 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={[strong ? text.label : text.body, { color: colors.text }]}>{label}</Text>
+        {sub ? <Text style={[text.caption, { color: colors.textMuted }]}>{sub}</Text> : null}
+      </View>
+      <Text style={[text.body, tabular, { color: strong ? colors.accent : colors.text }]}>{value}</Text>
+    </View>
+  )
+}
+
+function ReportCard({ r }: { r: ShadowReport }) {
+  const money = useMoney()
+  const cost = useCostText()
+  const limitSub =
+    r.limit.status === 'filled'
+      ? 'Price traded through it within 15 min'
+      : r.limit.status === 'not_filled'
+        ? 'Would not have filled; priced at market after 15 min'
+        : r.limit.status === 'unknown'
+          ? 'Not enough candle data to tell'
+          : 'Waiting for the 15-minute window'
+  const splitSub =
+    r.split.status === 'done'
+      ? 'Both halves priced with real Jupiter quotes'
+      : r.split.status === 'missed'
+        ? 'A quote could not be taken in time'
+        : 'Second half is priced 5 min after the trade'
+
+  return (
+    <GroupCard style={{ gap: 4, marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={[text.bodyStrong, { color: colors.text }]}>
+          {`${r.side === 'buy' ? 'Bought' : 'Sold'} ${r.symbol} · ${money(r.usd)}`}
+        </Text>
+        <Text style={[text.caption, { color: colors.textMuted }]}>{time(r.at)}</Text>
+      </View>
+      <Line
+        label="What you did · market"
+        sub="Against CoinGecko’s price when you confirmed"
+        value={cost(r.marketCostUsd)}
+      />
+      <Line label="Limit order" sub={limitSub} value={cost(r.limit.costUsd)} />
+      <Line label="Split in two" sub={splitSub} value={cost(r.split.costUsd)} />
+      {r.done && r.best ? (
+        <View style={{ backgroundColor: colors.accentTint, borderRadius: radius.chip, marginTop: 6, padding: 10 }}>
+          <Text style={[text.caption, { color: colors.accent }]}>
+            {r.best === 'market'
+              ? 'Your market order was the cheapest way this time.'
+              : `${METHOD[r.best]} would have saved ${money(r.savingUsd ?? 0)}.`}
+          </Text>
+        </View>
+      ) : !r.done ? (
+        <Text style={[text.caption, { color: colors.textFaint, marginTop: 6 }]}>
+          {`Full report around ${time(r.readyAt)}`}
+        </Text>
+      ) : null}
+      {r.signature ? (
+        <TextButton
+          label="View the real swap"
+          onPress={() => void Linking.openURL(`https://solscan.io/tx/${r.signature}`)}
+          style={{ alignItems: 'flex-start', height: 36 }}
+        />
+      ) : null}
+    </GroupCard>
+  )
+}
+
+/**
+ * Shadow Swap: every real Pulse swap is priced two other ways afterwards, with real Jupiter quotes and CoinGecko
+ * candles, so you can see which way of trading costs you least. Nothing extra is traded.
+ */
+export function ShadowFeature() {
+  const router = useRouter()
+  const session = useStore($session)
+  const money = useMoney()
+  const signedIn = session !== null && !session.user.local
+  const query = useQuery({
+    enabled: signedIn,
+    queryFn: () => api<ShadowResponse>('/shadow', { token: session?.token }),
+    queryKey: ['shadow', session?.user.wallet],
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  })
+  const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
+  const data = query.data
+
+  const advice = !data
+    ? null
+    : data.method === null
+      ? `${data.scored} of ${data.needed} trades scored. Pulse gives advice once ${data.needed} are in.`
+      : data.method === 'market'
+        ? `On your last ${data.scored} trades, market orders were the cheapest way.`
+        : `On your last ${data.scored} trades, a ${METHOD[data.method].toLowerCase()} would have saved a median ${money(data.medianSavingUsd ?? 0)} per trade.`
+
+  return (
+    <Screen>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
+        <Text style={[text.headline, { color: colors.text }]}>Shadow Swap</Text>
+        <AppPressable
+          accessibilityLabel="Close"
+          onPress={close}
+          style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+        >
+          <X color={colors.text} size={24} />
+        </AppPressable>
+      </View>
+
+      {!signedIn ? (
+        <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
+          <Text style={[text.title, { color: colors.text }]}>Connect to see your Shadow Swap reports</Text>
+          <PrimaryButton label="Connect wallet" onPress={() => router.replace(ROUTES.connect)} />
+        </View>
+      ) : query.isPending ? (
+        <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      ) : query.isError ? (
+        <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Couldn’t load Shadow Swap</Text>
+          <Text style={[text.body, { color: colors.textMuted }]}>
+            {query.error instanceof ApiError ? query.error.message : 'Please try again.'}
+          </Text>
+          <TextButton label="Try again" onPress={() => void query.refetch()} />
+        </View>
+      ) : (
+        <FlatList
+          contentContainerStyle={{ paddingBottom: 24 }}
+          data={data?.reports ?? []}
+          keyExtractor={(r) => r.id}
+          ListEmptyComponent={
+            <Text style={[text.body, { color: colors.textMuted, paddingTop: 24, textAlign: 'center' }]}>
+              Make a buy or sell in Pulse. About 17 minutes later its Shadow report shows up here.
+            </Text>
+          }
+          ListHeaderComponent={
+            <View style={{ gap: 12, marginBottom: 12 }}>
+              <Text style={[text.body, { color: colors.textMuted }]}>
+                After each real swap, Pulse prices the same trade two other ways with real Jupiter quotes and CoinGecko
+                candles. Nothing extra is traded and your strategy stays yours.
+              </Text>
+              {advice ? (
+                <GroupCard style={{ gap: 6 }}>
+                  <Text style={[text.label, { color: colors.text }]}>Your pattern</Text>
+                  <Text style={[text.body, { color: colors.text }]}>{advice}</Text>
+                  {data?.limitFillPct !== null && data?.limitFillPct !== undefined ? (
+                    <Text style={[text.caption, { color: colors.textMuted }]}>
+                      {`Limit orders would have filled on ${Math.round(data.limitFillPct)}% of your trades.`}
+                    </Text>
+                  ) : null}
+                </GroupCard>
+              ) : null}
+            </View>
+          }
+          refreshControl={
+            <RefreshControl
+              onRefresh={() => void query.refetch()}
+              refreshing={query.isRefetching}
+              tintColor={colors.accent}
+            />
+          }
+          renderItem={({ item }) => <ReportCard r={item} />}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+      <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
+        Prices by Jupiter and CoinGecko. Past trades only; not a promise of savings.
+      </Text>
+    </Screen>
+  )
+}

@@ -117,6 +117,7 @@ export function HistoryFeature() {
                   Other wallet activity could not be read right now.
                 </Text>
               ) : null}
+              <TextButton label="Shadow Swap: what your trades cost" onPress={() => router.push(ROUTES.shadow)} />
               {session ? (
                 <TextButton
                   label="See everything on Solscan"

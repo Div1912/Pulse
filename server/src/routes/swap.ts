@@ -10,6 +10,8 @@ import { execute, getOrder, JupiterError, USDC_MINT, type JupiterExecute } from 
 import { buildFastSell, submitSigned, waitForConfirmation } from '../services/jupiter-build'
 import { mintDecimals, solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
 import { lossLimitReached } from '../rules/loss-limit'
+import { limitPriceFor } from '../rules/shadow'
+import { startShadow } from '../services/shadow-engine'
 import { logTrade, tradesOf } from '../services/trade-store'
 import { findUser } from '../services/user-store'
 import { num } from '../services/token-safety'
@@ -25,7 +27,26 @@ export const swap = new Hono()
 /** Orders waiting for the wallet's signature; used to log the trade once Jupiter confirms it. */
 const pending = new Map<
   string,
-  { at: number; mint: string; side: 'buy' | 'sell'; symbol: string; taker: string; tokens: number; usd: number }
+  {
+    at: number
+    mint: string
+    side: 'buy' | 'sell'
+    symbol: string
+    taker: string
+    tokens: number
+    usd: number
+    /** What Shadow Swap needs to price the same trade other ways. */
+    shadow: {
+      amountRaw: string
+      arrivalPrice: number
+      decimals: number
+      inputMint: string
+      jupFeeBps: number | null
+      outputMint: string
+      payIn: 'usdc' | 'sol'
+      pool: string
+    } | null
+  }
 >()
 const PENDING_TTL_MS = 10 * 60_000
 
@@ -111,6 +132,18 @@ swap.post('/swap/order', async (c) => {
 
     remember(order.requestId, {
       mint,
+      shadow: best
+        ? {
+            amountRaw: amountRaw.toString(),
+            arrivalPrice: cgPrice,
+            decimals,
+            inputMint: withSol ? WRAPPED_SOL : USDC_MINT,
+            jupFeeBps: typeof order.feeBps === 'number' ? order.feeBps : null,
+            outputMint: mint,
+            payIn: withSol ? 'sol' : 'usdc',
+            pool: best.attributes.address,
+          }
+        : null,
       side: 'buy',
       symbol: symbolOf(pools.value, mint),
       taker,
@@ -224,6 +257,18 @@ swap.post('/swap/sell-order', async (c) => {
 
     remember(order.requestId, {
       mint,
+      shadow: best
+        ? {
+            amountRaw: sellRaw.toString(),
+            arrivalPrice: cgPrice,
+            decimals,
+            inputMint: mint,
+            jupFeeBps: typeof order.feeBps === 'number' ? order.feeBps : null,
+            outputMint,
+            payIn: toSol ? 'sol' : 'usdc',
+            pool: best.attributes.address,
+          }
+        : null,
       side: 'sell',
       symbol: symbolOf(pools.value, mint),
       taker,
@@ -288,6 +333,21 @@ swap.post('/swap/execute', async (c) => {
         usd: order.usd,
         wallet: order.taker,
       })
+      if (order.shadow) {
+        void startShadow({
+          ...order.shadow,
+          at: Date.now(),
+          id: body.requestId,
+          limitPrice: limitPriceFor(order.side, order.shadow.arrivalPrice),
+          mint: order.mint,
+          side: order.side,
+          signature: result.signature ?? null,
+          symbol: order.symbol,
+          tokens: order.tokens,
+          usd: order.usd,
+          wallet: order.taker,
+        }).catch((error: unknown) => console.error('shadow start failed', String(error)))
+      }
     }
     return c.json({
       message: ok ? null : 'The swap did not go through. Your funds were not spent.',
