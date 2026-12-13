@@ -1,0 +1,518 @@
+import { useStore } from '@nanostores/react'
+import { useQuery } from '@tanstack/react-query'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import * as Haptics from 'expo-haptics'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { AlertTriangle, Check, ChevronDown, X } from 'lucide-react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Linking, ScrollView, Text, TextInput, View } from 'react-native'
+
+import { $session } from '@/features/auth/session-store'
+import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
+import { $practiceOn } from '@/features/practice/practice-store'
+import { recipientKind } from '@/features/send/recipient'
+import { buildSend, fetchContacts, lookupHandle, lookupWallet, submitSend } from '@/features/send/send-api'
+import { signOrderTransaction } from '@/features/swap/util/sign-order'
+import { pressKey } from '@/features/trade/keypad-input'
+import { TradeKeypad, type Shortcut } from '@/features/trade/trade-keypad'
+import { isNoWalletFound, isWalletCancel } from '@/features/wallet/util/wallet-errors'
+import { ApiError } from '@/shared/api/client'
+import type { SendQuote } from '@/shared/api/types'
+import { formatTokenAmount, formatUsd, shortAddress, timeAgo } from '@/shared/format'
+import { ROUTES } from '@/shared/routes'
+import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { Avatar } from '@/shared/ui/avatar'
+import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
+import { AppPressable } from '@/shared/ui/pressable'
+import { Screen } from '@/shared/ui/screen'
+
+const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
+/** Kept back from a SOL "max" so the network fee still fits. */
+const SOL_RESERVE = 0.002
+
+type Asset = { balance: string; decimals: number; mint: string; symbol: string }
+type Phase =
+  | { kind: 'edit' }
+  | { kind: 'review'; quote: SendQuote; confirmDanger: boolean }
+  | { kind: 'signing' | 'sending'; quote: SendQuote }
+  | {
+      kind: 'done'
+      quote: SendQuote
+      signature: string | null
+      status: 'success' | 'failed' | 'unknown'
+      message: string | null
+    }
+
+/** Split a long address into 4-character groups, so a person can check it piece by piece. */
+const grouped = (a: string) => a.match(/.{1,4}/g)?.join(' ') ?? a
+
+/**
+ * Send SOL or a token to a Pulse username (zack@pulse) or a wallet address. Also the pay step of Scan & Pay: a
+ * scanned Solana Pay request opens this screen with the receiver, amount, token, references and memo filled in.
+ */
+export function SendFeature() {
+  const router = useRouter()
+  const params = useLocalSearchParams<{
+    amount?: string
+    label?: string
+    memo?: string
+    mint?: string
+    pay?: string
+    references?: string
+    to?: string
+  }>()
+  const session = useStore($session)
+  const practiceOn = useStore($practiceOn)
+  const { signTransactions } = useMobileWallet()
+  const wallet = session?.user.wallet ?? null
+  const portfolio = usePortfolio(wallet)
+  const pay = params.pay === '1'
+  const references = useMemo(
+    () => (params.references ? params.references.split(',').filter(Boolean) : []),
+    [params.references],
+  )
+
+  const [to, setTo] = useState(params.to ?? '')
+  const [typed, setTyped] = useState(params.amount ?? '')
+  const [mint, setMint] = useState(params.mint ?? 'SOL')
+  const [picking, setPicking] = useState(false)
+  const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
+  const [error, setError] = useState<string | null>(null)
+  const [building, setBuilding] = useState(false)
+
+  const target = recipientKind(to)
+  const [debounced, setDebounced] = useState(target)
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(recipientKind(to)), 350)
+    return () => clearTimeout(t)
+  }, [to])
+
+  const lookup = useQuery({
+    enabled: debounced !== null,
+    queryFn: () => (debounced!.kind === 'handle' ? lookupHandle(debounced!.value) : lookupWallet(debounced!.value)),
+    queryKey: ['send-lookup', debounced?.kind, debounced?.value],
+    retry: false,
+    staleTime: 60_000,
+  })
+  const contacts = useQuery({
+    enabled: session !== null && !session.user.local,
+    queryFn: () => fetchContacts(session!.token),
+    queryKey: ['send-contacts', wallet],
+    staleTime: 60_000,
+  })
+
+  const assets = useMemo<Asset[]>(() => {
+    const list: Asset[] = []
+    for (const h of portfolio.data?.holdings ?? []) {
+      const isSol = h.mint === WRAPPED_SOL
+      const decimals = h.balance.split('.')[1]?.length ?? 0
+      list.push({
+        balance: h.balance,
+        decimals: isSol ? 9 : Math.max(decimals, 6),
+        mint: isSol ? 'SOL' : h.mint,
+        symbol: isSol ? 'SOL' : h.symbol,
+      })
+    }
+    if (!list.some((a) => a.mint === 'SOL')) list.unshift({ balance: '0', decimals: 9, mint: 'SOL', symbol: 'SOL' })
+    if (mint !== 'SOL' && !list.some((a) => a.mint === mint))
+      list.push({ balance: '0', decimals: 9, mint, symbol: shortAddress(mint) })
+    return list
+  }, [mint, portfolio.data])
+  const asset = assets.find((a) => a.mint === mint) ?? assets[0]!
+
+  // A handle that does not exist yet is a typo, not an address: say so before anything is built.
+  const handleMissing = debounced?.kind === 'handle' && lookup.isError
+  const resolvedName = lookup.data ? `${lookup.data.handle}@pulse` : null
+  const amountNum = Number(typed)
+  const canReview = target !== null && !handleMissing && amountNum > 0 && !building
+
+  function onShortcut(s: Shortcut) {
+    if (s === 'CLEAR') return setTyped('')
+    const bal = Number(asset.balance)
+    const usable = asset.mint === 'SOL' ? Math.max(0, bal - SOL_RESERVE) : bal
+    const pct = s === 'MAX' ? 1 : s === '75%' ? 0.75 : 0.5
+    const v = Math.floor(usable * pct * 10 ** Math.min(asset.decimals, 6)) / 10 ** Math.min(asset.decimals, 6)
+    setTyped(v > 0 ? String(v) : '')
+  }
+
+  async function review() {
+    if (!session || !target) return
+    setError(null)
+    setBuilding(true)
+    try {
+      const quote = await buildSend(session.token, {
+        amount: typed,
+        memo: params.memo ?? null,
+        mint: asset.mint,
+        pay,
+        references,
+        to: target.kind === 'handle' ? `${target.value}@pulse` : target.value,
+      })
+      setPhase({ confirmDanger: false, kind: 'review', quote })
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not prepare the send. Try again.')
+    } finally {
+      setBuilding(false)
+    }
+  }
+
+  async function confirm(quote: SendQuote) {
+    if (!session) return
+    if (Date.now() > quote.expiresAt - 5_000) {
+      setPhase({ kind: 'edit' })
+      setError('That took a while, so the send expired. Review it again.')
+      return
+    }
+    try {
+      setPhase({ kind: 'signing', quote })
+      const signed = await signOrderTransaction(quote.transaction, signTransactions)
+      setPhase({ kind: 'sending', quote })
+      const result = await submitSend(session.token, { requestId: quote.requestId, signedTransaction: signed })
+      if (result.status === 'success') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      setPhase({ kind: 'done', message: result.message, quote, signature: result.signature, status: result.status })
+    } catch (e) {
+      if (isWalletCancel(e)) return setPhase({ confirmDanger: false, kind: 'review', quote })
+      setPhase({
+        kind: 'done',
+        message: isNoWalletFound(e)
+          ? 'No wallet app was found on this phone.'
+          : e instanceof ApiError
+            ? e.message
+            : 'Something went wrong. Check your wallet history before trying again.',
+        quote,
+        signature: null,
+        status: 'failed',
+      })
+    }
+  }
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
+  if (!session || session.user.local) {
+    return (
+      <Screen>
+        <Header onClose={close} title={pay ? 'Pay' : 'Send'} />
+        <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
+          <Text style={[text.title, { color: colors.text }]}>Sign in to send</Text>
+          <Text style={[text.body, { color: colors.textMuted }]}>
+            Your wallet signs every send. Pulse never holds your keys.
+          </Text>
+        </View>
+        <PrimaryButton label="Connect wallet" onPress={() => router.replace(ROUTES.connect)} />
+      </Screen>
+    )
+  }
+
+  if (practiceOn) {
+    return (
+      <Screen>
+        <Header onClose={close} title={pay ? 'Pay' : 'Send'} />
+        <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
+          <Text style={[text.title, { color: colors.text }]}>Practice mode is on</Text>
+          <Text style={[text.body, { color: colors.textMuted }]}>
+            Sends and payments always move real money, so they are off while you practise. Turn Practice mode off in the
+            menu to send.
+          </Text>
+        </View>
+        <SecondaryButton label="Back" onPress={close} />
+      </Screen>
+    )
+  }
+
+  // ---- Result ----
+  if (phase.kind === 'done') {
+    const ok = phase.status === 'success'
+    const q = phase.quote
+    return (
+      <Screen>
+        <View style={{ alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center' }}>
+          <View
+            style={{
+              alignItems: 'center',
+              backgroundColor: ok ? colors.accentTint : colors.dangerBg,
+              borderRadius: 36,
+              height: 72,
+              justifyContent: 'center',
+              width: 72,
+            }}
+          >
+            {ok ? <Check color={colors.accent} size={36} /> : <X color={colors.dangerFg} size={36} />}
+          </View>
+          <Text style={[text.title, { color: colors.text, textAlign: 'center' }]}>
+            {ok
+              ? `${pay ? 'Paid' : 'Sent'} ${formatTokenAmount(q.amount)} ${q.symbol}`
+              : phase.status === 'unknown'
+                ? 'Not confirmed yet'
+                : 'Send did not go through'}
+          </Text>
+          <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+            {ok ? `to ${q.toHandle ? `${q.toHandle}@pulse` : shortAddress(q.to, 6, 6)}` : (phase.message ?? '')}
+          </Text>
+          {phase.signature ? (
+            <TextButton
+              label={`View transaction ${shortAddress(phase.signature, 6, 6)}`}
+              onPress={() => void Linking.openURL(`https://solscan.io/tx/${phase.signature}`)}
+            />
+          ) : null}
+        </View>
+        <PrimaryButton label="Done" onPress={() => router.replace(ROUTES.discover)} />
+      </Screen>
+    )
+  }
+
+  // ---- Review receipt ----
+  if (phase.kind !== 'edit') {
+    const q = phase.quote
+    const busy = phase.kind === 'signing' || phase.kind === 'sending'
+    const danger = q.lookAlike !== null
+    const needsSecond = danger && phase.kind === 'review' && !phase.confirmDanger
+    return (
+      <Screen>
+        <Header onClose={close} title={pay ? 'Review payment' : 'Review send'} />
+        <ScrollView contentContainerStyle={{ gap: 20, paddingTop: 8 }} showsVerticalScrollIndicator={false}>
+          {danger ? (
+            <View style={{ backgroundColor: colors.dangerBg, borderRadius: radius.card, gap: 6, padding: 16 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+                <AlertTriangle color={colors.dangerFg} size={20} />
+                <Text style={[text.bodyStrong, { color: colors.dangerFg }]}>This address imitates one you used</Text>
+              </View>
+              <Text style={[text.caption, { color: colors.dangerFg }]}>
+                It starts and ends like {shortAddress(q.lookAlike!, 4, 4)} but is a different wallet. Scammers do this
+                so you copy the wrong one. Check every character.
+              </Text>
+            </View>
+          ) : q.firstTime ? (
+            <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.card, padding: 14 }}>
+              <Text style={[text.caption, { color: colors.riskyFg }]}>
+                First time sending here. Sends can’t be undone, so check the receiver. For a big amount, send a small
+                test first.
+              </Text>
+            </View>
+          ) : null}
+          <View style={{ gap: 4 }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>You send</Text>
+            <Text style={[text.titleXl, tabular, { color: colors.text }]}>
+              {formatTokenAmount(q.amount)} {q.symbol}
+            </Text>
+            {q.amountUsd !== null ? (
+              <Text style={[text.caption, tabular, { color: colors.textFaint }]}>≈ {formatUsd(q.amountUsd)}</Text>
+            ) : null}
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>To</Text>
+            {q.toHandle ? (
+              <Text style={[text.bodyStrong, { color: colors.text }]}>{q.toHandle}@pulse</Text>
+            ) : params.label ? (
+              <Text style={[text.bodyStrong, { color: colors.text }]}>{params.label}</Text>
+            ) : null}
+            <Text selectable style={[text.body, tabular, { color: colors.textMuted }]}>
+              {grouped(q.to)}
+            </Text>
+          </View>
+          <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
+            <Row label="Network fee" value={`≈ ${q.networkFeeSol.toFixed(6)} SOL`} />
+            {q.createsAccount ? <Row label="Includes" value={`Receiver’s ${q.symbol} account`} /> : null}
+            <Row label="Pulse fee" value="$0.00" />
+            {q.memo ? <Row label="Note" value={q.memo} /> : null}
+          </View>
+          {q.notes.map((n) => (
+            <Text key={n} style={[text.caption, { color: colors.riskyFg }]}>
+              {n}
+            </Text>
+          ))}
+        </ScrollView>
+        <View style={{ gap: 4 }}>
+          <PrimaryButton
+            label={
+              phase.kind === 'signing'
+                ? 'Waiting for your wallet…'
+                : phase.kind === 'sending'
+                  ? 'Sending…'
+                  : needsSecond
+                    ? 'I checked it, continue'
+                    : `${pay ? 'Pay' : 'Send'} · confirm in wallet`
+            }
+            loading={busy}
+            onPress={() => (needsSecond ? setPhase({ ...phase, confirmDanger: true }) : void confirm(q))}
+          />
+          <TextButton label="Edit" onPress={() => setPhase({ kind: 'edit' })} />
+        </View>
+      </Screen>
+    )
+  }
+
+  // ---- Edit: who and how much ----
+  return (
+    <Screen>
+      <Header onClose={close} title={pay ? 'Pay' : 'Send'} />
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, gap: 14 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 10, padding: 16 }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>To</Text>
+          <TextInput
+            accessibilityLabel="Receiver"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!pay}
+            onChangeText={setTo}
+            placeholder="name@pulse or wallet address"
+            placeholderTextColor={colors.textFaint}
+            style={[
+              text.body,
+              {
+                backgroundColor: colors.surface2,
+                borderRadius: radius.button,
+                color: colors.text,
+                height: 52,
+                paddingHorizontal: 16,
+              },
+            ]}
+            value={to}
+          />
+          {target && lookup.isFetching ? <ActivityIndicator color={colors.textMuted} /> : null}
+          {resolvedName && lookup.data ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+              <Avatar name={lookup.data.handle} size={32} />
+              <View style={{ flex: 1 }}>
+                <Text style={[text.bodyStrong, { color: colors.text }]}>{resolvedName}</Text>
+                <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+                  {shortAddress(lookup.data.wallet, 6, 6)}
+                </Text>
+              </View>
+              <Check color={colors.accent} size={18} />
+            </View>
+          ) : handleMissing ? (
+            <Text style={[text.caption, { color: colors.dangerFg }]}>No one has {debounced?.value}@pulse.</Text>
+          ) : target?.kind === 'address' && !lookup.isFetching ? (
+            <Text style={[text.caption, { color: colors.textMuted }]}>Wallet address · no Pulse ID</Text>
+          ) : null}
+          {!to && (contacts.data?.contacts.length ?? 0) > 0 ? (
+            <View style={{ gap: 4 }}>
+              <Text style={[text.caption, { color: colors.textFaint }]}>Recent</Text>
+              {contacts.data!.contacts.slice(0, 4).map((c) => (
+                <AppPressable
+                  key={c.wallet}
+                  onPress={() => setTo(c.handle ? `${c.handle}@pulse` : c.wallet)}
+                  style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 }}
+                >
+                  <Avatar name={c.handle ?? c.wallet} size={28} />
+                  <Text style={[text.body, { color: colors.text, flex: 1 }]}>
+                    {c.handle ? `${c.handle}@pulse` : shortAddress(c.wallet, 6, 6)}
+                  </Text>
+                  <Text style={[text.caption, { color: colors.textFaint }]}>
+                    {timeAgo(new Date(c.lastAt).toISOString())}
+                  </Text>
+                </AppPressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 10, padding: 16 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <AppPressable
+              accessibilityLabel="Choose token"
+              disabled={pay && !!params.mint}
+              onPress={() => setPicking((p) => !p)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderRadius: radius.pill,
+                flexDirection: 'row',
+                gap: 6,
+                height: 44,
+                paddingHorizontal: 14,
+              }}
+            >
+              <Text style={[text.bodyStrong, { color: colors.text }]}>{asset.symbol}</Text>
+              {pay && params.mint ? null : <ChevronDown color={colors.textMuted} size={16} />}
+            </AppPressable>
+            <Text
+              style={[tabular, { color: typed ? colors.text : colors.textFaint, fontFamily: fonts.bold, fontSize: 34 }]}
+            >
+              {typed || '0'}
+            </Text>
+          </View>
+          <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+            Balance {formatTokenAmount(asset.balance)} {asset.symbol}
+          </Text>
+          {picking ? (
+            <View style={{ gap: 2 }}>
+              {assets.map((a) => (
+                <AppPressable
+                  key={a.mint}
+                  onPress={() => {
+                    setMint(a.mint)
+                    setPicking(false)
+                    setTyped('')
+                  }}
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 44, alignItems: 'center' }}
+                >
+                  <Text style={[text.body, { color: a.mint === asset.mint ? colors.accent : colors.text }]}>
+                    {a.symbol}
+                  </Text>
+                  <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+                    {formatTokenAmount(a.balance)}
+                  </Text>
+                </AppPressable>
+              ))}
+            </View>
+          ) : null}
+          {params.memo ? <Text style={[text.caption, { color: colors.textMuted }]}>Note: {params.memo}</Text> : null}
+        </View>
+
+        <View style={{ flex: 1 }} />
+        {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
+        {pay && params.amount ? null : (
+          <TradeKeypad
+            disabledShortcuts={Number(asset.balance) <= 0}
+            onKey={(k) => setTyped((t) => pressKey(t, k, Math.min(asset.decimals, 9)))}
+            onShortcut={onShortcut}
+          />
+        )}
+        <PrimaryButton
+          disabled={!canReview}
+          label={
+            building
+              ? 'Preparing…'
+              : target === null
+                ? 'Enter who to send to'
+                : amountNum > 0
+                  ? 'Review'
+                  : 'Enter Amount'
+          }
+          loading={building}
+          onPress={() => void review()}
+        />
+      </ScrollView>
+    </Screen>
+  )
+}
+
+function Header({ onClose, title }: { onClose: () => void; title: string }) {
+  return (
+    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
+      <Text style={[text.headline, { color: colors.text }]}>{title}</Text>
+      <AppPressable
+        accessibilityLabel="Close"
+        onPress={onClose}
+        style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+      >
+        <X color={colors.text} size={24} />
+      </AppPressable>
+    </View>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, justifyContent: 'space-between' }}>
+      <Text style={[text.body, { color: colors.textMuted }]}>{label}</Text>
+      <Text numberOfLines={2} style={[text.body, tabular, { color: colors.text, flexShrink: 1, textAlign: 'right' }]}>
+        {value}
+      </Text>
+    </View>
+  )
+}

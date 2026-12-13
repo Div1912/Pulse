@@ -1,16 +1,16 @@
 /** Typing a dollar amount on the Trade keypad. Pure, so the rules are easy to check. */
 export const MAX_DIGITS = 7
 
-/** Add one key ("0"-"9", ".", or "back") to what has been typed. At most 2 decimals; no leading zeros. */
-export function pressKey(current: string, key: string): string {
+/** Add one key ("0"-"9", ".", or "back") to what has been typed. At most `maxDecimals` decimals; no leading zeros. */
+export function pressKey(current: string, key: string, maxDecimals = 2): string {
   if (key === 'back') return current.slice(0, -1)
   if (key === '.') {
-    if (current.includes('.')) return current
+    if (current.includes('.') || maxDecimals === 0) return current
     return current === '' ? '0.' : `${current}.`
   }
   if (!/^[0-9]$/.test(key)) return current
   const [whole = '', fraction] = current.split('.')
-  if (fraction !== undefined) return fraction.length >= 2 ? current : `${current}${key}`
+  if (fraction !== undefined) return fraction.length >= maxDecimals ? current : `${current}${key}`
   if (current === '0') return key === '0' ? current : key
   if (whole.length >= MAX_DIGITS) return current
   return `${current}${key}`

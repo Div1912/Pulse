@@ -6,6 +6,7 @@ import {
   Copy,
   FlaskConical,
   Search,
+  Send,
   Settings,
   Users,
   Zap,
@@ -175,6 +176,7 @@ export function AppDrawer() {
         )}
 
         <Section>Explore</Section>
+        {user ? <Row Icon={Send} label="Send" onPress={() => go(ROUTES.send)} /> : null}
         <Row Icon={Zap} label="Predict" onPress={() => go(ROUTES.predictHub)} />
         <Row Icon={Users} label="Smart money" onPress={() => go(ROUTES.smartMoney)} />
         <Row Icon={Search} label="Look up a wallet" onPress={() => go(ROUTES.lookup)} />

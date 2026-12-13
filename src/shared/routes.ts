@@ -17,6 +17,10 @@ export const ROUTES = {
   predictLeaderboard: '/predict/leaderboard' as Href,
   predictHub: '/predict' as Href,
   predict: (mint: string, symbol: string) => `/predict/${mint}?symbol=${encodeURIComponent(symbol)}` as Href,
+  scan: '/scan' as Href,
+  send: '/send' as Href,
+  receive: '/receive' as Href,
+  history: '/history' as Href,
   review: (mint: string, symbol: string, amountUsd: number) =>
     `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}` as Href,
   sell: (mint: string, symbol: string, percent: 25 | 50 | 75 | 100) =>

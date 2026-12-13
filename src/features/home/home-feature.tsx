@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ArrowLeftRight, FlaskConical, Search, Share2, Users, X, Zap, type LucideIcon } from 'lucide-react-native'
+import { ArrowLeftRight, FlaskConical, Send, Share2, Users, X, Zap, type LucideIcon } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, Share, Text, View } from 'react-native'
 
@@ -194,7 +194,7 @@ export function HomeFeature() {
           <Tile Icon={ArrowLeftRight} label="Trade" onPress={() => router.push(ROUTES.trade)} />
           <Tile Icon={Zap} label="Predict" onPress={() => router.push(ROUTES.predictHub)} />
           <Tile Icon={Users} label="Smart money" onPress={() => router.push(ROUTES.smartMoney)} />
-          <Tile Icon={Search} label="Look up" onPress={() => router.push(ROUTES.lookup)} />
+          <Tile Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
         </View>
 
         {synced && !practiceOn && !promoGone ? (
@@ -327,7 +327,7 @@ export function HomeFeature() {
         </Text>
       </ScrollView>
       <FloatingActions
-        primary={{ label: 'Trade', onPress: () => router.push(ROUTES.trade) }}
+        primary={{ label: 'Send', onPress: () => router.push(wallet ? ROUTES.send : ROUTES.connect) }}
         secondary={{ label: 'Receive', onPress: receive }}
       />
     </Screen>
