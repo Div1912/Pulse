@@ -109,6 +109,8 @@ export interface PortfolioResponse {
   change24hUsd: number | null
   change24hPct: number | null
   holdings: Holding[]
+  /** Plain-words warning when part of the list could not be read, else null. */
+  note: string | null
   updatedAt: string
 }
 

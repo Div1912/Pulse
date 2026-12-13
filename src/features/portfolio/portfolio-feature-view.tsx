@@ -81,6 +81,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
               </Text>
             </Text>
           ) : null}
+          {data.note ? <Text style={[text.caption, { color: colors.riskyFg, paddingTop: 8 }]}>{data.note}</Text> : null}
           {data.positions.length > 0 ? (
             <View style={{ paddingTop: 20 }}>
               <Text style={[text.headline, { color: colors.text }]}>Positions</Text>
