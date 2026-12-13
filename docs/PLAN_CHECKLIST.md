@@ -112,7 +112,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ CoinGecko, Jupiter keys only on the server
 - [x] ✅ Optional daily loss limit that pauses buys (IST day)
 - [x] ✅ "Not financial advice" and "Data by CoinGecko" on data screens
-- [ ] 🧪 Secrets scan of the release APK
+- [ ] 🧪 Secrets scan of the release APK: `npm run scan:apk -- path/to/app-release.apk` (key patterns + the exact values from `server/.env`, exits 1 on a hit; self-tested on a fake APK). **Run it on the real release APK**
 
 ## Architecture (plan §08 stack)
 

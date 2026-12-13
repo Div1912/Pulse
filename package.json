@@ -13,7 +13,8 @@
     "lint": "expo lint --fix",
     "lint:check": "expo lint",
     "start": "expo start",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "scan:apk": "node scripts/scan-apk-secrets.mjs"
   },
   "displayName": "Pulse",
   "description": "Pulse: trade Solana from your phone. Know first, exit first.",
