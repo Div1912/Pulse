@@ -4,6 +4,8 @@ import {
   Bell,
   ChevronRight,
   Copy,
+  QrCode,
+  ScanLine,
   FlaskConical,
   Search,
   Send,
@@ -177,6 +179,8 @@ export function AppDrawer() {
 
         <Section>Explore</Section>
         {user ? <Row Icon={Send} label="Send" onPress={() => go(ROUTES.send)} /> : null}
+        {user ? <Row Icon={QrCode} label="Receive · my QR" onPress={() => go(ROUTES.receive)} /> : null}
+        {user ? <Row Icon={ScanLine} label="Scan & Pay" onPress={() => go(ROUTES.scan)} /> : null}
         <Row Icon={Zap} label="Predict" onPress={() => go(ROUTES.predictHub)} />
         <Row Icon={Users} label="Smart money" onPress={() => go(ROUTES.smartMoney)} />
         <Row Icon={Search} label="Look up a wallet" onPress={() => go(ROUTES.lookup)} />

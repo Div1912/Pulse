@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { AlertTriangle, Check, ChevronDown, X } from 'lucide-react-native'
+import { AlertTriangle, Check, ChevronDown, ScanLine, X } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
@@ -350,7 +350,19 @@ export function SendFeature() {
         showsVerticalScrollIndicator={false}
       >
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 10, padding: 16 }}>
-          <Text style={[text.bodyStrong, { color: colors.text }]}>To</Text>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.bodyStrong, { color: colors.text }]}>To</Text>
+            {pay ? null : (
+              <AppPressable
+                accessibilityLabel="Scan a QR code"
+                onPress={() => router.replace(ROUTES.scan)}
+                style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}
+              >
+                <ScanLine color={colors.accent} size={18} />
+                <Text style={[text.label, { color: colors.accent }]}>Scan</Text>
+              </AppPressable>
+            )}
+          </View>
           <TextInput
             accessibilityLabel="Receiver"
             autoCapitalize="none"

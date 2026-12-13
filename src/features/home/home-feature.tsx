@@ -1,8 +1,8 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ArrowLeftRight, FlaskConical, Send, Share2, Users, X, Zap, type LucideIcon } from 'lucide-react-native'
+import { ArrowLeftRight, FlaskConical, QrCode, ScanLine, Send, X, Zap, type LucideIcon } from 'lucide-react-native'
 import { useState } from 'react'
-import { ScrollView, Share, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
@@ -140,7 +140,7 @@ export function HomeFeature() {
     router.push(ROUTES.trade)
   }
 
-  const receive = () => (wallet ? void Share.share({ message: wallet }) : router.push(ROUTES.connect))
+  const receive = () => router.push(wallet ? ROUTES.receive : ROUTES.connect)
 
   return (
     <Screen tabbed>
@@ -193,7 +193,7 @@ export function HomeFeature() {
         <View style={{ flexDirection: 'row' }}>
           <Tile Icon={ArrowLeftRight} label="Trade" onPress={() => router.push(ROUTES.trade)} />
           <Tile Icon={Zap} label="Predict" onPress={() => router.push(ROUTES.predictHub)} />
-          <Tile Icon={Users} label="Smart money" onPress={() => router.push(ROUTES.smartMoney)} />
+          <Tile Icon={ScanLine} label="Scan & Pay" onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.connect)} />
           <Tile Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
         </View>
 
@@ -255,12 +255,12 @@ export function HomeFeature() {
                 width: 44,
               }}
             >
-              <Share2 color={colors.text} size={22} />
+              <QrCode color={colors.text} size={22} />
             </View>
             <View style={{ gap: 2 }}>
               <Text style={[text.bodyStrong, { color: colors.text }]}>Receive funds</Text>
               <Text style={[text.caption, { color: colors.textMuted }]}>
-                Share your address to receive SOL or USDC.
+                Show your QR or share your Pulse ID to get SOL or USDC.
               </Text>
             </View>
           </AppPressable>
