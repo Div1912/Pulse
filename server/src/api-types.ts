@@ -1,7 +1,7 @@
 /** Response shapes shared with the app (copied into src/shared/api/types.ts; keep in sync). */
 export type SafetyLabel = 'safe' | 'risky' | 'danger' | 'unknown'
 
-export type FeedTab = 'trending' | 'new' | 'smart'
+export type FeedTab = 'top' | 'trending' | 'new' | 'smart'
 
 export interface FeedCard {
   mint: string

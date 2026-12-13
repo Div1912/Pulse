@@ -199,6 +199,17 @@ export async function feedPools(tab: 'trending' | 'new') {
 let megafilterWarned = false
 let megafilterRetryAt = 0
 
+const searchCache = new TtlCache<PoolsResponse>(60_000)
+
+/** Search Solana pools by token name, symbol or address (CoinGecko onchain search). */
+export function searchPools(query: string) {
+  return searchCache.get(query.toLowerCase(), () =>
+    cg<PoolsResponse>(
+      `/onchain/search/pools?query=${encodeURIComponent(query)}&network=solana&include=base_token&page=1`,
+    ),
+  )
+}
+
 export function tokenInfo(mint: string) {
   return infoCache.get(mint, () => cg<TokenInfoResponse>(`/onchain/networks/solana/tokens/${mint}/info`))
 }

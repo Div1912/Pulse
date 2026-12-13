@@ -6,8 +6,10 @@ import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
 import { getSmartMoney, smartHoldersNow } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
 import { feedContext } from '../rules/feed-context'
+import { cleanSearch, MAJOR_MINTS } from '../rules/majors'
 import {
   feedPools,
+  searchPools,
   tokenInfo,
   tokenTrades,
   tokenPools,
@@ -132,11 +134,60 @@ async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = 
   })
 }
 
+/** Cards for the well-known tokens (SOL, JUP, BTC, ETH …). Cached a minute so the list costs few CoinGecko calls. */
+let topCache: { at: number; cards: FeedCard[] } | null = null
+async function topCards(): Promise<{ at: number; cards: FeedCard[] }> {
+  if (topCache && Date.now() - topCache.at < 60_000) return topCache
+  const found = await inBatches([...MAJOR_MINTS], 4, async (mint) => {
+    try {
+      const pools = await tokenPools(mint)
+      const one = bestBasePool(pools.value, mint)
+      return one ? await buildCards({ at: pools.at, value: one }) : []
+    } catch {
+      return []
+    }
+  })
+  topCache = { at: Date.now(), cards: found.flat() }
+  return topCache
+}
+
 export const market = new Hono()
+
+/** Search by name, symbol or address. Results are the most liquid pool of each token, with the usual safety label. */
+market.get('/search', async (c) => {
+  const q = cleanSearch(c.req.query('q'))
+  if (!q) return c.json({ cards: [], tab: 'top', updatedAt: new Date().toISOString() } satisfies FeedResponse)
+  try {
+    const pools = await searchPools(q)
+    const reserve = (p: (typeof pools.value.data)[number]) => num(p.attributes.reserve_in_usd) ?? 0
+    const data = [...pools.value.data].sort((a, b) => reserve(b) - reserve(a))
+    const cards = await buildCards({ at: pools.at, value: { ...pools.value, data } })
+    return c.json({
+      cards: cards.slice(0, 10),
+      tab: 'top',
+      updatedAt: new Date(pools.at).toISOString(),
+    } satisfies FeedResponse)
+  } catch (error) {
+    console.error('search failed', error)
+    return upstreamDown(c)
+  }
+})
 
 market.get('/feed', async (c) => {
   const tab = (c.req.query('tab') ?? 'trending') as FeedTab
-  if (tab !== 'trending' && tab !== 'new' && tab !== 'smart') return fail(c, 400, 'bad_tab', 'Unknown feed tab.')
+  if (tab !== 'top' && tab !== 'trending' && tab !== 'new' && tab !== 'smart') {
+    return fail(c, 400, 'bad_tab', 'Unknown feed tab.')
+  }
+
+  if (tab === 'top') {
+    try {
+      const { at, cards } = await topCards()
+      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+    } catch (error) {
+      console.error('top feed failed', error)
+      return upstreamDown(c)
+    }
+  }
 
   if (tab === 'smart') {
     try {

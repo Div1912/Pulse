@@ -1,7 +1,7 @@
 /** Response shapes of the Pulse server. Copied from server/src/api-types.ts; keep in sync. */
 export type SafetyLabel = 'safe' | 'risky' | 'danger' | 'unknown'
 
-export type FeedTab = 'trending' | 'new' | 'smart'
+export type FeedTab = 'top' | 'trending' | 'new' | 'smart'
 
 export interface FeedCard {
   mint: string
