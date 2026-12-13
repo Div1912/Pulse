@@ -6,7 +6,6 @@ import { ActivityIndicator, Text, View } from 'react-native'
 
 import { ChevronRight, Zap } from 'lucide-react-native'
 import { $session } from '@/features/auth/session-store'
-import { SmartMoneyContent } from '@/features/smart/smart-feature-content'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
@@ -24,7 +23,7 @@ export function FeedFeatureDiscover() {
   const router = useRouter()
   const session = useStore($session)
   const [tab, setTab] = useState<FeedTab>('trending')
-  const feed = useFeed(tab === 'smart' ? 'trending' : tab)
+  const feed = useFeed(tab)
   const signedIn = session !== null
 
   const openToken = useCallback((card: FeedCard) => router.push(ROUTES.token(card.mint)), [router])
@@ -56,9 +55,7 @@ export function FeedFeatureDiscover() {
       <FeedTabs onChange={setTab} value={tab} />
 
       <View style={{ flex: 1 }}>
-        {tab === 'smart' ? (
-          <SmartMoneyContent />
-        ) : feed.isPending ? (
+        {feed.isPending ? (
           <Centered>
             <ActivityIndicator color={colors.accent} />
           </Centered>
@@ -74,7 +71,9 @@ export function FeedFeatureDiscover() {
           </Centered>
         ) : cards.length === 0 ? (
           <Centered>
-            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Nothing here right now</Text>
+            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+              {tab === 'smart' ? 'Smart wallets hold nothing we track right now' : 'Nothing here right now'}
+            </Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>Pull down to refresh.</Text>
           </Centered>
         ) : (
@@ -82,6 +81,15 @@ export function FeedFeatureDiscover() {
             contentContainerStyle={{ paddingBottom: 8 }}
             data={cards}
             keyExtractor={(card) => card.mint}
+            ListHeaderComponent={
+              tab === 'smart' ? (
+                <TextButton
+                  label="See the wallets, ranked by profit"
+                  onPress={() => router.push(ROUTES.smartMoney)}
+                  style={{ alignItems: 'flex-start' }}
+                />
+              ) : null
+            }
             ListFooterComponent={
               <Text style={[text.micro, { color: colors.textFaint, paddingTop: 16, textAlign: 'center' }]}>
                 Data by CoinGecko

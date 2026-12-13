@@ -12,7 +12,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 - [x] ✅ Trending tab from `trending_pools`
 - [x] ✅ New tab from `new_pools`
-- [x] 🟡 Smart money tab: shows the smart-wallet list. Plan: feed cards of tokens smart wallets are buying (e.g. "3 smart wallets in")
+- [x] 🧪 Smart money tab: feed cards of tokens smart wallets hold, with safety label and "3 smart wallets in · one bought $4.2k"; link to the wallets ranked by profit
 - [x] 🧪 Feed through `/onchain/pools/megafilter`: Trending = 1 h trending, liquidity ≥ $10k, holders ≥ 100; New = ≤ 24 h old, liquidity ≥ $5k, holders ≥ 25. Trust score is judged by the safety label (gt_score < 40 → Risky). Falls back to the plain lists if the plan lacks megafilter
 - [x] ✅ Each card: 1h move, Safe / Risky / Danger / Unknown label, one line of why
 - [x] ✅ Safety rules exactly as the plan (Danger: honeypot, liq < $10k, liq −30% in 1h, top 10 > 75%, mint authority; Risky: liq $10k–100k, top 10 50–75%, freeze authority, gt_score < 40, age < 24h; Unknown when no data)

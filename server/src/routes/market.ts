@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { fail, upstreamDown } from '../http'
 
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
+import { getSmartMoney } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
 import {
   feedPools,
@@ -21,15 +22,45 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 /** SKR, the Solana Mobile token (official address from solanamobile.com/skr). */
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
 
-/** SKR's most liquid pool where SKR is the base token, as a one-pool list so it goes through the same checks. */
-export function seekerPool(pools: PoolsResponse): PoolsResponse | null {
-  const skr = (pools.included ?? []).find((t) => t.type === 'token' && t.attributes.address === SKR_MINT)
-  if (!skr) return null
+/** A token's most liquid pool where it is the base token, as a one-pool list so it goes through the same checks. */
+export function bestBasePool(pools: PoolsResponse, mint: string): PoolsResponse | null {
+  const token = (pools.included ?? []).find((t) => t.type === 'token' && t.attributes.address === mint)
+  if (!token) return null
   const best = pools.data
-    .filter((p) => p.relationships.base_token.data.id === skr.id)
+    .filter((p) => p.relationships.base_token.data.id === token.id)
     .sort((a, b) => (num(b.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0))[0]
-  return best ? { ...pools, data: [best], included: [skr] } : null
+  return best ? { ...pools, data: [best], included: [token] } : null
 }
+
+export const seekerPool = (pools: PoolsResponse) => bestBasePool(pools, SKR_MINT)
+
+/** Cards for tokens smart wallets hold (plan §05 feed "Smart money" tab: "3 smart wallets in"). */
+async function smartCards(): Promise<{ at: number; cards: FeedCard[] }> {
+  const smart = await getSmartMoney()
+  const cards = await inBatches(smart.heldTokens, 4, async (held) => {
+    try {
+      const pools = await tokenPools(held.mint)
+      const one = bestBasePool(pools.value, held.mint)
+      if (!one) return []
+      const [card] = await buildCards({ at: pools.at, value: one })
+      if (!card) return []
+      const whale = smart.recentBuys.find((b) => b.mint === held.mint)
+      const who = `${held.smartHolders} smart ${held.smartHolders === 1 ? 'wallet' : 'wallets'} in`
+      const context =
+        card.label === 'safe' || card.label === 'unknown'
+          ? whale
+            ? `${who} · one bought ${compactUsd(whale.amountUsd)}`
+            : who
+          : `${who} · ${card.reason ?? ''}`
+      return [{ ...card, context }]
+    } catch {
+      return []
+    }
+  })
+  return { at: Date.parse(smart.updatedAt), cards: cards.flat() }
+}
+
+const compactUsd = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : `$${Math.round(n)}`)
 
 async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = false): Promise<FeedCard[]> {
   const tokens = new Map(
@@ -89,9 +120,14 @@ market.get('/feed', async (c) => {
   const tab = (c.req.query('tab') ?? 'trending') as FeedTab
   if (tab !== 'trending' && tab !== 'new' && tab !== 'smart') return fail(c, 400, 'bad_tab', 'Unknown feed tab.')
 
-  // Smart money is built in a later phase (P8): an honest empty list until then.
   if (tab === 'smart') {
-    return c.json({ cards: [], tab, updatedAt: new Date().toISOString() } satisfies FeedResponse)
+    try {
+      const { at, cards } = await smartCards()
+      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+    } catch (error) {
+      console.error('smart feed failed', error)
+      return upstreamDown(c)
+    }
   }
 
   try {
