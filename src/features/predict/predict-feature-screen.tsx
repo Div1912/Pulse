@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
-import { usePredict, useCountdown } from '@/features/predict/data-access/use-predict'
-import { useChart } from '@/features/token/data-access/use-token'
+import { usePredict, useCountdown, usePredictCandles } from '@/features/predict/data-access/use-predict'
+import { CandleChart, LiveStatus } from '@/features/predict/ui/predict-ui-candles'
 import { ApiError } from '@/shared/api/client'
 import type { PredictCall, PredictTf } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
@@ -17,7 +17,6 @@ import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { useGuestGate } from '@/shared/ui/guest-gate'
-import { LineChart } from '@/shared/ui/line-chart'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
@@ -41,7 +40,7 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
   const session = useStore($session)
   const [tf, setTf] = useState<PredictTf>(5)
   const { call, me, signedIn, state } = usePredict(mint, tf)
-  const chart = useChart(mint, '1h')
+  const candles = usePredictCandles(mint, tf)
   const { gate, open: openGate } = useGuestGate()
   const countdown = useCountdown(state.data, state.dataUpdatedAt)
 
@@ -52,8 +51,6 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
   }, [opened, client, mint, tf])
 
   const data = state.data
-  const closes = chart.data?.candles.map((candle) => candle[4]) ?? []
-  const up = closes.length < 2 || (closes[closes.length - 1] ?? 0) >= (closes[0] ?? 0)
   const locked = data !== undefined && countdown.lockInMs <= 0
   const mine = data?.myCall ?? null
   const accuracy = me.data?.accuracy.find((a) => a.tf === tf)
@@ -90,17 +87,28 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
       >
         <ChoiceChips choices={TIMEFRAMES} onChange={setTf} value={tf} />
 
-        <View style={{ gap: 6 }}>
-          <View style={{ height: 160, justifyContent: 'center' }}>
-            {closes.length >= 2 ? (
-              <LineChart color={up ? colors.up : colors.down} height={160} values={closes} />
-            ) : (
+        <View style={{ gap: 8 }}>
+          {candles.data && candles.data.candles.length > 0 && data ? (
+            <>
+              <CandleChart
+                candles={candles.data.candles}
+                myCall={mine?.direction ?? null}
+                nextOpenMs={data.candleOpen}
+                tf={tf}
+              />
+              <LiveStatus updatedAt={candles.dataUpdatedAt} />
+            </>
+          ) : (
+            <View style={{ height: 230, justifyContent: 'center' }}>
               <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-                {chart.isPending ? 'Loading chart…' : 'Not enough trades to draw a chart.'}
+                {candles.isError
+                  ? 'Candles are not available right now.'
+                  : candles.data
+                    ? 'No trades in this range yet.'
+                    : 'Loading candles…'}
               </Text>
-            )}
-          </View>
-          <Text style={[text.micro, { color: colors.textFaint }]}>Price, last hour</Text>
+            </View>
+          )}
         </View>
 
         {state.isPending ? (

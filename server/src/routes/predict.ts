@@ -1,9 +1,9 @@
 import { Hono } from 'hono'
 
-import type { PredictCall, PredictMe, PredictState, PredictTf } from '../api-types'
+import type { PredictCall, PredictCandles, PredictMe, PredictState, PredictTf } from '../api-types'
 import { fail, upstreamDown } from '../http'
-import { accuracyOf, canCall, lockAt, nextCandleOpen, streakOf, TIMEFRAMES } from '../rules/predict'
-import { predictMarket } from '../services/predict-market'
+import { accuracyOf, canCall, lockAt, nextCandleOpen, streakOf, TIMEFRAMES, toTimeframe } from '../rules/predict'
+import { bestPool, liveCandles, predictMarket } from '../services/predict-market'
 import { addCall, callsOf, findCall, type StoredCall } from '../services/predict-store'
 import { walletFromRequest } from './auth'
 
@@ -54,6 +54,23 @@ predict.get('/predict/state', async (c) => {
     } satisfies PredictState)
   } catch (error) {
     console.error('predict state failed', error)
+    return upstreamDown(c)
+  }
+})
+
+predict.get('/predict/candles', async (c) => {
+  const mint = c.req.query('mint') ?? ''
+  const tf = parseTf(c.req.query('tf') ?? 5)
+  if (!MINT.test(mint) || tf === null) return fail(c, 400, 'bad_request', 'Choose a token and 1, 5 or 10 minutes.')
+  try {
+    const pool = await bestPool(mint)
+    if (!pool) return fail(c, 404, 'not_found', 'No market found for this token.')
+    const live = await liveCandles(pool, tf)
+    // CoinGecko returns newest first.
+    const candles = toTimeframe(live.candles, tf).slice(-40)
+    return c.json({ candles, tf, updatedAt: new Date(live.at).toISOString() } satisfies PredictCandles)
+  } catch (error) {
+    console.error('predict candles failed', error)
     return upstreamDown(c)
   }
 })

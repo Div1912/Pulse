@@ -283,3 +283,10 @@ export interface PredictMe {
   accuracy: PredictAccuracy[]
   recent: PredictCall[]
 }
+
+export interface PredictCandles {
+  tf: PredictTf
+  /** Oldest first: [open time in seconds, open, high, low, close, volume]. Minutes without trades have no candle. */
+  candles: [number, number, number, number, number, number][]
+  updatedAt: string
+}

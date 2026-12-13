@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { $session } from '@/features/auth/session-store'
-import { fetchPredictMe, fetchPredictState, postCall } from '@/features/predict/data-access/predict-api'
+import {
+  fetchPredictCandles,
+  fetchPredictMe,
+  fetchPredictState,
+  postCall,
+} from '@/features/predict/data-access/predict-api'
 import type { PredictDirection, PredictState, PredictTf } from '@/shared/api/types'
 
 export function usePredict(mint: string, tf: PredictTf) {
@@ -52,4 +57,15 @@ export function useCountdown(state: PredictState | undefined, fetchedAt: number)
   if (!state) return { lockInMs: 0, opensInMs: 0 }
   const serverNow = state.serverNow + (now - fetchedAt)
   return { lockInMs: state.lockAt - serverNow, opensInMs: state.candleOpen - serverNow }
+}
+
+/** Candles of the chosen length, re-read every 5 s so the forming candle keeps moving. */
+export function usePredictCandles(mint: string, tf: PredictTf) {
+  return useQuery({
+    queryFn: () => fetchPredictCandles(mint, tf),
+    queryKey: ['predict-candles', mint, tf],
+    refetchInterval: 5_000,
+    retry: 1,
+    staleTime: 0,
+  })
 }

@@ -68,3 +68,26 @@ export function accuracyOf(calls: SettledCall[]): PredictAccuracy[] {
     return { correct, pct: total >= 10 ? Math.round((correct / total) * 100) : null, tf, wrong }
   })
 }
+
+export type Candle = [number, number, number, number, number, number]
+
+/**
+ * Oldest-first candles of `tf` minutes. CoinGecko has no 10-minute candle, so 5-minute candles are merged into
+ * clock-aligned pairs. A bucket with only one of its two candles is kept as is (no trades in the other half).
+ */
+export function toTimeframe(fiveOrOneMinute: Candle[], tf: PredictTf): Candle[] {
+  const ordered = [...fiveOrOneMinute].sort((a, b) => a[0] - b[0])
+  if (tf !== 10) return ordered
+  const buckets = new Map<number, Candle>()
+  for (const c of ordered) {
+    const key = Math.floor(c[0] / 600) * 600
+    const b = buckets.get(key)
+    buckets.set(
+      key,
+      b
+        ? [key, b[1], Math.max(b[2], c[2]), Math.min(b[3], c[3]), c[4], b[5] + c[5]]
+        : [key, c[1], c[2], c[3], c[4], c[5]],
+    )
+  }
+  return [...buckets.values()]
+}

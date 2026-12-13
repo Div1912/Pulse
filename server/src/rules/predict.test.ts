@@ -11,6 +11,8 @@ import {
   pointsFor,
   shouldGiveUp,
   streakOf,
+  toTimeframe,
+  type Candle,
   type SettledCall,
 } from './predict'
 
@@ -99,5 +101,19 @@ describe('accuracyOf', () => {
     const calls = [...Array.from({ length: 10 }, (_, i) => call('won', i)), call('void', 20), call('lost', 21, 1)]
     expect(accuracyOf(calls).find((a) => a.tf === 5)?.pct).toBe(100)
     expect(accuracyOf(calls).find((a) => a.tf === 1)).toMatchObject({ pct: null, wrong: 1 })
+  })
+})
+
+describe('toTimeframe', () => {
+  const c = (ts: number, o: number, h: number, l: number, cl: number, v = 1): Candle => [ts, o, h, l, cl, v]
+  it('returns 1 and 5 minute candles oldest first, unchanged', () => {
+    expect(toTimeframe([c(300, 1, 2, 1, 2), c(0, 1, 1, 1, 1)], 5).map((x) => x[0])).toEqual([0, 300])
+  })
+  it('merges two 5-minute candles into one aligned 10-minute candle', () => {
+    const merged = toTimeframe([c(600, 5, 9, 4, 6, 2), c(0, 1, 3, 0.5, 2, 1), c(300, 2, 4, 1, 3, 1)], 10)
+    expect(merged).toEqual([
+      [0, 1, 4, 0.5, 3, 2],
+      [600, 5, 9, 4, 6, 2],
+    ])
   })
 })

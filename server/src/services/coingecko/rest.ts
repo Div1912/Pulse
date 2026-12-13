@@ -146,6 +146,7 @@ const tradesCache = new TtlCache<TokenTradesResponse>(60_000)
 const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
 const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
+const liveOhlcvCache = new TtlCache<OhlcvResponse>(5_000)
 
 export function trendingPools() {
   return poolsCache.get('trending', () =>
@@ -201,4 +202,13 @@ export function tokenTrades(mint: string) {
 /** Rupees per USDC (≈ per US dollar), refreshed every 5 min (PRODUCT §7.8). */
 export function inrPerUsdc() {
   return fxCache.get('inr', () => cg('/simple/price?ids=usd-coin&vs_currencies=inr'))
+}
+
+/** Minute candles for a live chart: cached only 5 s so the forming candle keeps moving. */
+export function poolOhlcvLive(pool: string, aggregate: 1 | 5, limit: number) {
+  return liveOhlcvCache.get(`${pool}:${aggregate}:${limit}`, () =>
+    cg<OhlcvResponse>(
+      `/onchain/networks/solana/pools/${pool}/ohlcv/minute?aggregate=${aggregate}&limit=${limit}&currency=usd`,
+    ),
+  )
 }

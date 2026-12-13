@@ -1,6 +1,6 @@
 import type { PredictTf } from '../api-types'
 import { assess, num } from './token-safety'
-import { poolOhlcv, tokenInfo, tokenPools } from './coingecko/rest'
+import { poolOhlcv, poolOhlcvLive, tokenInfo, tokenPools } from './coingecko/rest'
 
 /** PRODUCT §7.5 / D-09: liquidity ≥ $100k, 24 h volume ≥ $50k, safety label not Danger. */
 const MIN_LIQUIDITY = 100_000
@@ -58,4 +58,19 @@ export async function closedCandle(pool: string, tf: PredictTf, candleOpen: numb
   if (tf !== 10) return { close: first[4], open: first[1] }
   const second = at(candleOpen + 5 * 60_000)
   return second ? { close: second[4], open: first[1] } : null
+}
+
+/** The token's most liquid pool, the one calls are made and settled on. */
+export async function bestPool(mint: string): Promise<string | null> {
+  const pools = await tokenPools(mint)
+  const best = [...pools.value.data].sort(
+    (a, b) => (num(b.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0),
+  )[0]
+  return best?.attributes.address ?? null
+}
+
+/** Recent candles of the chosen length for the live chart, including the one still forming. */
+export async function liveCandles(pool: string, tf: PredictTf) {
+  const res = await poolOhlcvLive(pool, tf === 1 ? 1 : 5, tf === 10 ? 80 : 40)
+  return { at: res.at, candles: res.value.data.attributes.ohlcv_list }
 }
