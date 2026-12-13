@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 
 import type { ExitsResponse } from '../api-types'
 import { fail, upstreamDown } from '../http'
-import { SL_CHOICES, TP_CHOICES, targets } from '../rules/exits'
+import { SL_CHOICES, TP_CHOICES, TRAIL_CHOICES, targets } from '../rules/exits'
 import { tokenPools } from '../services/coingecko/rest'
 import { removeExit, exitsOf, setExit } from '../services/exit-store'
 import { num } from '../services/token-safety'
@@ -24,16 +24,22 @@ exits.put('/exits/:mint', async (c) => {
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to set exits.')
   const mint = c.req.param('mint')
   if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
-  const body = (await c.req.json().catch(() => null)) as { slPct?: unknown; tpPct?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { slPct?: unknown; tpPct?: unknown; trailPct?: unknown } | null
   const tpPct = body?.tpPct === null || body?.tpPct === undefined ? null : Number(body.tpPct)
   const slPct = body?.slPct === null || body?.slPct === undefined ? null : Number(body.slPct)
+  const trailPct = body?.trailPct === null || body?.trailPct === undefined ? null : Number(body.trailPct)
+  if (trailPct !== null && !(TRAIL_CHOICES as readonly number[]).includes(trailPct)) {
+    return fail(c, 400, 'bad_level', 'Choose one of the listed trailing-stop levels.')
+  }
   if (
     (tpPct !== null && !(TP_CHOICES as readonly number[]).includes(tpPct)) ||
     (slPct !== null && !(SL_CHOICES as readonly number[]).includes(slPct))
   ) {
     return fail(c, 400, 'bad_level', 'Choose one of the listed take-profit and stop-loss levels.')
   }
-  if (tpPct === null && slPct === null) return fail(c, 400, 'bad_level', 'Pick at least a take-profit or a stop-loss.')
+  if (tpPct === null && slPct === null && trailPct === null) {
+    return fail(c, 400, 'bad_level', 'Pick at least a take-profit, a stop-loss or a trailing stop.')
+  }
 
   try {
     const pools = await tokenPools(mint)
@@ -52,6 +58,7 @@ exits.put('/exits/:mint', async (c) => {
       symbol,
       tpPct,
       tpPriceUsd: levels.tpPriceUsd,
+      trailPct,
     })
     return c.json({ exits: exitsOf(user) } satisfies ExitsResponse)
   } catch (error) {

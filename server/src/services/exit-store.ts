@@ -28,15 +28,26 @@ function save() {
 export const exitsOf = (user: string): ExitAlert[] =>
   load()
     .filter((e) => e.user === user)
-    .map(({ user: _user, ...rest }) => rest)
+    // Exits saved before the trailing stop existed have neither field.
+    .map(({ user: _user, ...rest }) => ({
+      ...rest,
+      peakPriceUsd: rest.peakPriceUsd ?? rest.basePriceUsd,
+      trailPct: rest.trailPct ?? null,
+    }))
 
 export const activeExit = (user: string, mint: string) =>
   load().find((e) => e.user === user && e.mint === mint && e.status === 'active') ?? null
 
-export function setExit(user: string, exit: Omit<ExitAlert, 'status' | 'createdAt'>) {
+export function setExit(user: string, exit: Omit<ExitAlert, 'status' | 'createdAt' | 'peakPriceUsd'>) {
   const list = load()
   const i = list.findIndex((e) => e.user === user && e.mint === exit.mint)
-  const stored: Stored = { ...exit, createdAt: new Date().toISOString(), status: 'active', user }
+  const stored: Stored = {
+    ...exit,
+    peakPriceUsd: exit.basePriceUsd,
+    createdAt: new Date().toISOString(),
+    status: 'active',
+    user,
+  }
   if (i >= 0) list[i] = stored
   else list.push(stored)
   save()
@@ -48,10 +59,19 @@ export function removeExit(user: string, mint: string) {
 }
 
 /** An exit fires once: after it, it stays on record as hit until the person sets new ones. */
-export function markHit(user: string, mint: string, kind: 'tp' | 'sl') {
+export function markHit(user: string, mint: string, kind: 'tp' | 'sl' | 'trail') {
   const e = load().find((x) => x.user === user && x.mint === mint)
   if (e) {
-    e.status = kind === 'tp' ? 'tp_hit' : 'sl_hit'
+    e.status = kind === 'tp' ? 'tp_hit' : kind === 'sl' ? 'sl_hit' : 'trail_hit'
+    save()
+  }
+}
+
+/** Remember a new high for the trailing stop. */
+export function setPeak(user: string, mint: string, peak: number) {
+  const e = load().find((x) => x.user === user && x.mint === mint)
+  if (e && peak > (e.peakPriceUsd ?? 0)) {
+    e.peakPriceUsd = peak
     save()
   }
 }

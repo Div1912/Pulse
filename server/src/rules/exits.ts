@@ -1,5 +1,6 @@
 export const TP_CHOICES = [25, 50, 100, 200] as const
 export const SL_CHOICES = [10, 20, 30, 50] as const
+export const TRAIL_CHOICES = [10, 15, 20, 30] as const
 
 export interface ExitLevels {
   tpPriceUsd: number | null
@@ -23,7 +24,19 @@ export function hit(levels: ExitLevels, price: number): 'tp' | 'sl' | null {
 
 const pct = (n: number) => `${Math.round(n)}%`
 
-export function exitAlertText(kind: 'tp' | 'sl', symbol: string, tpPct: number | null, slPct: number | null) {
+export function exitAlertText(
+  kind: 'tp' | 'sl' | 'trail',
+  symbol: string,
+  tpPct: number | null,
+  slPct: number | null,
+  trailPct: number | null = null,
+) {
+  if (kind === 'trail') {
+    return {
+      caption: 'Trailing stop reached · tap to sell',
+      title: `$${symbol} fell${trailPct === null ? '' : ` ${pct(trailPct)}`} from its high`,
+    }
+  }
   return kind === 'tp'
     ? {
         caption: 'Take-profit target reached · tap to sell',
@@ -34,3 +47,9 @@ export function exitAlertText(kind: 'tp' | 'sl', symbol: string, tpPct: number |
         title: `$${symbol} hit stop-loss${slPct === null ? '' : ` −${pct(slPct)}`}`,
       }
 }
+
+/** The trailing stop follows the highest price seen; it fires when the price is `trailPct` % below that high. */
+export const nextPeak = (peak: number, price: number) => Math.max(peak, price)
+
+export const trailHit = (peak: number, price: number, trailPct: number | null) =>
+  trailPct !== null && peak > 0 && price <= peak * (1 - trailPct / 100)

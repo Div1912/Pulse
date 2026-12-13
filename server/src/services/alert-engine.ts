@@ -1,5 +1,5 @@
-import { exitAlertText, hit } from '../rules/exits'
-import { activeExit, markHit } from './exit-store'
+import { exitAlertText, hit, nextPeak, trailHit } from '../rules/exits'
+import { activeExit, markHit, setPeak } from './exit-store'
 import { buildAlert, followedBuyAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
 import { shortAddress } from '../rules/format'
 import { followedBuys } from './smart-money'
@@ -29,10 +29,13 @@ async function checkUser(user: string) {
 
     // Exit alerts fire once, at the price targets the person set; the sell itself is their tap.
     const exit = activeExit(user, b.address)
-    const reached = exit ? hit({ slPriceUsd: exit.slPriceUsd, tpPriceUsd: exit.tpPriceUsd }, price) : null
+    const peak = exit ? nextPeak(exit.peakPriceUsd ?? exit.basePriceUsd, price) : 0
+    if (exit) setPeak(user, b.address, peak)
+    const fixed = exit ? hit({ slPriceUsd: exit.slPriceUsd, tpPriceUsd: exit.tpPriceUsd }, price) : null
+    const reached = fixed ?? (exit && trailHit(peak, price, exit.trailPct ?? null) ? ('trail' as const) : null)
     if (exit && reached) {
       markHit(user, b.address, reached)
-      const text = exitAlertText(reached, b.symbol, exit.tpPct, exit.slPct)
+      const text = exitAlertText(reached, b.symbol, exit.tpPct, exit.slPct, exit.trailPct ?? null)
       addAlert({
         ...text,
         at: now,
