@@ -102,7 +102,14 @@ swap.post('/swap/order', async (c) => {
       spentUsd = lamportsToUsd(amountRaw, sol)
       const balance = await solBalanceLamports(taker)
       if (balance < amountRaw + SOL_FEE_RESERVE) {
-        return fail(c, 409, 'low_sol', 'Not enough SOL. Keep about 0.01 SOL in your wallet for network fees.')
+        const have = Number(balance) / 1e9
+        const maxUsd = Math.max(0, Math.floor(lamportsToUsd(balance - SOL_FEE_RESERVE, sol)))
+        return fail(
+          c,
+          409,
+          'low_sol',
+          `Not enough SOL. This buy needs about ${(Number(amountRaw + SOL_FEE_RESERVE) / 1e9).toFixed(4)} SOL including network fees, and your wallet has ${have.toFixed(5)} SOL.${maxUsd >= MIN_USD ? ` You can buy up to about $${maxUsd} with SOL.` : ' Add SOL, or pay with USDC.'}`,
+        )
       }
     } else {
       amountRaw = BigInt(Math.round(amountUsd * 1_000_000))
