@@ -194,6 +194,8 @@ export interface SmartBuy {
   nowPriceUsd: number
   /** (now − entry) ÷ entry, in percent. Positive = you would pay more than they did. */
   latePct: number
+  /** How much of what this wallet bought in the last 24 h it has already sold (0–100). Over 50 shows a warning. */
+  soldPct: number
 }
 
 export interface SmartMoneyResponse {

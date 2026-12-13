@@ -54,6 +54,11 @@ export function RecentBuyCard({ buy, onReview, onView }: { buy: SmartBuy; onRevi
       {buy.latePct > 20 ? (
         <Text style={[text.caption, { color: colors.dangerFg }]}>You would be buying their exit.</Text>
       ) : null}
+      {buy.soldPct > 50 ? (
+        <Text style={[text.caption, { color: colors.dangerFg }]}>
+          They’ve already sold {buy.soldPct}% of what they bought. Copying now means buying while they leave.
+        </Text>
+      ) : null}
       <Text style={[text.micro, { color: colors.textFaint }]}>
         Their average buy in the last 24 h vs the price now. Not financial advice.
       </Text>

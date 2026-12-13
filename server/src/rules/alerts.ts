@@ -96,8 +96,17 @@ const compactUsd = (n: number) =>
       ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
       : `$${Math.round(n)}`
 
-export function followedBuyAlert(args: { amountUsd: number; latePct: number | null; symbol: string; wallet: string }) {
-  const { amountUsd, latePct, symbol, wallet } = args
+/** Over this share sold, copying means buying while the wallet is leaving (plan §08). */
+export const SOLD_WARNING_PCT = 50
+
+export function followedBuyAlert(args: {
+  amountUsd: number
+  latePct: number | null
+  soldPct?: number | null
+  symbol: string
+  wallet: string
+}) {
+  const { amountUsd, latePct, soldPct, symbol, wallet } = args
   const rounded = latePct === null ? null : Math.round(Math.abs(latePct))
   const late =
     rounded === null
@@ -105,5 +114,9 @@ export function followedBuyAlert(args: { amountUsd: number; latePct: number | nu
       : rounded === 0
         ? 'Right at their entry'
         : `${rounded}% ${latePct !== null && latePct > 0 ? 'above' : 'below'} their entry`
-  return { caption: `${compactUsd(amountUsd)} · ${late}`, title: `${wallet} bought $${symbol}` }
+  const sold =
+    soldPct !== null && soldPct !== undefined && soldPct > SOLD_WARNING_PCT
+      ? ` · ⚠ they've already sold ${Math.round(soldPct)}%`
+      : ''
+  return { caption: `${compactUsd(amountUsd)} · ${late}${sold}`, title: `${wallet} bought $${symbol}` }
 }

@@ -61,6 +61,14 @@ describe('followedBuyAlert', () => {
       '$900 · 8% below their entry',
     )
   })
+  it('warns when the wallet has already sold more than half', () => {
+    expect(
+      followedBuyAlert({ amountUsd: 900, latePct: 3, soldPct: 64, symbol: 'ZAP', wallet: 'orca.skr' }).caption,
+    ).toBe("$900 · 3% above their entry · ⚠ they've already sold 64%")
+    expect(followedBuyAlert({ amountUsd: 900, latePct: 3, soldPct: 50, symbol: 'ZAP', wallet: 'a' }).caption).toBe(
+      '$900 · 3% above their entry',
+    )
+  })
   it('has no meter when the entry price is unknown', () => {
     expect(followedBuyAlert({ amountUsd: 500, latePct: null, symbol: 'ZAP', wallet: 'a' }).caption).toBe(
       '$500 · Check the price before you buy',

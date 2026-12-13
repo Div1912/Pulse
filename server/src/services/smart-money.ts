@@ -1,5 +1,5 @@
 import type { HeldToken, Holding, SmartBuy, SmartMoneyResponse, WalletProfile, WalletTrade } from '../api-types'
-import { averageBuyPrice, latePct, type Trade } from '../rules/late'
+import { averageBuyPrice, latePct, soldShare, type Trade } from '../rules/late'
 import { countHolders, rankWallets, type TokenTraders } from '../rules/smart-wallets'
 import { FOLLOWED_BUY_WINDOW_MS, MIN_FOLLOWED_BUY_USD } from '../rules/alerts'
 import { profileTrades } from '../rules/wallet-profile'
@@ -147,6 +147,7 @@ async function recentBuys(ranking: Ranking): Promise<SmartBuy[]> {
             latePct: latePct(now, entry),
             mint: token.mint,
             nowPriceUsd: now,
+            soldPct: Math.round(soldShare(trades, buy.wallet) * 100),
             symbol: token.symbol,
             wallet: buy.wallet,
             walletLabel: smart.get(buy.wallet)?.label ?? null,
@@ -268,6 +269,8 @@ export interface FollowedBuy {
   at: number
   /** Price now against the wallet's average buy in the last 24 h; null when it cannot be worked out. */
   latePct: number | null
+  /** Share of its last-24 h buys this wallet has already sold (0–100). */
+  soldPct: number
 }
 
 /**
@@ -305,6 +308,7 @@ export async function followedBuys(wallets: Set<string>, now = Date.now()): Prom
             label: token.label,
             latePct: entry !== null && price !== null && price > 0 ? latePct(price, entry) : null,
             mint: token.mint,
+            soldPct: Math.round(soldShare(all, t.wallet) * 100),
             symbol: token.symbol,
             wallet: t.wallet,
             walletLabel: labels.get(t.wallet) ?? null,

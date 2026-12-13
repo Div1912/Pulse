@@ -114,6 +114,7 @@ async function checkFollowed() {
       const text = followedBuyAlert({
         amountUsd: buy.amountUsd,
         latePct: buy.latePct,
+        soldPct: buy.soldPct,
         symbol: buy.symbol,
         wallet: buy.walletLabel ?? shortAddress(buy.wallet),
       })
