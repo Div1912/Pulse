@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 
-import { env } from './env'
+import { env, rpcProvider } from './env'
 import { flushPersistence, startPersistence } from './persist'
 import { fcmProject } from './services/fcm'
 import { alerts } from './routes/alerts'
@@ -36,6 +36,8 @@ app.route('/', predict)
 app.route('/', trigger)
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
+
+console.log(`Solana RPC: ${rpcProvider(env.solanaRpc)}`)
 
 console.log(`Push: ${fcmProject() ? `Firebase (${fcmProject()})` : 'not configured (alerts land in the inbox only)'}`)
 

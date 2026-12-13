@@ -119,7 +119,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Expo React Native app, Hono TypeScript backend
 - [x] 🧪 Database: Postgres (Supabase) tables `follows`, `push_tokens`, `alerts`, `alert_state` for push tokens, follows and alert state (changed rows upserted, removed rows deleted; old `kv` rows moved over on first start); users, exits, trades and predictions stay in `kv`. Needs the new SQL in `server/supabase.sql` run once
 - [ ] ❌ Backend deployed on Railway or Render (now runs on the laptop over LAN `http://`)
-- [ ] 🟡 RPC: public mainnet endpoint. Plan: Helius or QuickNode
+- [ ] 🟡 RPC: code ready for Helius (`HELIUS_API_KEY` → Helius mainnet URL) or QuickNode (`SOLANA_RPC_URL`), provider logged at start-up without the key. **Still on the public endpoint until you put a Helius/QuickNode key in `server/.env`** (your account)
 - [x] ✅ Firebase Cloud Messaging for push
 
 ## Screens (plan §05)

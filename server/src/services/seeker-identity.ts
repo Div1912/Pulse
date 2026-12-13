@@ -18,7 +18,13 @@ const TIMEOUT_MS = 6000
 
 // .skr names and Genesis Tokens only exist on mainnet. Same RPC as the rest of the server (env.solanaRpc).
 let rpc: ReturnType<typeof createSolanaRpc> | null = null
-const mainnet = () => (rpc ??= createSolanaRpc(process.env.SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com'))
+const mainnet = () =>
+  (rpc ??= createSolanaRpc(
+    process.env.SOLANA_RPC_URL ||
+      (process.env.HELIUS_API_KEY
+        ? `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(process.env.HELIUS_API_KEY)}`
+        : 'https://api.mainnet-beta.solana.com'),
+  ))
 
 export const chainLookups: SeekerLookups = {
   genesis: (wallet) => hasSeekerGenesisToken(mainnet(), address(wallet)),
