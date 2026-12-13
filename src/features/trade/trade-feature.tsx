@@ -11,6 +11,7 @@ import { usePracticeActive, usePracticeBook } from '@/features/practice/use-prac
 import { amountOf, pressKey, shareOf } from '@/features/trade/keypad-input'
 import { TradeKeypad, type Shortcut } from '@/features/trade/trade-keypad'
 import { USDC_MINT, WRAPPED_SOL, type TradeToken } from '@/features/trade/trade-token'
+import { useTokenImages } from '@/features/trade/use-token-images'
 import { TradeTokenPicker } from '@/features/trade/trade-token-picker'
 import { formatTokenAmount, formatUsd } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
@@ -86,11 +87,26 @@ export function TradeFeature() {
     ? (book.data?.cashUsd ?? null)
     : (portfolio.data?.holdings.find((h) => h.mint === USDC_MINT)?.valueUsd ?? (portfolio.data ? 0 : null))
 
+  const heldMints = practice
+    ? (book.data?.positions ?? []).map((p) => p.mint)
+    : (portfolio.data?.holdings ?? []).map((h) => h.mint)
+  const images = useTokenImages([USDC_MINT, ...heldMints.slice(0, 19)])
+  const usdcToken: TradeToken = {
+    balance: null,
+    imageUrl: images[USDC_MINT] ?? null,
+    mint: USDC_MINT,
+    name: 'USD Coin',
+    symbol: 'USDC',
+  }
+
+  // A token picked before the logos arrived gets its logo as soon as they do.
+  const shownToken = token && !token.imageUrl ? { ...token, imageUrl: images[token.mint] ?? null } : token
+
   const owned = useMemo<TradeToken[]>(() => {
     if (practice) {
       return (book.data?.positions ?? []).map((p) => ({
         balance: p.tokens,
-        imageUrl: null,
+        imageUrl: images[p.mint] ?? null,
         mint: p.mint,
         name: p.symbol,
         symbol: p.symbol,
@@ -98,8 +114,14 @@ export function TradeFeature() {
     }
     return (portfolio.data?.holdings ?? [])
       .filter((h) => h.mint !== USDC_MINT && h.mint !== WRAPPED_SOL && h.valueUsd > 0)
-      .map((h) => ({ balance: Number(h.balance), imageUrl: null, mint: h.mint, name: h.name, symbol: h.symbol }))
-  }, [book.data, portfolio.data, practice])
+      .map((h) => ({
+        balance: Number(h.balance),
+        imageUrl: images[h.mint] ?? null,
+        mint: h.mint,
+        name: h.name,
+        symbol: h.symbol,
+      }))
+  }, [book.data, images, portfolio.data, practice])
 
   const amount = amountOf(typed)
   const buyOk =
@@ -175,9 +197,7 @@ export function TradeFeature() {
                 }
               >
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <TokenChip
-                    token={{ balance: null, imageUrl: null, mint: USDC_MINT, name: 'USD Coin', symbol: 'USDC' }}
-                  />
+                  <TokenChip token={usdcToken} />
                   <Text
                     style={[
                       tabular,
@@ -190,7 +210,7 @@ export function TradeFeature() {
               </Card>
               <View style={{ height: 8 }} />
               <Card title="Buy">
-                <TokenChip onPress={() => setPicking(true)} token={token} />
+                <TokenChip onPress={() => setPicking(true)} token={shownToken} />
               </Card>
             </>
           ) : (
@@ -206,7 +226,7 @@ export function TradeFeature() {
                 }
               >
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <TokenChip onPress={() => setPicking(true)} token={token} />
+                  <TokenChip onPress={() => setPicking(true)} token={shownToken} />
                   <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 38 }]}>
                     {percent}%
                   </Text>
@@ -214,9 +234,7 @@ export function TradeFeature() {
               </Card>
               <View style={{ height: 8 }} />
               <Card title="Receive">
-                <TokenChip
-                  token={{ balance: null, imageUrl: null, mint: USDC_MINT, name: 'USD Coin', symbol: 'USDC' }}
-                />
+                <TokenChip token={usdcToken} />
               </Card>
             </>
           )}

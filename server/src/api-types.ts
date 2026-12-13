@@ -1,7 +1,7 @@
 /** Response shapes shared with the app (copied into src/shared/api/types.ts; keep in sync). */
 export type SafetyLabel = 'safe' | 'risky' | 'danger' | 'unknown'
 
-export type FeedTab = 'top' | 'trending' | 'new' | 'smart'
+export type FeedTab = 'top' | 'trending' | 'new' | 'smart' | 'memes' | 'defi' | 'staking' | 'stables' | 'stocks'
 
 export interface FeedCard {
   mint: string
@@ -709,4 +709,21 @@ export interface PracticePerpsResponse {
   cashUsd: number
   positions: PracticePerpView[]
   closed: { id: string; symbol: string; side: PerpSide; at: number; pnlUsd: number; reason: string }[]
+}
+
+/** Token logos by mint, from CoinGecko. Null when CoinGecko has none. */
+export interface TokenImagesResponse {
+  images: Record<string, string | null>
+}
+
+/** One row of the Explore list: a market category and its 24-hour trading volume in USD (null when unknown). */
+export interface ExploreItem {
+  id: FeedTab | 'perps'
+  label: string
+  volume24hUsd: number | null
+}
+
+export interface ExploreResponse {
+  groups: { title: string; items: ExploreItem[] }[]
+  updatedAt: string
 }

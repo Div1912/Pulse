@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 
 import { fail, upstreamDown } from '../http'
 
-import type { ChartRange, ChartResponse, TokenDetail } from '../api-types'
+import type { ChartRange, ChartResponse, TokenDetail, TokenImagesResponse } from '../api-types'
 import { buildChecklist } from '../rules/checklist'
 import { poolOhlcv, tokenInfo, tokenPools } from '../services/coingecko/rest'
 import { assess, num } from '../services/token-safety'
@@ -28,6 +28,21 @@ async function mainPool(mint: string) {
 }
 
 export const tokens = new Hono()
+
+/** Logos for up to 20 tokens from CoinGecko token info (cached 5 min). A token without one maps to null. */
+tokens.get('/tokens/images', async (c) => {
+  const mints = [...new Set((c.req.query('mints') ?? '').split(',').filter((m) => MINT.test(m)))].slice(0, 20)
+  const pairs = await Promise.all(
+    mints.map(async (mint) => {
+      try {
+        return [mint, (await tokenInfo(mint)).value.data.attributes.image_url ?? null] as const
+      } catch {
+        return [mint, null] as const
+      }
+    }),
+  )
+  return c.json({ images: Object.fromEntries(pairs) } satisfies TokenImagesResponse)
+})
 
 tokens.get('/tokens/:mint', async (c) => {
   const mint = c.req.param('mint')
