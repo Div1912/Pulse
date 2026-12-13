@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native'
 
 import { colors, radius, text } from '@/shared/tokens'
+import { GLASS_EDGE, GLASS_FILL, GlassFill } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
 export type Choice<T extends string | number | null> = { id: string; label: string; value: T }
@@ -27,8 +28,9 @@ export function ChoiceChips<T extends string | number | null>({
             onPress={() => onChange(choice.value)}
             style={{
               alignItems: 'center',
-              backgroundColor: selected ? colors.accentTint : colors.surface2,
-              borderColor: selected ? colors.accent : 'transparent',
+              backgroundColor: selected ? colors.accentTint : GLASS_FILL,
+              borderColor: selected ? colors.accent : GLASS_EDGE,
+              overflow: 'hidden',
               borderRadius: radius.chip,
               borderWidth: 1.5,
               height: 44,
@@ -36,6 +38,7 @@ export function ChoiceChips<T extends string | number | null>({
             }}
             wrapperStyle={{ flex: 1 }}
           >
+            <GlassFill strength={selected ? 0.1 : 0.16} />
             <Text style={[text.label, { color: selected ? colors.accent : colors.text }]}>{choice.label}</Text>
           </AppPressable>
         )

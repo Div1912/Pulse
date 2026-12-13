@@ -8,17 +8,19 @@ import { openDrawer } from '@/features/shell/drawer-store'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { Avatar } from '@/shared/ui/avatar'
+import { GLASS_EDGE, GLASS_FILL, GlassFill } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 import type { Href } from 'expo-router'
 
 const pill = {
   alignItems: 'center' as const,
-  backgroundColor: colors.surface2,
-  borderColor: colors.hairline,
+  backgroundColor: GLASS_FILL,
+  borderColor: GLASS_EDGE,
   borderRadius: radius.pill,
   borderWidth: 1,
   flexDirection: 'row' as const,
   height: 44,
+  overflow: 'hidden' as const,
 }
 
 function IconButton({ href, label, children }: { children: React.ReactNode; href: Href; label: string }) {
@@ -51,6 +53,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
         onPress={press}
         style={[pill, { gap: 8, paddingLeft: 4, paddingRight: 14 }]}
       >
+        <GlassFill blur />
         {connected ? (
           <>
             <Avatar name={name} size={36} />
@@ -68,6 +71,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
         )}
       </AppPressable>
       <View style={[pill, { paddingHorizontal: 4 }]}>
+        <GlassFill blur />
         <IconButton href={connected ? ROUTES.history : ROUTES.connect} label="History">
           <History color={colors.text} size={20} strokeWidth={1.8} />
         </IconButton>

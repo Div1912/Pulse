@@ -10,7 +10,17 @@ import { AppPressable } from '@/shared/ui/pressable'
 export function GroupCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View
-      style={[{ backgroundColor: colors.surface, borderRadius: radius.group, overflow: 'hidden', padding: 16 }, style]}
+      style={[
+        {
+          backgroundColor: 'rgba(28,28,30,0.82)',
+          borderColor: colors.hairline,
+          borderRadius: radius.group,
+          borderWidth: 1,
+          overflow: 'hidden',
+          padding: 16,
+        },
+        style,
+      ]}
     >
       {children}
     </View>
@@ -22,7 +32,7 @@ export function SectionHeading({ href, title }: { href?: Href; title: string }) 
   const router = useRouter()
   const heading = (
     <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 40 }}>
-      <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 21, lineHeight: 26 }}>{title}</Text>
+      <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 18, lineHeight: 23 }}>{title}</Text>
       {href ? <ChevronRight color={colors.textMuted} size={22} /> : null}
     </View>
   )

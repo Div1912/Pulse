@@ -16,6 +16,7 @@ import { kv } from '@/shared/storage'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { GLASS_EDGE, GLASS_FILL, GlassFill } from '@/shared/ui/glass'
 import { FloatingActions } from '@/shared/ui/floating-actions'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -36,16 +37,18 @@ function Tile({ Icon, label, onPress }: { Icon: LucideIcon; label: string; onPre
       <View
         style={{
           alignItems: 'center',
-          backgroundColor: colors.surface2,
-          borderColor: colors.hairline,
+          backgroundColor: GLASS_FILL,
+          borderColor: GLASS_EDGE,
           borderRadius: 22,
           borderWidth: 1,
-          height: 64,
+          height: 60,
           justifyContent: 'center',
-          width: 64,
+          overflow: 'hidden',
+          width: 60,
         }}
       >
-        <Icon color={colors.text} size={26} strokeWidth={1.7} />
+        <GlassFill blur strength={0.24} />
+        <Icon color={colors.text} size={24} strokeWidth={1.7} />
       </View>
       <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
     </AppPressable>
@@ -58,12 +61,16 @@ function Chip({ active, label, onPress }: { active: boolean; label: string; onPr
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={{
-        backgroundColor: active ? colors.text : colors.surface2,
+        backgroundColor: active ? colors.text : GLASS_FILL,
+        borderColor: active ? colors.text : GLASS_EDGE,
         borderRadius: radius.pill,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
+        borderWidth: 1,
+        overflow: 'hidden',
+        paddingHorizontal: 14,
+        paddingVertical: 7,
       }}
     >
+      {active ? null : <GlassFill />}
       <Text style={[text.label, { color: active ? colors.bg : colors.textMuted }]}>{label}</Text>
     </AppPressable>
   )
@@ -120,15 +127,17 @@ export function HomeFeature() {
   const wallet = session?.user.wallet ?? null
   const synced = session !== null && !session.user.local && isBackendConfigured
   const portfolio = usePortfolio(wallet)
-  const feed = useFeed('trending')
+  const topFeed = useFeed('top')
+  const trendFeed = useFeed('trending')
   const money = useMoney()
-  const [list, setList] = useState<'holdings' | 'trending'>('trending')
+  const [list, setList] = useState<'holdings' | 'top' | 'trending'>('top')
   const [promoGone, setPromoGone] = useState(kv.getBoolean(PROMO_KEY) === true)
 
   const data = portfolio.data
   const change = data?.change24hPct ?? null
   const up = (data?.change24hUsd ?? 0) >= 0
-  const shown = wallet !== null && list === 'holdings' ? 'holdings' : 'trending'
+  const shown = wallet !== null && list === 'holdings' ? 'holdings' : list === 'trending' ? 'trending' : 'top'
+  const feed = shown === 'trending' ? trendFeed : topFeed
 
   function dismissPromo() {
     kv.set(PROMO_KEY, true)
@@ -150,7 +159,7 @@ export function HomeFeature() {
         <View style={{ gap: 4, paddingTop: 8 }}>
           {wallet === null ? (
             <>
-              <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 30, lineHeight: 36 }}>
+              <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 26, lineHeight: 32 }}>
                 See your Solana holdings
               </Text>
               <Text style={[text.body, { color: colors.textMuted }]}>
@@ -163,7 +172,7 @@ export function HomeFeature() {
             </>
           ) : (
             <>
-              <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 46, lineHeight: 52 }]}>
+              <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 40, lineHeight: 46 }]}>
                 {data ? money(data.totalValueUsd) : '—'}
               </Text>
               <AppPressable
@@ -273,6 +282,7 @@ export function HomeFeature() {
               {wallet !== null ? (
                 <Chip active={shown === 'holdings'} label="Holdings" onPress={() => setList('holdings')} />
               ) : null}
+              <Chip active={shown === 'top'} label="Top" onPress={() => setList('top')} />
               <Chip active={shown === 'trending'} label="Trending" onPress={() => setList('trending')} />
             </View>
             {shown === 'holdings' ? (

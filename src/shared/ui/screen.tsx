@@ -3,6 +3,7 @@ import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, SCREEN_MARGIN, TAB_BAR_HEIGHT } from '@/shared/tokens'
+import { AppBackdrop } from '@/shared/ui/glass'
 
 /** Edge-to-edge screen: background runs behind the system bars; content is padded by the insets. */
 export function Screen({
@@ -24,6 +25,7 @@ export function Screen({
         style,
       ]}
     >
+      <AppBackdrop />
       {children}
     </View>
   )

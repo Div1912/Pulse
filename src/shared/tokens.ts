@@ -39,16 +39,16 @@ export const SCREEN_MARGIN = 20
 export const radius = { button: 16, card: 18, chip: 12, group: 24, pill: 999 } as const
 
 export const text = {
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 20 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22 },
-  button: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
-  caption: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 17 },
-  headline: { fontFamily: fonts.semibold, fontSize: 18, lineHeight: 24 },
-  heroSerif: { fontFamily: fonts.serif, fontSize: 48, lineHeight: 52 },
-  label: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18 },
-  micro: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14 },
-  title: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 28 },
-  titleXl: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 38 },
+  body: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 18 },
+  bodyStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  button: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 20 },
+  caption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
+  headline: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 21 },
+  heroSerif: { fontFamily: fonts.serif, fontSize: 42, lineHeight: 46 },
+  label: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 16 },
+  micro: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 13 },
+  title: { fontFamily: fonts.bold, fontSize: 19, lineHeight: 25 },
+  titleXl: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 33 },
 } as const
 
 export const tabular = { fontVariant: ['tabular-nums'] as ['tabular-nums'] }

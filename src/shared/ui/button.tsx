@@ -1,6 +1,7 @@
 import { ActivityIndicator, Text, type StyleProp, type ViewStyle } from 'react-native'
 
 import { colors, radius, text } from '@/shared/tokens'
+import { GLASS_EDGE, GLASS_FILL, GlassFill } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
 type ButtonProps = {
@@ -23,14 +24,18 @@ export function PrimaryButton({ disabled, label, loading, onPress, style }: Butt
         {
           alignItems: 'center',
           backgroundColor: colors.accent,
+          borderColor: 'rgba(255,255,255,0.35)',
           borderRadius: radius.button,
+          borderWidth: 1,
           height: 52,
           justifyContent: 'center',
           opacity: disabled && !loading ? 0.4 : 1,
+          overflow: 'hidden',
         },
         style,
       ]}
     >
+      <GlassFill strength={0.38} />
       {loading ? (
         <ActivityIndicator color={colors.accentInk} />
       ) : (
@@ -50,16 +55,19 @@ export function SecondaryButton({ disabled, label, onPress, style }: Omit<Button
       style={[
         {
           alignItems: 'center',
-          borderColor: colors.surface3,
+          backgroundColor: GLASS_FILL,
+          borderColor: GLASS_EDGE,
           borderRadius: radius.button,
           borderWidth: 1,
           height: 52,
           justifyContent: 'center',
           opacity: disabled ? 0.4 : 1,
+          overflow: 'hidden',
         },
         style,
       ]}
     >
+      <GlassFill />
       <Text style={[text.button, { color: colors.text }]}>{label}</Text>
     </AppPressable>
   )

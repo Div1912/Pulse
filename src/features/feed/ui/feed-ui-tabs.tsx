@@ -5,6 +5,7 @@ import { colors, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 
 const TABS: { id: FeedTab; label: string }[] = [
+  { id: 'top', label: 'Top' },
   { id: 'trending', label: 'Trending' },
   { id: 'new', label: 'New' },
   { id: 'smart', label: 'Smart money' },
@@ -13,7 +14,7 @@ const TABS: { id: FeedTab; label: string }[] = [
 /** Text tabs with an accent underline on the active one and a hairline under the row. */
 export function FeedTabs({ onChange, value }: { onChange: (tab: FeedTab) => void; value: FeedTab }) {
   return (
-    <View style={{ borderBottomColor: colors.hairline, borderBottomWidth: 1, flexDirection: 'row', gap: 24 }}>
+    <View style={{ borderBottomColor: colors.hairline, borderBottomWidth: 1, flexDirection: 'row', gap: 20 }}>
       {TABS.map((tab) => {
         const active = tab.id === value
         return (

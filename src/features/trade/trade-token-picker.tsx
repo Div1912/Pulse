@@ -4,6 +4,7 @@ import { FlatList, Modal, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useFeed } from '@/features/feed/data-access/use-feed'
+import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
 import { BASE58, USDC_MINT, WRAPPED_SOL, type TradeToken } from '@/features/trade/trade-token'
 import { formatTokenAmount, shortAddress } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
@@ -28,7 +29,9 @@ export function TradeTokenPicker({
 }) {
   const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
+  const top = useFeed('top')
   const trending = useFeed('trending')
+  const found = useTokenSearch(owned ? '' : query)
   const fresh = useFeed('new')
 
   const rows = useMemo<TradeToken[]>(() => {
@@ -38,7 +41,12 @@ export function TradeTokenPicker({
     else {
       const seen = new Set<string>()
       list = []
-      for (const card of [...(trending.data?.cards ?? []), ...(fresh.data?.cards ?? [])]) {
+      for (const card of [
+        ...found.cards,
+        ...(top.data?.cards ?? []),
+        ...(trending.data?.cards ?? []),
+        ...(fresh.data?.cards ?? []),
+      ]) {
         if (seen.has(card.mint) || card.mint === USDC_MINT || card.mint === WRAPPED_SOL) continue
         seen.add(card.mint)
         list.push({ balance: null, imageUrl: card.imageUrl, mint: card.mint, name: card.name, symbol: card.symbol })
@@ -49,7 +57,7 @@ export function TradeTokenPicker({
           (t) => t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.mint === query.trim(),
         )
       : list
-  }, [fresh.data, owned, query, trending.data])
+  }, [found.cards, fresh.data, owned, query, top.data, trending.data])
 
   const pasted = !owned && BASE58.test(query.trim()) && !rows.some((r) => r.mint === query.trim()) ? query.trim() : null
 

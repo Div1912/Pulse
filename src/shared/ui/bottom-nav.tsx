@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { GLASS_EDGE, GlassFill } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 import { colors, fonts, TAB_BAR_HEIGHT } from '@/shared/tokens'
 
@@ -26,7 +27,8 @@ export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) 
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]}>
-      <BlurView intensity={40} style={styles.bar} tint="dark">
+      <BlurView intensity={45} style={styles.bar} tint="dark">
+        <GlassFill strength={0.18} />
         {state.routes.map((route, index) => {
           const tab = TABS[route.name]
           if (!tab) return null
@@ -64,8 +66,8 @@ const BAR_HEIGHT = TAB_BAR_HEIGHT - 12
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: 'rgba(28,28,30,0.78)',
-    borderColor: colors.hairline,
+    backgroundColor: 'rgba(30,30,34,0.6)',
+    borderColor: GLASS_EDGE,
     borderRadius: 32,
     borderWidth: 1,
     flexDirection: 'row',
@@ -80,7 +82,7 @@ const styles = StyleSheet.create({
     height: BAR_HEIGHT - 10,
     justifyContent: 'center',
   },
-  itemActive: { backgroundColor: colors.surface3 },
+  itemActive: { backgroundColor: 'rgba(255,255,255,0.13)', borderColor: 'rgba(255,255,255,0.2)', borderWidth: 1 },
   itemWrap: { flex: 1 },
   label: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14 },
   wrap: { bottom: 0, left: 0, paddingHorizontal: 16, position: 'absolute', right: 0 },
