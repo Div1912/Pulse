@@ -1,0 +1,12 @@
+import { api } from '@/shared/api/client'
+import type { PredictCall, PredictDirection, PredictMe, PredictState, PredictTf } from '@/shared/api/types'
+
+export const fetchPredictState = (mint: string, tf: PredictTf, token: string | null) =>
+  api<PredictState>(`/predict/state?mint=${mint}&tf=${tf}`, { token })
+
+export const postCall = (
+  token: string,
+  body: { candleOpen: number; direction: PredictDirection; mint: string; tf: PredictTf },
+) => api<{ call: PredictCall }>('/predict', { body, method: 'POST', token })
+
+export const fetchPredictMe = (token: string) => api<PredictMe>('/predict/me', { token })
