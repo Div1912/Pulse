@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { env } from './env'
 import { alerts } from './routes/alerts'
 import { auth } from './routes/auth'
+import { exits } from './routes/exits'
 import { fx } from './routes/fx'
 import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
@@ -26,6 +27,7 @@ app.route('/', swap)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', fx)
+app.route('/', exits)
 app.route('/', predict)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))

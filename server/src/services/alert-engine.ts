@@ -1,3 +1,5 @@
+import { exitAlertText, hit } from '../rules/exits'
+import { activeExit, markHit } from './exit-store'
 import { buildAlert, inCooldown, MIN_HELD_USD, priceDrop } from '../rules/alerts'
 import { tokenPools, walletBalances } from './coingecko/rest'
 import { liquidityChange1h, recordLiquidity } from './liquidity-history'
@@ -21,6 +23,31 @@ async function checkUser(user: string) {
     if (price === null) continue
 
     recordPrice(b.address, price, now)
+
+    // Exit alerts fire once, at the price targets the person set; the sell itself is their tap.
+    const exit = activeExit(user, b.address)
+    const reached = exit ? hit({ slPriceUsd: exit.slPriceUsd, tpPriceUsd: exit.tpPriceUsd }, price) : null
+    if (exit && reached) {
+      markHit(user, b.address, reached)
+      const text = exitAlertText(reached, b.symbol, exit.tpPct, exit.slPct)
+      addAlert({
+        ...text,
+        at: now,
+        mint: b.address,
+        symbol: b.symbol,
+        type: reached === 'tp' ? 'take_profit' : 'stop_loss',
+        user,
+      })
+      const to = pushTokenOf(user)
+      if (to)
+        void sendPush({
+          body: text.caption,
+          categoryId: 'held_drop',
+          data: { mint: b.address, symbol: b.symbol },
+          title: text.title,
+          to,
+        })
+    }
     const drop = prefs.drop ? priceDrop(priceSamples(b.address), now) : null
 
     let pullPct: number | null = null
