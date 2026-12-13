@@ -93,3 +93,13 @@ Colour: <tokens used>
 Space:  margin 20, section gap 16–24, row height 72, radius 14/999
 Removed: <anything not in the reference that was left out>
 ```
+6. **New layout reference (D-24, 13 Dec 2026).** The owner replaced the layout reference with a
+   wallet app's Home, Markets, Trade and Portfolio screens plus its side drawer and a four-page
+   animated welcome. Pulse follows that *structure*: floating rounded bottom bar with a pill on
+   the current tab (Home · Markets · Trade · Portfolio · Alerts; Smart Money is reached from
+   Home and Markets), an account pill header with Predict / Look up / Alerts icons, a left
+   drawer, big rounded group cards with bold headings, and a keypad Trade screen. It does **not**
+   copy that app's artwork, logos, token icons, copy or promos, and it keeps Pulse's own palette
+   (`#131314`, one green accent) and Instrument Serif headlines. Features Pulse does not have
+   (perps, stocks, card, send, seed phrase) are left out instead of faked.
+

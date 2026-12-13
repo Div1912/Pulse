@@ -120,6 +120,16 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Watch-only: Look up any wallet, "Watch" saves it, saved wallets reopen with one tap (no wallet or sign-in needed)
 - Devnet/testnet switch: not built on purpose. CoinGecko data and Jupiter swaps exist only on mainnet, so a devnet Pulse would show empty screens
 
+## Extra: new layout (not in the plan, added 13 Dec at the owner's request, see UI_CONSTITUTION D-24)
+
+- [x] 🧪 Welcome: four swipe pages, each with its own looping animation drawn in code (tokens with safety labels, a price line reaching take-profit, candles with a "?" candle, a shield), thin progress bars on top, one fixed footer
+- [x] 🧪 Floating rounded bottom bar: Home · Markets · Trade · Portfolio · Alerts; header with the account pill (opens the drawer) and Predict / Look up / Alerts icons; left drawer with Manage, Practice mode, Notifications, Predict, Smart money, Look up
+- [x] 🧪 Home: balance and 1D move from the portfolio, quick tiles, Practice-mode nudge, Receive (shares your address), Holdings/Trending card
+- [x] 🧪 Markets: Trending / New / Smart money table (price and 1 h move, safety label, context line)
+- [x] 🧪 Trade: Buy or Sell with a token picker (feed list, paste an address, or your own tokens) and an amount keypad with MAX / 75% / 50% / CLEAR; Review opens the same real-quote review screen (Practice mode fills the practice book)
+- [x] 🧪 Portfolio: holdings and positions in rounded group cards
+- Left out on purpose (Pulse has no such feature): perps, stocks, commodities, card, scan and pay, send, seed phrase. They can be added later
+
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
