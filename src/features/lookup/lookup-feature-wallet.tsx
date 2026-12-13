@@ -1,22 +1,31 @@
+import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { ScrollView, Text, TextInput, View } from 'react-native'
+
+import { $watched, unwatch, watch } from '@/features/lookup/watched-store'
 
 import { PortfolioView } from '@/features/portfolio/portfolio-feature-view'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
-import { PrimaryButton } from '@/shared/ui/button'
+import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { shortAddress } from '@/shared/format'
+import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
-/** S15 Portfolio lookup: any Solana address, read-only. `.skr` names are not resolved yet. */
+/**
+ * S15 Portfolio lookup and watch-only: any Solana address, read-only. Saved wallets can be reopened with one tap, so
+ * holdings and profit screens can be checked on real data without connecting or funding a wallet.
+ */
 export function LookupFeatureWallet() {
   const router = useRouter()
   const [input, setInput] = useState('')
   const [address, setAddress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const watched = useStore($watched)
 
   function submit() {
     const value = input.trim()
@@ -64,11 +73,43 @@ export function LookupFeatureWallet() {
         />
         {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
         <PrimaryButton label="Look up" onPress={submit} />
+        {watched.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {watched.map((a) => (
+              <AppPressable
+                accessibilityLabel={`Open watched wallet ${shortAddress(a)}`}
+                key={a}
+                onPress={() => {
+                  setError(null)
+                  setInput(a)
+                  setAddress(a)
+                }}
+                style={{
+                  backgroundColor: a === address ? colors.accentTint : colors.surface,
+                  borderRadius: radius.button,
+                  justifyContent: 'center',
+                  minHeight: 40,
+                  paddingHorizontal: 14,
+                }}
+              >
+                <Text style={[text.label, { color: a === address ? colors.accent : colors.text }]}>
+                  {shortAddress(a)}
+                </Text>
+              </AppPressable>
+            ))}
+          </ScrollView>
+        ) : null}
       </View>
 
       {address ? (
         <View style={{ flex: 1, paddingTop: 16 }}>
-          <Text style={[text.micro, { color: colors.textFaint }]}>Read-only · no trading from here</Text>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.micro, { color: colors.textFaint }]}>Watch-only · no trading from here</Text>
+            <TextButton
+              label={watched.includes(address) ? 'Stop watching' : 'Watch'}
+              onPress={() => (watched.includes(address) ? unwatch(address) : watch(address))}
+            />
+          </View>
           <PortfolioView address={address} readOnly />
         </View>
       ) : null}
