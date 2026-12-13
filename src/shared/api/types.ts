@@ -205,7 +205,7 @@ export interface FollowsResponse {
   max: number
 }
 
-export type AlertType = 'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull'
+export type AlertType = 'held_drop' | 'liquidity_pull' | 'held_drop_liquidity_pull' | 'take_profit' | 'stop_loss'
 
 export interface AlertItem {
   id: string
@@ -289,4 +289,25 @@ export interface PredictCandles {
   /** Oldest first: [open time in seconds, open, high, low, close, volume]. Minutes without trades have no candle. */
   candles: [number, number, number, number, number, number][]
   updatedAt: string
+}
+
+/**
+ * Exit alerts (cut line A): Pulse watches the price and tells you when a target is hit, with Sell buttons.
+ * They are not on-chain orders: nothing sells by itself.
+ */
+export interface ExitAlert {
+  mint: string
+  symbol: string
+  /** Price when the exits were set. */
+  basePriceUsd: number
+  tpPct: number | null
+  slPct: number | null
+  tpPriceUsd: number | null
+  slPriceUsd: number | null
+  status: 'active' | 'tp_hit' | 'sl_hit'
+  createdAt: string
+}
+
+export interface ExitsResponse {
+  exits: ExitAlert[]
 }

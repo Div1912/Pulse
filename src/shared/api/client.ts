@@ -21,7 +21,7 @@ export async function api<T>(
   path: string,
   options: {
     body?: unknown
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     timeoutMs?: number
     token?: string | null
   } = {},
