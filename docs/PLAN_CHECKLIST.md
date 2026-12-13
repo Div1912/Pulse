@@ -117,7 +117,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
-- [x] 🧪 Database: Postgres (Supabase) tables `follows`, `push_tokens`, `alerts`, `alert_state` for push tokens, follows and alert state (changed rows upserted, removed rows deleted; old `kv` rows moved over on first start); users, exits, trades and predictions stay in `kv`. Needs the new SQL in `server/supabase.sql` run once
+- [x] 🧪 Database: Postgres (Supabase) tables `follows`, `push_tokens`, `alerts`, `alert_state` for push tokens, follows and alert state (changed rows upserted, removed rows deleted; old `kv` rows moved over on first start); users, exits, trades and predictions stay in `kv`. Tables created in the Pulse Supabase project (13 Dec); the server moves the old kv rows on its next start
 - [ ] ❌ Backend deployed on Railway or Render (now runs on the laptop over LAN `http://`)
 - [ ] 🟡 RPC: code ready for Helius (`HELIUS_API_KEY` → Helius mainnet URL) or QuickNode (`SOLANA_RPC_URL`), provider logged at start-up without the key. **Still on the public endpoint until you put a Helius/QuickNode key in `server/.env`** (your account)
 - [x] ✅ Firebase Cloud Messaging for push
