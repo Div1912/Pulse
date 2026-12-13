@@ -36,7 +36,8 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 - [ ] 🟡 **Changed (D-58):** TP / SL / trailing are server price **alerts** that open a ready sell. Plan: real **Jupiter Trigger API V2** orders (OCO TP+SL, trailing 50–9000 bps) that run while the app is closed
 - [ ] ❌ Jupiter Trigger V2: vault deposit + JWT sign-in, create OCO order, show it, cancel it, trailing order
-- [ ] ❌ TP/SL toggle **inside the buy screen** ("Buy $20 · TP/SL on", second signature right after the buy). Now set separately on the token / exits screen after buying
+- [x] 🧪 TP/SL or trailing stop chosen **inside the buy screen** (default TP +50% · SL −20%, button "Buy $20 · TP/SL on"), set right after the buy lands
+- [ ] ❌ Second wallet signature after the buy to create the on-chain Jupiter order (needs Trigger V2 above)
 - [x] ✅ Exits screen lists and cancels exits (S10)
 - [x] 🧪 Portfolio nudge "$X has no stop loss · Tap to set one"
 
@@ -121,7 +122,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## Screens (plan §05)
 
 - [x] ✅ 1 Live feed · 2 Token + buy (chart, safety, late meter, amounts) · 3 Follow wallets · 4 Live profit · Predict
-- [ ] 🟡 Token + buy: TP/SL switches and "App fee $0.00 / Buy $20 · TP/SL on" missing from the buy screen (see §3)
+- [x] 🧪 Token + buy: TP/SL choice and "Buy $20 · TP/SL on" on the buy review screen (see §3)
 - [x] 🧪 Portfolio: per-holding exits and "no stop loss" nudge (see §6)
 - [ ] ❌ Lock screen with action buttons (see §5)
 - [ ] ❌ Widget (see §6)

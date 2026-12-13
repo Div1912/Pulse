@@ -8,6 +8,8 @@ import { useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
+import { useExits } from '@/features/exits/data-access/use-exits'
+import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { executeSwap, requestOrder, requestSellOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
@@ -24,7 +26,7 @@ type Phase =
   | { kind: 'review' }
   | { kind: 'signing' }
   | { kind: 'sending' }
-  | { kind: 'done'; signature: string | null }
+  | { kind: 'done'; signature: string | null; exits: string | null }
   | { kind: 'failed'; message: string }
 
 const STALE_AFTER_MS = 10_000
@@ -33,6 +35,19 @@ const ASSETS: readonly Choice<'usdc' | 'sol'>[] = [
   { id: 'usdc', label: 'USDC', value: 'usdc' },
   { id: 'sol', label: 'SOL', value: 'sol' },
 ]
+
+/** Exits set with the buy (plan §04 #3): take-profit + stop-loss, or a trailing stop. */
+type ExitMode = 'off' | 'tpsl' | 'trail'
+const EXIT_MODES: readonly Choice<ExitMode>[] = [
+  { id: 'tpsl', label: 'TP + SL', value: 'tpsl' },
+  { id: 'trail', label: 'Trailing', value: 'trail' },
+  { id: 'off', label: 'Off', value: 'off' },
+]
+const pctChoices = (values: readonly number[], sign: string): readonly Choice<number>[] =>
+  values.map((n) => ({ id: String(n), label: `${sign}${n}%`, value: n }))
+const TP_CHOICES = pctChoices([25, 50, 100, 200], '+')
+const SL_CHOICES = pctChoices([10, 20, 30, 50], '−')
+const TRAIL_CHOICES = pctChoices([10, 15, 20, 30], '')
 
 const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
 
@@ -55,6 +70,12 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [phase, setPhase] = useState<Phase>({ kind: 'review' })
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const exits = useExits()
+  const [exitMode, setExitMode] = useState<ExitMode>('tpsl')
+  const [tpPct, setTpPct] = useState(50)
+  const [slPct, setSlPct] = useState(20)
+  const [trailPct, setTrailPct] = useState(15)
+  const withExits = side === 'buy' && exits.signedIn && exitMode !== 'off'
 
   const order = useQuery({
     enabled: taker !== null,
@@ -90,7 +111,18 @@ export function SwapFeatureReview(props: ReviewProps) {
       const result = await executeSwap({ requestId: data.requestId, signedTransaction: signed })
       if (result.status === 'success') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        setPhase({ kind: 'done', signature: result.signature })
+        let exitsSet: string | null = null
+        if (withExits) {
+          const levels =
+            exitMode === 'trail' ? { slPct: null, tpPct: null, trailPct } : { slPct, tpPct, trailPct: null }
+          try {
+            const saved = await exits.save.mutateAsync({ mint, ...levels })
+            exitsSet = exitText(saved.exits.find((e) => e.mint === mint && e.status === 'active') ?? null)
+          } catch {
+            exitsSet = 'Exits could not be set. Open the token to set them.'
+          }
+        }
+        setPhase({ exits: exitsSet, kind: 'done', signature: result.signature })
       } else {
         setPhase({ kind: 'failed', message: result.message ?? 'The swap did not go through.' })
       }
@@ -144,6 +176,9 @@ export function SwapFeatureReview(props: ReviewProps) {
                 ? phase.message
                 : ''}
           </Text>
+          {ok && phase.kind === 'done' && phase.exits ? (
+            <Text style={[text.bodyStrong, { color: colors.accent, textAlign: 'center' }]}>Exits: {phase.exits}</Text>
+          ) : null}
           {ok && phase.kind === 'done' && phase.signature ? (
             <TextButton
               label={`View transaction ${shortAddress(phase.signature, 6, 6)}`}
@@ -273,6 +308,33 @@ export function SwapFeatureReview(props: ReviewProps) {
               </>
             )}
 
+            {side === 'buy' && exits.signedIn ? (
+              <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 10, padding: 16 }}>
+                <Text style={[text.bodyStrong, { color: colors.text }]}>Exits with this buy</Text>
+                <ChoiceChips choices={EXIT_MODES} onChange={setExitMode} value={exitMode} />
+                {exitMode === 'tpsl' ? (
+                  <>
+                    <Text style={[text.caption, { color: colors.textMuted }]}>Take profit</Text>
+                    <ChoiceChips choices={TP_CHOICES} onChange={setTpPct} value={tpPct} />
+                    <Text style={[text.caption, { color: colors.textMuted }]}>Stop loss</Text>
+                    <ChoiceChips choices={SL_CHOICES} onChange={setSlPct} value={slPct} />
+                  </>
+                ) : exitMode === 'trail' ? (
+                  <>
+                    <Text style={[text.caption, { color: colors.textMuted }]}>
+                      Sell if it falls this far from its high
+                    </Text>
+                    <ChoiceChips choices={TRAIL_CHOICES} onChange={setTrailPct} value={trailPct} />
+                  </>
+                ) : null}
+                <Text style={[text.micro, { color: colors.textFaint }]}>
+                  {exitMode === 'off'
+                    ? 'No exits. You can set them later from the token.'
+                    : 'Pulse watches the price and alerts you with a ready sell when a level is hit. Measured from the price right after your buy.'}
+                </Text>
+              </View>
+            ) : null}
+
             <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
               <Row label="Jupiter fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
               <Row label="Pulse fee" value="$0.00" />
@@ -313,7 +375,9 @@ export function SwapFeatureReview(props: ReviewProps) {
                   : phase.kind === 'sending'
                     ? 'Sending…'
                     : side === 'buy'
-                      ? 'Confirm in wallet'
+                      ? withExits
+                        ? `Buy ${formatUsd(data.amountUsd)} · ${exitMode === 'trail' ? 'trailing stop on' : 'TP/SL on'}`
+                        : `Buy ${formatUsd(data.amountUsd)} · confirm in wallet`
                       : `Sell ${percent === 100 ? 'all' : `${percent}%`} · confirm in wallet`
               }
               loading={busy}
