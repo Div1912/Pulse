@@ -3,6 +3,7 @@ import type {
   PredictCall,
   PredictCandles,
   PredictDirection,
+  PredictLeaderboard,
   PredictMe,
   PredictState,
   PredictTf,
@@ -20,3 +21,5 @@ export const fetchPredictMe = (token: string) => api<PredictMe>('/predict/me', {
 
 export const fetchPredictCandles = (mint: string, tf: PredictTf) =>
   api<PredictCandles>(`/predict/candles?mint=${mint}&tf=${tf}`)
+
+export const fetchLeaderboard = (token: string | null) => api<PredictLeaderboard>('/predict/leaderboard', { token })

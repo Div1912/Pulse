@@ -47,7 +47,11 @@ export function PredictFeatureHub() {
       </View>
 
       <ScrollView contentContainerStyle={{ gap: 24, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-        <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}>
+        <AppPressable
+          accessibilityLabel="Open weekly leaderboard"
+          onPress={() => router.push(ROUTES.predictLeaderboard)}
+          style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}
+        >
           <Stat label="Streak" value={stats ? String(stats.streak) : '—'} />
           <Stat label="Points this week" value={stats ? String(stats.weekPoints) : '—'} />
           <Stat
@@ -55,7 +59,8 @@ export function PredictFeatureHub() {
             value={stats ? (stats.weekRank === null ? '—' : `#${stats.weekRank}`) : '—'}
             note={stats && stats.weekRank !== null ? `of ${stats.weekPlayers}` : null}
           />
-        </View>
+        </AppPressable>
+        <Text style={[text.caption, { color: colors.accent, marginTop: -16 }]}>See the weekly top 50</Text>
         {!wallet ? (
           <Text style={[text.caption, { color: colors.textMuted }]}>
             Connect your wallet to make calls and keep a streak.

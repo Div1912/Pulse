@@ -5,10 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { $session } from '@/features/auth/session-store'
 import {
   fetchPredictCandles,
+  fetchLeaderboard,
   fetchPredictMe,
   fetchPredictState,
   postCall,
 } from '@/features/predict/data-access/predict-api'
+import { previewLeaderboard } from '@/features/predict/data-access/leaderboard-preview'
 import type { PredictDirection, PredictState, PredictTf } from '@/shared/api/types'
 
 export function usePredict(mint: string, tf: PredictTf) {
@@ -82,3 +84,20 @@ export function usePredictMe() {
     staleTime: 15_000,
   })
 }
+
+const UI_PREVIEW = process.env.EXPO_PUBLIC_UI_PREVIEW === '1'
+
+/** Weekly top 50 and the user's own place. Public, but a signed-in user also gets their own entry. */
+export function useLeaderboard() {
+  const session = useStore($session)
+  const token = session && !session.user.local ? session.token : null
+  return useQuery({
+    queryFn: () => (UI_PREVIEW ? Promise.resolve(previewLeaderboard()) : fetchLeaderboard(token)),
+    queryKey: ['predict-leaderboard', token !== null, UI_PREVIEW],
+    refetchInterval: 60_000,
+    retry: 1,
+    staleTime: 30_000,
+  })
+}
+
+export const isUiPreview = UI_PREVIEW

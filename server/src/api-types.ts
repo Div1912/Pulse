@@ -346,3 +346,26 @@ export interface WalletProfile {
   holdings: Holding[] | null
   updatedAt: string
 }
+
+export interface PredictLeaderboardEntry {
+  rank: number
+  wallet: string
+  /** `.skr` name or CoinGecko label when known. */
+  label: string | null
+  /** Points earned this week (Monday 00:00 – Sunday 23:59 IST). */
+  points: number
+  /** Percent right over all settled calls this week; null with fewer than 10. */
+  accuracyPct: number | null
+  calls: number
+}
+
+/** T2 weekly leaderboard: top 50 and the signed-in user's own place. */
+export interface PredictLeaderboard {
+  /** Week bounds, ms epoch (IST week). */
+  weekStart: number
+  weekEnd: number
+  players: number
+  entries: PredictLeaderboardEntry[]
+  /** The signed-in user's entry, also when outside the top 50; null when signed out or with no points. */
+  me: PredictLeaderboardEntry | null
+}
