@@ -1,5 +1,5 @@
 import type { SolanaSignInInput, SolanaSignInOutput } from '@solana/wallet-standard-features'
-import { verifySignIn } from '@solana/wallet-standard-util'
+import { parseSignInMessageText, verifySignIn } from '@solana/wallet-standard-util'
 import { Hono } from 'hono'
 import { jwtVerify, SignJWT } from 'jose'
 import { randomBytes } from 'node:crypto'
@@ -20,6 +20,23 @@ const pending = new Map<string, { expiresAt: number; payload: SolanaSignInInput 
 function sweep() {
   const now = Date.now()
   for (const [nonce, entry] of pending) if (entry.expiresAt < now) pending.delete(nonce)
+}
+
+/** Why a sign-in failed, for the server log: which message fields differ from what was issued, and the raw text. */
+export function explainRejection(input: SolanaSignInInput, address: string, output: SolanaSignInOutput): string {
+  const text = new TextDecoder().decode(output.signedMessage)
+  const parsed = parseSignInMessageText(text)
+  if (!parsed) return `message did not parse as a sign-in message. text=${JSON.stringify(text.slice(0, 400))}`
+  const got: Record<string, unknown> = { ...parsed }
+  const expected: Record<string, unknown> = { ...input, address }
+  const diffs = Object.keys(got)
+    .concat(Object.keys(expected))
+    .filter((k, i, all) => all.indexOf(k) === i)
+    .filter((k) => JSON.stringify(got[k]) !== JSON.stringify(expected[k]))
+    .map((k) => `${k}: issued=${JSON.stringify(expected[k])} signed=${JSON.stringify(got[k])}`)
+  return diffs.length > 0
+    ? `fields differ -> ${diffs.join(' | ')}`
+    : 'fields match, so the signature bytes did not verify'
 }
 
 const isByteArray = (value: unknown, length?: number): value is number[] =>
@@ -107,7 +124,10 @@ auth.post('/auth/siws/verify', async (c) => {
   } catch {
     valid = false
   }
-  if (!valid) return fail(c, 401, 'bad_signature', 'Pulse could not verify that signature. Please try again.')
+  if (!valid) {
+    console.error('sign-in rejected:', explainRejection(entry.payload, body.address, output))
+    return fail(c, 401, 'bad_signature', 'Pulse could not verify that signature. Please try again.')
+  }
 
   const { isNew } = upsertUser(body.address)
   // Seeker bonus: Genesis Token (2x Predict points, badge) and the .skr name, checked on chain at every sign-in.
