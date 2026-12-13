@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 
-import { ChevronRight, Zap } from 'lucide-react-native'
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
@@ -13,14 +12,13 @@ import { PracticeBanner } from '@/features/practice/practice-banner'
 import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
-import { colors, radius, text } from '@/shared/tokens'
+import { colors, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { TextButton } from '@/shared/ui/button'
-import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
-/** T1 Discover: Trending / New / Smart money. Rows open the token screen once it exists (next screen). */
-export function FeedFeatureDiscover() {
+/** Markets tab: Trending / New / Smart money token lists. A row opens the token screen. */
+export function FeedFeatureMarkets() {
   const router = useRouter()
   const session = useStore($session)
   const [tab, setTab] = useState<FeedTab>('trending')
@@ -36,25 +34,11 @@ export function FeedFeatureDiscover() {
     <Screen tabbed>
       <AppHeader connected={signedIn} />
       <PracticeBanner />
-      <AppPressable
-        accessibilityLabel="Open Predict"
-        onPress={() => router.push(ROUTES.predictHub)}
-        style={{
-          alignItems: 'center',
-          backgroundColor: colors.surface,
-          borderRadius: radius.card,
-          flexDirection: 'row',
-          gap: 12,
-          marginBottom: 8,
-          minHeight: 52,
-          paddingHorizontal: 14,
-        }}
-      >
-        <Zap color={colors.accent} size={20} />
-        <Text style={[text.bodyStrong, { color: colors.text, flex: 1 }]}>Predict · call the next candle</Text>
-        <ChevronRight color={colors.textFaint} size={20} />
-      </AppPressable>
       <FeedTabs onChange={setTab} value={tab} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 4, paddingTop: 14 }}>
+        <Text style={[text.caption, { color: colors.textFaint }]}>Token</Text>
+        <Text style={[text.caption, { color: colors.textFaint }]}>Price / 1h</Text>
+      </View>
 
       <View style={{ flex: 1 }}>
         {feed.isPending ? (

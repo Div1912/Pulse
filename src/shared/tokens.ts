@@ -36,7 +36,7 @@ export const fonts = {
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 export const SCREEN_MARGIN = 20
 
-export const radius = { button: 16, card: 18, chip: 12, pill: 999 } as const
+export const radius = { button: 16, card: 18, chip: 12, group: 24, pill: 999 } as const
 
 export const text = {
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 20 },

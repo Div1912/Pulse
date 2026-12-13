@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur'
 import * as Haptics from 'expo-haptics'
-import { ArrowLeftRight, Bell, ChartLine, House, Users, Wallet, type LucideIcon } from 'lucide-react-native'
+import { ArrowLeftRight, Bell, ChartLine, House, Wallet, type LucideIcon } from 'lucide-react-native'
 import type { Tabs } from 'expo-router'
 import type { ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -17,7 +17,6 @@ const TABS: Record<string, { icon: LucideIcon; label: string }> = {
   discover: { icon: House, label: 'Home' },
   markets: { icon: ChartLine, label: 'Markets' },
   portfolio: { icon: Wallet, label: 'Portfolio' },
-  'smart-money': { icon: Users, label: 'Smart Money' },
   trade: { icon: ArrowLeftRight, label: 'Trade' },
 }
 

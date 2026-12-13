@@ -17,9 +17,10 @@ export default function TabsLayout() {
         tabBar={(props) => <BottomNav {...props} />}
       >
         <Tabs.Screen name="discover" />
-        <Tabs.Screen name="smart-money" />
+        <Tabs.Screen name="markets" />
         <Tabs.Screen name="portfolio" />
         <Tabs.Screen name="alerts" />
+        <Tabs.Screen name="smart-money" options={{ href: null }} />
       </Tabs>
       <AppDrawer />
     </View>

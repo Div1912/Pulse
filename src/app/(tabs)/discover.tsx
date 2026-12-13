@@ -1,5 +1,6 @@
-import { FeedFeatureDiscover } from '@/features/feed/feed-feature-discover'
+import { HomeFeature } from '@/features/home/home-feature'
 
-export default function Discover() {
-  return <FeedFeatureDiscover />
+/** The Home tab. (The route keeps the name "discover" because other screens link to it.) */
+export default function Home() {
+  return <HomeFeature />
 }

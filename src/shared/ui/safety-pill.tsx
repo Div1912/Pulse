@@ -11,7 +11,7 @@ const palette: Record<SafetyLabel, { bg: string; fg: string }> = {
   Unknown: { bg: colors.unknownBg, fg: colors.unknownFg },
 }
 
-export function SafetyPill({ label }: { label: SafetyLabel }) {
+export function SafetyPill({ compact = false, label }: { compact?: boolean; label: SafetyLabel }) {
   const { bg, fg } = palette[label]
   return (
     <View
@@ -19,11 +19,11 @@ export function SafetyPill({ label }: { label: SafetyLabel }) {
         alignSelf: 'flex-start',
         backgroundColor: bg,
         borderRadius: radius.pill,
-        paddingHorizontal: 12,
-        paddingVertical: 4,
+        paddingHorizontal: compact ? 8 : 12,
+        paddingVertical: compact ? 1 : 4,
       }}
     >
-      <Text style={[text.label, { color: fg }]}>{label}</Text>
+      <Text style={[compact ? text.micro : text.label, { color: fg }]}>{label}</Text>
     </View>
   )
 }

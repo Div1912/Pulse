@@ -10,7 +10,7 @@ import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 const LABELS: Record<ApiLabel, SafetyLabel> = { danger: 'Danger', risky: 'Risky', safe: 'Safe', unknown: 'Unknown' }
 
-/** One feed row: no card, hairline separator (reference panel 1). */
+/** One Markets row: logo · symbol + safety + context · price and 1 h move on the right. */
 export const FeedRow = memo(function FeedRow({
   card,
   onPress,
@@ -25,22 +25,15 @@ export const FeedRow = memo(function FeedRow({
     <AppPressable
       accessibilityLabel={`${card.symbol}, ${formatUsdPrice(card.priceUsd)}, ${LABELS[card.label]}`}
       onPress={() => onPress?.(card)}
-      style={{
-        alignItems: 'center',
-        borderBottomColor: colors.hairline,
-        borderBottomWidth: 1,
-        flexDirection: 'row',
-        gap: 14,
-        minHeight: 84,
-        paddingVertical: 14,
-      }}
+      style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 72, paddingVertical: 10 }}
     >
-      <TokenAvatar imageUrl={card.imageUrl} symbol={card.symbol} />
-      <View style={{ flex: 1, gap: 2 }}>
+      <TokenAvatar imageUrl={card.imageUrl} size={46} symbol={card.symbol} />
+      <View style={{ flex: 1, gap: 3 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
           <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, flexShrink: 1 }]}>
             {card.symbol}
           </Text>
+          <SafetyPill compact label={LABELS[card.label]} />
           {card.seeker ? (
             <View
               style={{ borderColor: colors.seeker, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 8 }}
@@ -49,14 +42,13 @@ export const FeedRow = memo(function FeedRow({
             </View>
           ) : null}
         </View>
-        <Text style={[text.body, tabular, { color: colors.textMuted }]}>{formatUsdPrice(card.priceUsd)}</Text>
         <Text numberOfLines={1} style={[text.caption, { color: colors.textFaint }]}>
           {card.context}
         </Text>
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 6 }}>
-        <Text style={[text.bodyStrong, tabular, { color: changeColor }]}>{formatChange(change)}</Text>
-        <SafetyPill label={LABELS[card.label]} />
+      <View style={{ alignItems: 'flex-end', gap: 3 }}>
+        <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{formatUsdPrice(card.priceUsd)}</Text>
+        <Text style={[text.caption, tabular, { color: changeColor }]}>{formatChange(change)}</Text>
       </View>
     </AppPressable>
   )
