@@ -44,7 +44,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## 4. Smart wallets with a late meter (plan §04 #4, §06)
 
 - [x] ✅ Wallets ranked from CoinGecko `top_traders` (labelled beta)
-- [ ] 🟡 Ranked by realized profit on today's trending tokens (`top_traders`). CoinGecko wallet PnL has no 30-day window (all-time only), so a true 30-day rank is not possible from it
+- [x] 🧪 Ranked by **real 30-day profit**: 25 candidate wallets from `top_traders` on trending tokens, each re-ranked by realized profit over the last 30 days from its own trades (`/onchain/networks/solana/wallets/{address}/trades`, `from`/`to` = 30 days, sales counted only against buys inside the window); falls back to top-traders profit if wallet trades are unavailable
 - [x] 🧪 Wallet profiles (followed wallets too) show all-time profit from `/onchain/wallets/{address}/pnl`
 - [x] ✅ Wallet profile (S12) with trades
 - [x] ✅ Follow up to 10 wallets
@@ -130,7 +130,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Lock screen with action buttons (see §5)
 - [x] 🧪 Widget (see §6)
 - [x] 🧪 Feed card line (§05 mock-up): Safe cards show the strongest real signal — "3 smart wallets in", "Whale bought 40 SOL" (biggest ≥ $5k buy in the last hour, from CoinGecko token trades), "Volume up 4x" (1 h volume vs 24 h hourly average), else buys/sells; Risky/Danger/Unknown show the reason ("Top 10 hold 58%")
-- [ ] 🟡 Smart wallets row (§05): plan "71% win · 212 trades"; built "Profit on N of M tokens"
+- [x] 🧪 Smart wallets row (§05): "71% win · 212 trades" from the same 30-day trades; wallet profile shows 30-day profit, win rate and trades
 - [ ] 🟡 Smart buy card (§05): plan buttons "Copy $20" + "Alert me"; built "Review $20 buy" only
 - [ ] 🟡 Predict screen (§05): plan shows "Weekly rank (Seeker) #N" and "Candles by CoinGecko" on the call screen; built shows rank only on the Predict hub and "Data by CoinGecko"
 - [ ] 🟡 Widget (§05): plan has an "Open" button; built opens Pulse on tap anywhere

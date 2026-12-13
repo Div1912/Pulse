@@ -76,7 +76,9 @@ export function SmartMoneyContent() {
             <Text style={[text.micro, { color: colors.textFaint }]}>beta</Text>
           </View>
           <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
-            Realized profit on today’s trending tokens
+            {wallets.some((w) => w.pnl30dUsd !== null)
+              ? 'Ranked by real 30-day profit'
+              : 'Realized profit on today’s trending tokens'}
           </Text>
           {wallets.length === 0 ? (
             <Text style={[text.body, { color: colors.textMuted, paddingVertical: 12 }]}>
@@ -86,14 +88,18 @@ export function SmartMoneyContent() {
             wallets.map((wallet, index) => (
               <WalletRow
                 address={wallet.address}
-                caption={`Profit on ${wallet.tokensInProfit} of ${wallet.tokensTraded} ${wallet.tokensTraded === 1 ? 'token' : 'tokens'}`}
+                caption={
+                  wallet.winPct !== null && wallet.trades30d !== null
+                    ? `${wallet.winPct}% win · ${wallet.trades30d} trades`
+                    : `Profit on ${wallet.tokensInProfit} of ${wallet.tokensTraded} ${wallet.tokensTraded === 1 ? 'token' : 'tokens'}`
+                }
                 following={following.has(wallet.address)}
                 key={wallet.address}
                 label={wallet.label}
                 onOpen={() => router.push(ROUTES.wallet(wallet.address))}
                 onToggle={() => onToggle(wallet.address)}
                 rank={index + 1}
-                value={`+${formatCompactUsd(wallet.realizedPnlUsd)}`}
+                value={`+${formatCompactUsd(wallet.pnl30dUsd ?? wallet.realizedPnlUsd)}`}
               />
             ))
           )}

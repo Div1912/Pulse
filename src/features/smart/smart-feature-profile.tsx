@@ -106,7 +106,22 @@ export function SmartFeatureProfile({ address }: { address: string }) {
             />
             <Stat label="Smart rank" value={data.rank === null ? '—' : `#${data.rank}`} />
           </View>
+          {data.pnl30dUsd !== null ? (
+            <View
+              style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}
+            >
+              <Stat
+                label="30-day profit"
+                value={`${data.pnl30dUsd >= 0 ? '+' : '−'}${formatCompactUsd(Math.abs(data.pnl30dUsd))}`}
+              />
+              <Stat label="Win rate" value={data.winPct === null ? '—' : `${data.winPct}%`} />
+              <Stat label="Trades (30 d)" value={String(data.trades30d ?? '—')} />
+            </View>
+          ) : null}
           <Text style={[text.caption, { color: colors.textMuted }]}>
+            {data.pnl30dUsd !== null
+              ? '30-day figures: realized profit from this wallet’s own trades (CoinGecko wallet trades). '
+              : ''}
             {data.pnl
               ? 'All-time profit on Solana (realized + unrealized) from CoinGecko wallet PnL.'
               : data.rank === null

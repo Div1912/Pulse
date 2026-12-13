@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { countHolders, rankWallets, type TokenTraders } from './smart-wallets'
+import { countHolders, rankBy30d, rankWallets, type TokenTraders } from './smart-wallets'
 
 const t = (mint: string, rows: [string, number | null, string | null][]): TokenTraders => ({
   mint,
@@ -69,5 +69,24 @@ describe('countHolders', () => {
     expect(counts.get('A')).toBe(1)
     expect(counts.get('B')).toBe(1)
     expect(counts.has('C')).toBe(false)
+  })
+})
+
+describe('rankBy30d', () => {
+  const w = (address: string, pnl30dUsd: number | null) => ({
+    address,
+    label: null,
+    pnl30dUsd,
+    realizedPnlUsd: 1,
+    tokensInProfit: 1,
+    tokensTraded: 1,
+    trades30d: null,
+    winPct: null,
+  })
+  it('ranks by 30-day profit and drops wallets in loss or without data', () => {
+    expect(rankBy30d([w('a', 10), w('b', 500), w('c', -5), w('d', null)]).map((x) => x.address)).toEqual(['b', 'a'])
+  })
+  it('keeps the top-traders order when no 30-day data could be read', () => {
+    expect(rankBy30d([w('a', null), w('b', null)]).map((x) => x.address)).toEqual(['a', 'b'])
   })
 })

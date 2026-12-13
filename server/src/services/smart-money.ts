@@ -1,6 +1,7 @@
 import type { HeldToken, Holding, SmartBuy, SmartMoneyResponse, WalletProfile, WalletTrade } from '../api-types'
 import { averageBuyPrice, latePct, soldShare, type Trade } from '../rules/late'
-import { countHolders, rankWallets, type TokenTraders } from '../rules/smart-wallets'
+import { countHolders, rankBy30d, rankWallets, type TokenTraders } from '../rules/smart-wallets'
+import { wallet30d } from '../rules/wallet-30d'
 import { FOLLOWED_BUY_WINDOW_MS, MIN_FOLLOWED_BUY_USD } from '../rules/alerts'
 import { profileTrades } from '../rules/wallet-profile'
 import { walletPnlTotals } from '../rules/holdings'
@@ -11,6 +12,7 @@ import {
   trendingPools,
   walletBalances,
   walletPnl,
+  walletTrades30d,
   type PoolAttributes,
 } from './coingecko/rest'
 import { assess, num } from './token-safety'
@@ -21,6 +23,8 @@ const MIN_LIQUIDITY = 100_000
 const MIN_VOLUME_24H = 50_000
 const MAX_TOKENS = 10
 const CACHE_MS = 15 * 60_000
+/** Wallets checked for 30-day profit before the top 10 are kept. */
+const CANDIDATES = 25
 
 let cache: { at: number; value: Ranking } | null = null
 let inflight: Promise<Ranking> | null = null
@@ -76,7 +80,24 @@ async function build(): Promise<Ranking> {
   )
   const checked = results.filter((r): r is TokenTraders => r !== null)
 
-  const ranked = rankWallets(checked)
+  // Candidates from top traders, then ranked by their real 30-day profit from their own trades.
+  const candidates = rankWallets(checked, CANDIDATES)
+  const now = Date.now()
+  for (let i = 0; i < candidates.length; i += 5) {
+    await Promise.all(
+      candidates.slice(i, i + 5).map(async (w) => {
+        try {
+          const stats = await stats30d(w.address, now)
+          w.pnl30dUsd = stats.pnlUsd
+          w.winPct = stats.winPct
+          w.trades30d = stats.trades
+        } catch {
+          // No 30-day data for this wallet (plan or endpoint); it can still rank on top-trader profit.
+        }
+      }),
+    )
+  }
+  const ranked = rankBy30d(candidates)
   // .skr name first (plan §07 Seeker bonus), then CoinGecko's label.
   await resolveSkrNames(ranked.map((w) => w.address))
   const wallets = ranked.map((w) => ({ ...w, label: skrNameOf(w.address) ?? w.label }))
@@ -101,6 +122,20 @@ async function build(): Promise<Ranking> {
   heldTokens.sort((a, b) => b.smartHolders - a.smartHolders)
 
   return { heldTokens, tokensChecked: checked.length, updatedAt: new Date().toISOString(), wallets }
+}
+
+/** A wallet's last 30 days (profit, win rate, trades) from its CoinGecko trades. Throws when unavailable. */
+async function stats30d(address: string, now: number) {
+  const rows = (await walletTrades30d(address)).value.flatMap(({ attributes: a }) => {
+    if (a.is_anomalous) return []
+    const volumeUsd = num(a.volume_in_usd)
+    const fromAmount = num(a.from_token_amount)
+    const toAmount = num(a.to_token_amount)
+    if (volumeUsd === null || fromAmount === null || toAmount === null) return []
+    const at = Date.parse(a.block_timestamp)
+    return [{ at, fromAmount, fromToken: a.from_token_address, toAmount, toToken: a.to_token_address, volumeUsd }]
+  })
+  return wallet30d(rows, now)
 }
 
 type Ranking = Omit<SmartMoneyResponse, 'recentBuys' | 'topPredictors'>
@@ -198,10 +233,11 @@ const PROFILE_TRADES = 15
 
 /** S12: one wallet's place in the ranking, its trades in the tracked tokens (24 h) and its biggest holdings. */
 export async function getWalletProfile(address: string): Promise<WalletProfile> {
-  const [base, , pnlRes] = await Promise.all([
+  const [base, , pnlRes, last30] = await Promise.all([
     ranking(),
     resolveSkrNames([address]),
     walletPnl(address).catch(() => null),
+    stats30d(address, Date.now()).catch(() => null),
   ])
   const index = base.wallets.findIndex((w) => w.address === address)
   const ranked = index >= 0 ? base.wallets[index] : null
@@ -267,7 +303,10 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
     label: skrNameOf(address) ?? ranked?.label ?? null,
     pnl: pnlRes ? walletPnlTotals(pnlRes.value.data.attributes) : null,
     rank: ranked ? index + 1 : null,
+    pnl30dUsd: last30?.pnlUsd ?? null,
     realizedPnlUsd: ranked?.realizedPnlUsd ?? null,
+    trades30d: last30?.trades ?? null,
+    winPct: last30?.winPct ?? null,
     tokensInProfit: ranked?.tokensInProfit ?? null,
     tokensTraded: ranked?.tokensTraded ?? null,
     trades: trades.slice(0, PROFILE_TRADES),

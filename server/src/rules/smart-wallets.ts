@@ -22,9 +22,12 @@ export function rankWallets(tokens: TokenTraders[], limit = 10): SmartWallet[] {
       const entry = byWallet.get(trader.address) ?? {
         address: trader.address,
         label: trader.label,
+        pnl30dUsd: null,
         realizedPnlUsd: 0,
         tokensInProfit: 0,
         tokensTraded: 0,
+        trades30d: null,
+        winPct: null,
       }
       entry.realizedPnlUsd += trader.realizedPnlUsd
       entry.tokensTraded += 1
@@ -50,4 +53,17 @@ export function countHolders(tokens: TokenTraders[], ranked: SmartWallet[]): Map
     if (holders > 0) counts.set(token.mint, holders)
   }
   return counts
+}
+
+/**
+ * Re-rank by real 30-day profit (plan §04 #4). Wallets whose 30-day trades could be read are ranked by it and kept only
+ * when in profit; if none could be read, the top-traders order stands.
+ */
+export function rankBy30d(wallets: SmartWallet[], limit = 10): SmartWallet[] {
+  const known = wallets.filter((w) => w.pnl30dUsd !== null)
+  if (known.length === 0) return wallets.slice(0, limit)
+  return known
+    .filter((w) => (w.pnl30dUsd ?? 0) > 0)
+    .sort((a, b) => (b.pnl30dUsd ?? 0) - (a.pnl30dUsd ?? 0))
+    .slice(0, limit)
 }

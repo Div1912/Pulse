@@ -203,6 +203,12 @@ export interface SmartWallet {
   realizedPnlUsd: number
   tokensTraded: number
   tokensInProfit: number
+  /** Realized profit over the last 30 days from the wallet's own trades (the ranking key); null when unavailable. */
+  pnl30dUsd: number | null
+  /** Share of tokens closed in profit over 30 days, whole percent; null with none closed. */
+  winPct: number | null
+  /** Buys and sells over the last 30 days. */
+  trades30d: number | null
 }
 
 export interface HeldToken {
@@ -405,6 +411,10 @@ export interface WalletProfile {
   /** Place in today's smart-wallet ranking (1 = best), or null when the wallet is not in it. */
   rank: number | null
   realizedPnlUsd: number | null
+  /** Last 30 days from the wallet's own trades; null when CoinGecko could not give them. */
+  pnl30dUsd: number | null
+  winPct: number | null
+  trades30d: number | null
   tokensTraded: number | null
   tokensInProfit: number | null
   /** Newest first, last 24 h, only in tokens the ranking tracks. */

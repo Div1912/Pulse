@@ -124,6 +124,21 @@ export interface TokenTradesResponse {
   }[]
 }
 
+export interface WalletTradesResponse {
+  data: {
+    attributes: {
+      block_timestamp: string
+      from_token_address: string
+      to_token_address: string
+      from_token_amount: string | null
+      to_token_amount: string | null
+      volume_in_usd: string | null
+      is_anomalous?: boolean
+    }
+  }[]
+  meta?: { next_cursor?: string | null }
+}
+
 export interface TokenInfoResponse {
   data: {
     attributes: {
@@ -145,6 +160,7 @@ const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
 const fxCache = new TtlCache<{ 'usd-coin'?: { inr?: number } }>(5 * 60_000)
 const solCache = new TtlCache<{ solana?: { usd?: number; usd_24h_change?: number } }>(30_000)
 const tradesCache = new TtlCache<TokenTradesResponse>(60_000)
+const walletTradesCache = new TtlCache<WalletTradesResponse['data']>(30 * 60_000)
 const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
 const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
@@ -247,6 +263,28 @@ export function topTraders(mint: string) {
 /** Last 300 trades of the past 24 h across all pools of a token (Analyst plan and above). */
 export function tokenTrades(mint: string) {
   return tradesCache.get(mint, () => cg<TokenTradesResponse>(`/onchain/networks/solana/tokens/${mint}/trades`))
+}
+
+/**
+ * A wallet's Solana trades over the last 30 days (the endpoint's longest window), up to 600, cached 30 min. Analyst
+ * plan and above.
+ */
+export function walletTrades30d(address: string) {
+  return walletTradesCache.get(address, async () => {
+    const to = Math.floor(Date.now() / 1000)
+    const from = to - 30 * 86_400
+    const out: WalletTradesResponse['data'] = []
+    let cursor: string | null | undefined
+    for (let page = 0; page < 2; page++) {
+      const res = await cg<WalletTradesResponse>(
+        `/onchain/networks/solana/wallets/${address}/trades?from=${from}&to=${to}&per_page=300${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      )
+      out.push(...res.data)
+      cursor = res.meta?.next_cursor
+      if (!cursor) break
+    }
+    return out
+  })
 }
 
 /** Rupees per USDC (≈ per US dollar), refreshed every 5 min (PRODUCT §7.8). */
