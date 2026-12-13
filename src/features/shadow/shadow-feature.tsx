@@ -50,15 +50,15 @@ function ReportCard({ r }: { r: ShadowReport }) {
   const cost = useCostText()
   const limitSub =
     r.limit.status === 'filled'
-      ? 'Price traded through it within 15 min'
+      ? 'The price traded through it within 15 min, so it could have filled (not confirmed)'
       : r.limit.status === 'not_filled'
-        ? 'Would not have filled; priced at market after 15 min'
+        ? 'The price never traded through it; priced with a Jupiter quote at 15 min'
         : r.limit.status === 'unknown'
           ? 'Not enough candle data to tell'
           : 'Waiting for the 15-minute window'
   const splitSub =
     r.split.status === 'done'
-      ? 'Both halves priced with real Jupiter quotes'
+      ? 'Estimated from Jupiter quotes taken then (quotes, not fills)'
       : r.split.status === 'missed'
         ? 'A quote could not be taken in time'
         : 'Second half is priced 5 min after the trade'
@@ -82,8 +82,8 @@ function ReportCard({ r }: { r: ShadowReport }) {
         <View style={{ backgroundColor: colors.accentTint, borderRadius: radius.chip, marginTop: 6, padding: 10 }}>
           <Text style={[text.caption, { color: colors.accent }]}>
             {r.best === 'market'
-              ? 'Your market order was the cheapest way this time.'
-              : `${METHOD[r.best]} would have saved ${money(r.savingUsd ?? 0)}.`}
+              ? 'By these estimates, your market order was the cheapest way this time.'
+              : `By these estimates, ${METHOD[r.best].toLowerCase()} could have cost ${money(r.savingUsd ?? 0)} less. Not a confirmed fill.`}
           </Text>
         </View>
       ) : !r.done ? (
@@ -126,8 +126,8 @@ export function ShadowFeature() {
     : data.method === null
       ? `${data.scored} of ${data.needed} trades scored. Pulse gives advice once ${data.needed} are in.`
       : data.method === 'market'
-        ? `On your last ${data.scored} trades, market orders were the cheapest way.`
-        : `On your last ${data.scored} trades, a ${METHOD[data.method].toLowerCase()} would have saved a median ${money(data.medianSavingUsd ?? 0)} per trade.`
+        ? `By these estimates, on your last ${data.scored} trades market orders were the cheapest way.`
+        : `By these estimates, on your last ${data.scored} trades a ${METHOD[data.method].toLowerCase()} could have saved a median ${money(data.medianSavingUsd ?? 0)} per trade. Estimates, not fills.`
 
   return (
     <Screen>
@@ -172,8 +172,9 @@ export function ShadowFeature() {
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
               <Text style={[text.body, { color: colors.textMuted }]}>
-                After each real swap, Pulse prices the same trade two other ways with real Jupiter quotes and CoinGecko
-                candles. Nothing extra is traded and your strategy stays yours.
+                After each real swap, Pulse estimates the same trade two other ways from Jupiter quotes and CoinGecko
+                candles. These are estimates, not fills: a quote is not a trade, and a candle passing a price does not
+                prove an order there would have filled. Nothing extra is traded.
               </Text>
               {advice ? (
                 <GroupCard style={{ gap: 6 }}>
@@ -181,7 +182,7 @@ export function ShadowFeature() {
                   <Text style={[text.body, { color: colors.text }]}>{advice}</Text>
                   {data?.limitFillPct !== null && data?.limitFillPct !== undefined ? (
                     <Text style={[text.caption, { color: colors.textMuted }]}>
-                      {`Limit orders would have filled on ${Math.round(data.limitFillPct)}% of your trades.`}
+                      {`The price traded through the limit on ${Math.round(data.limitFillPct)}% of your trades (a fill was possible, not confirmed).`}
                     </Text>
                   ) : null}
                 </GroupCard>

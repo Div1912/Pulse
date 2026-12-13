@@ -3,13 +3,13 @@
  * price at the moment the person confirmed (the arrival price).
  *
  * - Market: what they actually got.
- * - Limit: a Jupiter limit order 0.3% better than the arrival price, open for 15 minutes. It counts as filled only if
- *   a CoinGecko 1-minute candle traded strictly through the limit price. If it would not have filled, the person
+ * - Limit: a Jupiter limit order 0.3% better than the arrival price, open for 15 minutes. It counts as a possible fill
+ *   (never a confirmed one) only if a CoinGecko 1-minute candle traded strictly through the limit price. If it would not have filled, the person
  *   would have bought at market 15 minutes later, so that real quote is its cost.
  * - Split: half now and half 5 minutes later, both priced with real Jupiter quotes taken at those times.
  *
- * Positive cost = paid more than the arrival price was worth. Nothing here is a guess: a step without data is
- * reported as missing, never filled in.
+ * Positive cost = paid more than the arrival price was worth. Every alternative is an estimate from quotes and
+ * candles, not an execution, and the app labels it so. A step without data is reported as missing, never filled in.
  */
 
 export type Side = 'buy' | 'sell'
