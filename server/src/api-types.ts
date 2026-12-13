@@ -232,3 +232,54 @@ export interface FxResponse {
   inrPerUsd: number
   updatedAt: string
 }
+
+export type PredictTf = 1 | 5 | 10
+export type PredictDirection = 'up' | 'down'
+export type PredictOutcome = 'pending' | 'won' | 'lost' | 'void'
+
+export interface PredictCall {
+  id: string
+  mint: string
+  symbol: string
+  tf: PredictTf
+  direction: PredictDirection
+  /** Start of the candle that was called, ms epoch. */
+  candleOpen: number
+  outcome: PredictOutcome
+  /** Points earned (0 unless won). */
+  points: number
+  /** Why a call was voided, in plain words. */
+  note: string | null
+}
+
+export interface PredictState {
+  eligible: boolean
+  /** Plain-words reason when not eligible. */
+  reason: string | null
+  symbol: string
+  tf: PredictTf
+  /** Server clock: the app counts down from this, not from the phone's clock. */
+  serverNow: number
+  /** Start of the next candle (ms epoch) and the last moment a call is accepted for it. */
+  candleOpen: number
+  lockAt: number
+  /** Share of buyers among buyers + sellers in the last 5 min, or null with too few trades. */
+  buyersPct: number | null
+  /** The signed-in user's call for this candle, if any. */
+  myCall: PredictCall | null
+}
+
+export interface PredictAccuracy {
+  tf: PredictTf
+  correct: number
+  wrong: number
+  /** Percent right; null until 10 settled calls on this timeframe. */
+  pct: number | null
+}
+
+export interface PredictMe {
+  points: number
+  streak: number
+  accuracy: PredictAccuracy[]
+  recent: PredictCall[]
+}

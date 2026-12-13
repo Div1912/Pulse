@@ -1,0 +1,116 @@
+import { Hono } from 'hono'
+
+import type { PredictCall, PredictMe, PredictState, PredictTf } from '../api-types'
+import { fail, upstreamDown } from '../http'
+import { accuracyOf, canCall, lockAt, nextCandleOpen, streakOf, TIMEFRAMES } from '../rules/predict'
+import { predictMarket } from '../services/predict-market'
+import { addCall, callsOf, findCall, type StoredCall } from '../services/predict-store'
+import { walletFromRequest } from './auth'
+
+const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+const toCall = (c: StoredCall): PredictCall => ({
+  candleOpen: c.candleOpen,
+  direction: c.direction,
+  id: c.id,
+  mint: c.mint,
+  note: c.note,
+  outcome: c.outcome,
+  points: c.points,
+  symbol: c.symbol,
+  tf: c.tf,
+})
+
+const parseTf = (value: unknown): PredictTf | null => {
+  const n = Number(value)
+  return (TIMEFRAMES as number[]).includes(n) ? (n as PredictTf) : null
+}
+
+export const predict = new Hono()
+
+predict.get('/predict/state', async (c) => {
+  const mint = c.req.query('mint') ?? ''
+  const tf = parseTf(c.req.query('tf') ?? 5)
+  if (!MINT.test(mint) || tf === null) return fail(c, 400, 'bad_request', 'Choose a token and 1, 5 or 10 minutes.')
+
+  try {
+    const market = await predictMarket(mint)
+    if (!market) return fail(c, 404, 'not_found', 'No market found for this token.')
+    const now = Date.now()
+    const candleOpen = nextCandleOpen(now, tf)
+    const user = await walletFromRequest(c.req.header('authorization'))
+    const mine = user ? findCall(user, mint, tf, candleOpen) : null
+
+    return c.json({
+      buyersPct: market.buyersPct,
+      candleOpen,
+      eligible: market.eligible,
+      lockAt: lockAt(candleOpen),
+      myCall: mine ? toCall(mine) : null,
+      reason: market.reason,
+      serverNow: now,
+      symbol: market.symbol,
+      tf,
+    } satisfies PredictState)
+  } catch (error) {
+    console.error('predict state failed', error)
+    return upstreamDown(c)
+  }
+})
+
+predict.post('/predict', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to make a call.')
+  const body = (await c.req.json().catch(() => null)) as {
+    candleOpen?: unknown
+    direction?: unknown
+    mint?: unknown
+    tf?: unknown
+  } | null
+  const mint = typeof body?.mint === 'string' ? body.mint : ''
+  const tf = parseTf(body?.tf)
+  const direction = body?.direction === 'up' || body?.direction === 'down' ? body.direction : null
+  if (!MINT.test(mint) || tf === null || direction === null || typeof body?.candleOpen !== 'number') {
+    return fail(c, 400, 'bad_request', 'That call is not valid.')
+  }
+
+  try {
+    const now = Date.now()
+    const candleOpen = nextCandleOpen(now, tf)
+    // The server decides which candle this is; a stale screen is told to refresh.
+    if (body.candleOpen !== candleOpen) {
+      return fail(c, 409, 'stale', 'That candle has already started. Call the next one.')
+    }
+    if (!canCall(now, candleOpen)) {
+      return fail(c, 409, 'locked', 'Calls for this candle are closed. Call the next one.')
+    }
+    if (findCall(user, mint, tf, candleOpen)) {
+      return fail(c, 409, 'duplicate', 'You already made a call for this candle.')
+    }
+    const market = await predictMarket(mint)
+    if (!market) return fail(c, 404, 'not_found', 'No market found for this token.')
+    if (!market.eligible) return fail(c, 422, 'ineligible', market.reason ?? 'This token is not open for calls.')
+
+    const stored = addCall({ candleOpen, direction, mint, pool: market.pool, symbol: market.symbol, tf, user })
+    return c.json({ call: toCall(stored) })
+  } catch (error) {
+    console.error('predict failed', error)
+    return upstreamDown(c)
+  }
+})
+
+predict.get('/predict/me', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to see your calls.')
+  const mine = callsOf(user)
+  const settled = mine.filter((m) => m.outcome !== 'pending')
+  return c.json({
+    accuracy: accuracyOf(settled),
+    points: settled.reduce((sum, m) => sum + m.points, 0),
+    recent: [...mine]
+      .sort((a, b) => b.candleOpen - a.candleOpen)
+      .slice(0, 10)
+      .map(toCall),
+    streak: streakOf(settled),
+  } satisfies PredictMe)
+})

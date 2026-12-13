@@ -7,10 +7,12 @@ import { auth } from './routes/auth'
 import { fx } from './routes/fx'
 import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
+import { predict } from './routes/predict'
 import { smart } from './routes/smart'
 import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
+import { startPredictSettle } from './services/predict-settle'
 
 const app = new Hono()
 
@@ -24,7 +26,9 @@ app.route('/', swap)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', fx)
+app.route('/', predict)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))
 
 startAlertEngine()
+startPredictSettle()

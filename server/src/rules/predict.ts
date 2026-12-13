@@ -1,0 +1,70 @@
+import type { PredictAccuracy, PredictDirection, PredictOutcome, PredictTf } from '../api-types'
+
+/** PRODUCT §7.5. Candles align to UTC clock boundaries of their length. */
+export const TIMEFRAMES: PredictTf[] = [1, 5, 10]
+export const LOCK_BEFORE_MS = 10_000
+export const SETTLE_AFTER_MS = 60_000
+/** After this long past the candle close with no data, the call is voided as "data unavailable". */
+export const GIVE_UP_AFTER_MS = 10 * 60_000
+export const POINTS_PER_WIN = 10
+
+const tfMs = (tf: PredictTf) => tf * 60_000
+
+/** Start of the next candle that has not opened yet. */
+export function nextCandleOpen(now: number, tf: PredictTf): number {
+  return (Math.floor(now / tfMs(tf)) + 1) * tfMs(tf)
+}
+
+export const lockAt = (candleOpen: number) => candleOpen - LOCK_BEFORE_MS
+
+/** A call is accepted only up to 10 s before the candle opens. Server time only. */
+export const canCall = (now: number, candleOpen: number) => now <= lockAt(candleOpen)
+
+export const isDue = (now: number, candleOpen: number, tf: PredictTf) => now >= candleOpen + tfMs(tf) + SETTLE_AFTER_MS
+
+export const shouldGiveUp = (now: number, candleOpen: number, tf: PredictTf) =>
+  now >= candleOpen + tfMs(tf) + GIVE_UP_AFTER_MS
+
+/** close > open → up wins, close < open → down wins, equal → void (refund). */
+export function decide(open: number, close: number): PredictDirection | 'void' {
+  if (close > open) return 'up'
+  if (close < open) return 'down'
+  return 'void'
+}
+
+export function outcomeOf(called: PredictDirection, open: number, close: number): Exclude<PredictOutcome, 'pending'> {
+  const result = decide(open, close)
+  return result === 'void' ? 'void' : result === called ? 'won' : 'lost'
+}
+
+/** 10 points for a correct call, doubled for Seeker Genesis holders. Wrong or void earns nothing. */
+export const pointsFor = (outcome: PredictOutcome, isGenesis: boolean) =>
+  outcome === 'won' ? POINTS_PER_WIN * (isGenesis ? 2 : 1) : 0
+
+export interface SettledCall {
+  tf: PredictTf
+  outcome: PredictOutcome
+  points: number
+  candleOpen: number
+}
+
+/** Streak = consecutive wins, newest last. A loss resets it; a void leaves it unchanged. */
+export function streakOf(calls: SettledCall[]): number {
+  let streak = 0
+  for (const call of [...calls].sort((a, b) => a.candleOpen - b.candleOpen)) {
+    if (call.outcome === 'won') streak += 1
+    else if (call.outcome === 'lost') streak = 0
+  }
+  return streak
+}
+
+/** Accuracy per timeframe: correct ÷ (correct + wrong), shown only after 10 settled calls. */
+export function accuracyOf(calls: SettledCall[]): PredictAccuracy[] {
+  return TIMEFRAMES.map((tf) => {
+    const mine = calls.filter((c) => c.tf === tf)
+    const correct = mine.filter((c) => c.outcome === 'won').length
+    const wrong = mine.filter((c) => c.outcome === 'lost').length
+    const total = correct + wrong
+    return { correct, pct: total >= 10 ? Math.round((correct / total) * 100) : null, tf, wrong }
+  })
+}
