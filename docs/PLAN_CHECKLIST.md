@@ -144,7 +144,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 - [ ] ❌ Signed release APK (needs an `https` server first)
 - [ ] ❌ GitHub release with the APK, repo public
-- [ ] 🟡 README: written; still needs 2–4 screenshots, "How CoinGecko API is used", "How Solana Mobile is used", 2-minute judge path at the top
+- [ ] 🟡 README: 2-minute judge path at the top, "How CoinGecko API is used" (every endpoint and WebSocket), "How Solana Mobile is used", setup and `.env.example` done. **Still needs 2–4 real screenshots** from the phone (placeholder section is there)
 - [ ] ❌ 3-minute demo video (real alerts and real trades only)
 - [ ] ❌ Submit on Superteam Earn
 

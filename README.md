@@ -2,66 +2,109 @@
 
 **Trade Solana from your phone. Know first, exit first.**
 
-Pulse is an Android app for the Solana Seeker, built for the CoinGecko × Superteam India "Long Tail" hackathon. It
-helps a small trader decide whether a long-tail token is safe to buy, buy it with one tap, and get out in time when
-things go wrong. All market data comes from CoinGecko.
+Pulse is a native Android app for the Solana Seeker, built for the CoinGecko × Superteam India "Long Tail" hackathon.
+It helps a small trader see whether a long-tail token is safe, buy it with one tap with the exits already set, follow
+wallets that really make money, and get out in time when things go wrong. All market data comes from CoinGecko.
+
+## 2-minute judge path
+
+1. Install the APK (GitHub release) and tap **Connect**: Seeker ("Sign in with Seeker"), Fake Wallet or any Mobile
+   Wallet Adapter wallet (Phantom, Solflare). Sign in.
+2. Scroll the **live feed**: real Solana tokens with Safe / Risky / Danger / Unknown labels from CoinGecko data. No
+   funds needed.
+3. Open **Predict**, make a **1-minute call** on any token and get the result by push a minute later. No funds needed.
+4. Open **Smart wallets** and follow one; open **Portfolio → Look up any wallet** to see real profit read-only.
+5. Optional, with $2 of SOL: buy a Safe token with **TP/SL on**, then sell it. Signatures are shown on screen.
+
+## Screenshots
+
+<!-- 2–4 screenshots from a real phone: feed, token + buy, smart wallets, portfolio / widget -->
 
 ## What it does
 
-- **Discover:** trending and new Solana tokens, each with a plain-words safety label (Safe, Risky, Danger, Unknown)
-  worked out from CoinGecko pool and token data.
-- **Token screen:** live chart, safety checks, buy amount, and a smart-money row (which top wallets hold it and how
-  far above their entry the price is).
-- **Buy and sell:** Jupiter swaps. Pay with USDC or SOL. A calm receipt first, then your wallet signs. Pulse adds no
-  fee and never holds keys.
-- **Smart Money:** top wallets by realized profit, wallet profiles, follow up to 10 wallets.
-- **Alerts:** a held coin drops 15 % in 30 minutes, its liquidity is pulled, a followed wallet buys, a take-profit,
-  stop-loss or trailing-stop level is reached, and a 9:00 IST morning summary. Drop and liquidity alerts have Sell
-  half / Sell all buttons.
-- **Predict:** call whether the next 1, 5 or 10 minute candle closes up or down. Points only, weekly leaderboard,
-  nothing to buy and nothing to cash out.
-- **Portfolio and share card:** holdings and today's move in ₹ or $, positions from Pulse trades, a share card.
-- **Guest mode:** feed, token screens, smart wallets and read-only wallet lookup work without a wallet.
+| Feature                     | What the trader gets                                                                                                                                                         |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live feed with safety check | Trending, New and Smart-money tabs; 1 h move, a safety label and one line of why ("3 smart wallets in", "Whale bought 40 SOL", "Top 10 hold 58%"); SKR pinned with its label |
+| One-tap buy, no app fee     | $10 / $20 / $50 / Max, full cost before signing (price impact, network fee, Jupiter fee, Pulse fee $0); refused if Jupiter and CoinGecko prices differ by more than 3 %      |
+| Take-profit and stop-loss   | TP/SL or a trailing stop chosen in the buy screen, created as a real Jupiter Trigger V2 order (OCO or trailing) that runs while the app is closed                            |
+| Smart wallets + late meter  | Wallets ranked by real 30-day profit ("71% win · 212 trades"), follow up to 10, "you'd be 4% late" before every copy, warning when the wallet already sold half              |
+| Alerts with action buttons  | "−18% in 20 min, liquidity pulled", whale sells, followed-wallet buys; Sell half / Sell all and Buy $20 right on the lock-screen notification                                |
+| Live profit, widget, share  | Today's profit in ₹ or $, all-time profit from CoinGecko wallet PnL, a home / lock-screen widget, a share card image                                                         |
+| Predict 1, 5 or 10 minutes  | Up or down on the next candle of any healthy token; points, streak, accuracy and a weekly Seeker rank. Points only, never cashable                                           |
+
+## How CoinGecko API is used
+
+Without CoinGecko, Pulse has no feed, no safety check, no smart wallets, no profit and no alerts. The key lives only on
+the Pulse server; the app never sees it. "Data by CoinGecko" is shown on every data screen.
+
+| CoinGecko source (network `solana`)                          | What Pulse uses it for                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `/onchain/networks/{network}/trending_pools`, `/new_pools`   | Trending and New tabs (fallback when megafilter is not in the plan)                                    |
+| `/onchain/pools/megafilter`                                  | Filtering the feed by liquidity, age and holders                                                       |
+| `/onchain/networks/{network}/tokens/{address}/pools`         | Liquidity, volume, price change and buy/sell counts for the safety check; the pool used for each token |
+| `/onchain/networks/{network}/tokens/{address}/info`          | gt_score, holders and top-10 share, mint and freeze authority, honeypot flag                           |
+| `/onchain/networks/{network}/pools/{pool}/ohlcv/{timeframe}` | Token chart; settling every prediction from the closed candle                                          |
+| `/onchain/networks/{network}/tokens/{address}/top_traders`   | Finding wallets with real profit (beta)                                                                |
+| `/onchain/networks/{network}/wallets/{address}/trades`       | 30-day profit, win rate and trade count that rank smart wallets                                        |
+| `/onchain/networks/{network}/tokens/{address}/trades`        | New buys by followed wallets, their entry for the late meter, whale buys on feed cards                 |
+| `/onchain/wallets/{address}/pnl`                             | Real profit for followed wallets and for the trader's own wallet                                       |
+| `/onchain/wallets/{address}/balances`                        | The trader's holdings with USD values                                                                  |
+| `/simple/price?ids=usd-coin&vs_currencies=inr`, `ids=solana` | Profit in rupees; SOL value                                                                            |
+| WebSocket `OnchainSimpleTokenPrice`                          | Live price and liquidity for held tokens: drop and liquidity-pull alerts within seconds                |
+| WebSocket `OnchainTrade`                                     | Live trades on held pools (whale sells / buys) and followed-wallet buys the moment they land           |
+| WebSocket `OnchainOHLCV` (1m, 5m)                            | Live candles on the prediction screen                                                                  |
+| `/key`                                                       | Credit usage watched every 15 min; live streams pause near the monthly limit                           |
+
+Rules that keep the data honest: REST cached about 60 s; anything older than 5 minutes turns the safety label into
+"Unknown"; no invented numbers (missing data is shown as missing); top traders and holder data are labelled beta.
+
+## How Solana Mobile is used
+
+- **Mobile Wallet Adapter and Seeker Connect:** connect, Sign-in-with-Solana, and every buy, sell and order is signed in
+  the trader's own wallet. On a Seeker, "Sign in with Seeker" (Seeker Connect) does connect and sign-in in one launch.
+- **Seed Vault:** keys never leave the phone's secure wallet. The Pulse server holds no keys and cannot move funds.
+- **Seeker bonus:** `.skr` names shown for followed wallets, the trader card and the leaderboard; Genesis Token badge
+  and 2× prediction points (both checked on chain by the server); SKR pinned in the feed with its own safety label;
+  a weekly rank among Seeker owners.
+- **Phone-only features:** Sell / Buy buttons on lock-screen notifications, a home and lock-screen widget, biometric
+  signing in the wallet.
+- **Jupiter on mainnet:** Swap API V2 (`/order`, `/execute`) for buys, a higher priority fee on sells (shown before
+  signing), Trigger API V2 for take-profit / stop-loss and trailing-stop orders.
 
 ## How it is built
 
 ```
-app (Expo / React Native, Android)  ──►  server (Hono, Node)  ──►  CoinGecko, Jupiter, Solana RPC, Expo push
-        │                                      │
-        └── wallet signs via Mobile Wallet     └── JSON stores (users, follows, alerts, exits, trades, predictions)
-            Adapter (never leaves the phone)
+app (Expo / React Native, Android)  ──►  Pulse server (Hono, Node)  ──►  CoinGecko REST + WebSocket, Jupiter,
+        │                                      │                           Solana RPC (Helius / QuickNode), FCM
+        └── wallet signs via MWA /             └── Supabase Postgres (follows, push tokens, alert state, …)
+            Seeker Connect (never leaves the phone)
 ```
 
-- The app only talks to the Pulse server. The CoinGecko and Jupiter keys live on the server and are never in the app
-  or in git.
-- The server never holds a wallet key. Swaps are built by Jupiter and signed in the user's wallet.
-- Safety labels, price checks, alert rules and prediction settlement are pure functions in `server/src/rules`, each
-  with tests.
-
-CoinGecko endpoints used: trending and new pools, token info, token pools, pool OHLCV (minute, hour, day), token
-trades, top traders, wallet balances, and simple price (USDC to INR, SOL to USD). Wallet balances and top traders need
-a plan that includes the onchain wallet endpoints.
+Safety labels, price checks, the late meter, alert rules and prediction settlement are pure functions in
+`server/src/rules`, each with tests.
 
 ## Run it
 
-You need Node 22, an Android phone or emulator, and a development build (the app uses native modules, so Expo Go does
-not work).
+You need Node 22, an Android phone or emulator, and a development build (native modules, so Expo Go does not work).
 
 1. **Server**
 
    ```bash
    cd server
-   cp .env.example .env   # fill in COINGECKO_API_KEY, JWT_SECRET, JUPITER_API_KEY
+   cp .env.example .env   # COINGECKO_API_KEY, JWT_SECRET, JUPITER_API_KEY; optional HELIUS_API_KEY, Supabase, Firebase
    npm install
    npm run dev
    ```
 
+   With Supabase, run `server/supabase.sql` once in the Supabase SQL editor.
+
 2. **App**
 
    ```bash
-   cp .env.example .env   # set EXPO_PUBLIC_API_URL to the server (LAN IP in dev)
+   cp .env.example .env   # EXPO_PUBLIC_API_URL = the server
    npm install
-   npm run android
+   npx expo prebuild --clean --platform android
+   npx expo run:android
    ```
 
 3. **Checks**
@@ -71,24 +114,19 @@ not work).
    cd server && npm run typecheck && npm test
    ```
 
-Deploying the server and building the release APK: see [docs/RELEASE.md](docs/RELEASE.md).
+Deploying the server and building the release APK: [docs/RELEASE.md](docs/RELEASE.md). Plan vs build:
+[docs/PLAN_CHECKLIST.md](docs/PLAN_CHECKLIST.md).
 
 ## Things to know
 
-- **Exits are alerts, not on-chain orders.** Pulse checks the price about once a minute and tells you when a take-profit,
-  stop-loss or trailing-stop level is reached. It does not sell for you. See D-58 in `docs/PROGRESS.md`.
-- **Smart-money data is beta.** CoinGecko lists trades per token, so followed-wallet alerts only cover the tokens in the
-  smart-money ranking.
+- **Mainnet only.** A devnet wallet shows $0.
+- **Jupiter orders need $10.** Under that, Pulse watches the TP/SL levels and alerts you instead.
 - **Predictions are points only.** They cannot be bought, sold or cashed out.
 - **Not financial advice.** Safety labels are advice from public data, not a promise.
-
-## Docs
-
-`docs/PRODUCT.md` (screens and rules), `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION.md`, `docs/TESTING.md` (demo
-script and test plan), `docs/PROGRESS.md` (every decision, newest last), `docs/design/UI_CONSTITUTION.md`.
 
 ## Built with
 
 [Expo](https://expo.dev), [@solana/kit](https://www.solanakit.com/),
-[@wallet-ui/react-native-kit](https://wallet-ui.dev/), TanStack Query, Reanimated, [Hono](https://hono.dev). Data by
-[CoinGecko](https://www.coingecko.com). Swaps by [Jupiter](https://jup.ag).
+[@wallet-ui/react-native-kit](https://wallet-ui.dev/), Seeker Connect, TanStack Query, Reanimated,
+[Hono](https://hono.dev). Data by [CoinGecko](https://www.coingecko.com). Swaps and orders by
+[Jupiter](https://jup.ag).
