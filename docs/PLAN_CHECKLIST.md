@@ -114,6 +114,12 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ "Not financial advice" and "Data by CoinGecko" on data screens
 - [ ] 🧪 Secrets scan of the release APK: `npm run scan:apk -- path/to/app-release.apk` (key patterns + the exact values from `server/.env`, exits 1 on a hit; self-tested on a fake APK). **Run it on the real release APK**
 
+## Extra: test without real money (not in the plan, added 13 Dec)
+
+- [x] 🧪 Practice mode (Account → Practice mode): $1,000 practice book on the server; buy and sell quotes come from Jupiter's real mainnet route (no taker, nothing signed) and pass the same 3 % CoinGecko price check; positions valued at CoinGecko prices; practice trades never reach the real trade log, loss limit or leaderboards. Banner on Discover and Portfolio, "Practice ·" on the review and result screens, reset button. Server route tests with mocked Jupiter/CoinGecko
+- [x] 🧪 Watch-only: Look up any wallet, "Watch" saves it, saved wallets reopen with one tap (no wallet or sign-in needed)
+- Devnet/testnet switch: not built on purpose. CoinGecko data and Jupiter swaps exist only on mainnet, so a devnet Pulse would show empty screens
+
 ## Architecture (plan §08 stack)
 
 - [x] ✅ Expo React Native app, Hono TypeScript backend
@@ -152,7 +158,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 
 ## Known limits to fix or keep in mind
 
-- Pulse is mainnet only: a devnet wallet shows $0 by design.
+- Pulse is mainnet only: a devnet wallet shows $0 by design. Use Practice mode to test trades without real money.
 - MetaMask does not connect (not an MWA wallet). Use Phantom, Solflare or Seed Vault.
 - Supabase and Firebase have only been tested with mocks from the build sandbox.
 - Keys pasted in chat (CoinGecko, Supabase secret + DB password + service role, Firebase service account) must be rotated.
