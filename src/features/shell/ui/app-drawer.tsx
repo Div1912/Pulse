@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { $session, displayName } from '@/features/auth/session-store'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
-import { $drawerOpen, closeDrawer } from '@/features/shell/drawer-store'
+import { $drawerManage, $drawerOpen, closeDrawer, setDrawerManage } from '@/features/shell/drawer-store'
 import { isBackendConfigured } from '@/shared/api/client'
 import { shortAddress } from '@/shared/format'
 import { SPRING } from '@/shared/motion'
@@ -30,6 +30,8 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { Avatar } from '@/shared/ui/avatar'
 import { AppPressable } from '@/shared/ui/pressable'
+
+import { DrawerManage } from './drawer-manage'
 
 function Row({
   Icon,
@@ -69,6 +71,7 @@ export function AppDrawer() {
   const practiceOn = useStore($practiceOn)
   const panelWidth = Math.round(width * 0.82)
   const progress = useSharedValue(0)
+  const managing = useStore($drawerManage)
 
   useEffect(() => {
     progress.value = withSpring(open ? 1 : 0, SPRING)
@@ -105,6 +108,7 @@ export function AppDrawer() {
           haptic={false}
           onPress={closeDrawer}
           style={StyleSheet.absoluteFill}
+          wrapperStyle={StyleSheet.absoluteFill}
         >
           <View style={StyleSheet.absoluteFill} />
         </AppPressable>
@@ -127,7 +131,8 @@ export function AppDrawer() {
           panel,
         ]}
       >
-        {user ? (
+        {user && managing ? <DrawerManage onBack={() => setDrawerManage(false)} /> : null}
+        {user && managing ? null : user ? (
           <>
             <Avatar name={name} size={72} />
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, marginTop: 14 }}>
@@ -146,7 +151,7 @@ export function AppDrawer() {
               </View>
               <AppPressable
                 accessibilityLabel="Switch wallet"
-                onPress={() => go(ROUTES.account)}
+                onPress={() => setDrawerManage(true)}
                 style={{
                   backgroundColor: colors.surface2,
                   borderRadius: radius.pill,
@@ -159,7 +164,7 @@ export function AppDrawer() {
             </View>
 
             <Section>Account</Section>
-            <Row Icon={Settings} label="Manage" onPress={() => go(ROUTES.account)} />
+            <Row Icon={Settings} label="Manage" onPress={() => setDrawerManage(true)} />
             <Row
               Icon={FlaskConical}
               label="Practice mode"
@@ -179,18 +184,22 @@ export function AppDrawer() {
           <Text style={[text.titleXl, { color: colors.text }]}>Pulse</Text>
         )}
 
-        <Section>Explore</Section>
-        {user ? <Row Icon={Send} label="Send" onPress={() => go(ROUTES.send)} /> : null}
-        {user ? <Row Icon={QrCode} label="Receive · my QR" onPress={() => go(ROUTES.receive)} /> : null}
-        {user ? <Row Icon={ScanLine} label="Scan & Pay" onPress={() => go(ROUTES.scan)} /> : null}
-        <Row Icon={Zap} label="Predict" onPress={() => go(ROUTES.predictHub)} />
-        <Row Icon={Users} label="Smart money" onPress={() => go(ROUTES.smartMoney)} />
-        <Row Icon={Search} label="Look up a wallet" onPress={() => go(ROUTES.lookup)} />
+        {managing ? null : (
+          <>
+            <Section>Explore</Section>
+            {user ? <Row Icon={Send} label="Send" onPress={() => go(ROUTES.send)} /> : null}
+            {user ? <Row Icon={QrCode} label="Receive · my QR" onPress={() => go(ROUTES.receive)} /> : null}
+            {user ? <Row Icon={ScanLine} label="Scan & Pay" onPress={() => go(ROUTES.scan)} /> : null}
+            <Row Icon={Zap} label="Predict" onPress={() => go(ROUTES.predictHub)} />
+            <Row Icon={Users} label="Smart money" onPress={() => go(ROUTES.smartMoney)} />
+            <Row Icon={Search} label="Look up a wallet" onPress={() => go(ROUTES.lookup)} />
 
-        <View style={{ flex: 1 }} />
-        <Text style={[text.micro, { color: colors.textFaint }]}>
-          Market data by CoinGecko. Pulse never holds your keys. Not financial advice.
-        </Text>
+            <View style={{ flex: 1 }} />
+            <Text style={[text.micro, { color: colors.textFaint }]}>
+              Market data by CoinGecko. Pulse never holds your keys. Not financial advice.
+            </Text>
+          </>
+        )}
       </Animated.View>
     </View>
   )
