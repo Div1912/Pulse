@@ -6,12 +6,13 @@ import type { Holding, PortfolioResponse } from '../api-types'
 import { buildPositions } from '../rules/positions'
 import { tradesOf } from '../services/trade-store'
 import { walletFromRequest } from './auth'
-import { walletBalances } from '../services/coingecko/rest'
+import { mergeHoldings, solHolding, WRAPPED_SOL } from '../rules/holdings'
+import { solPriceUsd, walletBalances } from '../services/coingecko/rest'
+import { solBalanceLamports } from '../services/solana-rpc'
 import { num } from '../services/token-safety'
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const SETTLE_MS = 3 * 60_000
-const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 
 export const portfolio = new Hono()
 
@@ -23,22 +24,49 @@ portfolio.get('/portfolio/:address', async (c) => {
   const isOwner = (await walletFromRequest(c.req.header('authorization'))) === address
 
   try {
-    const res = await walletBalances(address)
-    const holdings: Holding[] = res.value.data.attributes.balances.flatMap((b) => {
-      const valueUsd = num(b.value_usd)
-      if (valueUsd === null || b.balance === null) return []
-      return [
-        {
-          balance: b.balance,
-          change24hPct: num(b.h24_price_change_percentage),
-          mint: b.token_type === 'native' ? WRAPPED_SOL : b.address,
-          name: b.name,
-          priceUsd: num(b.price_usd),
-          symbol: b.symbol,
-          valueUsd,
-        },
-      ]
-    })
+    // Tokens come from CoinGecko (priced pools only); SOL is read from the chain, so it shows even when CoinGecko's
+    // wallet list is empty, missing SOL, or not available on the plan.
+    const [balances, lamports, solPrice] = await Promise.allSettled([
+      walletBalances(address),
+      solBalanceLamports(address),
+      solPriceUsd(),
+    ])
+    if (balances.status === 'rejected' && lamports.status === 'rejected') throw balances.reason
+    if (balances.status === 'rejected') console.error('wallet balances failed', balances.reason)
+
+    const fromCoinGecko: Holding[] =
+      balances.status === 'fulfilled'
+        ? balances.value.value.data.attributes.balances.flatMap((b) => {
+            const valueUsd = num(b.value_usd)
+            if (valueUsd === null || b.balance === null) return []
+            return [
+              {
+                balance: b.balance,
+                change24hPct: num(b.h24_price_change_percentage),
+                mint: b.token_type === 'native' ? WRAPPED_SOL : b.address,
+                name: b.name,
+                priceUsd: num(b.price_usd),
+                symbol: b.symbol,
+                valueUsd,
+              },
+            ]
+          })
+        : []
+    const sol =
+      lamports.status === 'fulfilled' && solPrice.status === 'fulfilled' && solPrice.value.value.solana?.usd
+        ? solHolding(
+            lamports.value,
+            solPrice.value.value.solana.usd,
+            solPrice.value.value.solana.usd_24h_change ?? null,
+          )
+        : null
+    const holdings = mergeHoldings(fromCoinGecko, sol)
+    const note =
+      balances.status === 'rejected'
+        ? 'The token list is not available right now, so only SOL is shown.'
+        : lamports.status === 'rejected' || solPrice.status === 'rejected'
+          ? 'SOL could not be read right now, so it may be missing.'
+          : null
 
     const totalValueUsd = holdings.reduce((sum, h) => sum + h.valueUsd, 0)
     // Value a day ago for each holding = value / (1 + change). Holdings without a change figure are left out of the delta.
@@ -73,8 +101,9 @@ portfolio.get('/portfolio/:address', async (c) => {
       change24hPct: base > 0 ? (changeUsd / base) * 100 : null,
       change24hUsd: base > 0 ? changeUsd : null,
       holdings,
+      note,
       totalValueUsd,
-      updatedAt: new Date(res.at).toISOString(),
+      updatedAt: new Date().toISOString(),
     } satisfies PortfolioResponse)
   } catch (error) {
     console.error('portfolio failed', error)
