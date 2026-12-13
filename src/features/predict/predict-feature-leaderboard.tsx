@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
 import { ActivityIndicator, Text, View } from 'react-native'
 
-import { isUiPreview, useLeaderboard } from '@/features/predict/data-access/use-predict'
+import { useLeaderboard } from '@/features/predict/data-access/use-predict'
 import { ApiError } from '@/shared/api/client'
 import type { PredictLeaderboardEntry } from '@/shared/api/types'
 import { shortAddress } from '@/shared/format'
@@ -45,11 +45,6 @@ export function PredictFeatureLeaderboard() {
         </Centered>
       ) : (
         <>
-          {isUiPreview ? (
-            <Text style={[text.caption, { color: colors.riskyFg, paddingBottom: 4 }]}>
-              Preview data, not real players.
-            </Text>
-          ) : null}
           <Text style={[text.caption, { color: colors.textMuted, paddingBottom: 8 }]}>
             {day(data.weekStart)} – {day(data.weekEnd - 1)} · resets Monday 00:00 IST · {data.players}{' '}
             {data.players === 1 ? 'player' : 'players'}

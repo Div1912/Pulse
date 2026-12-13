@@ -1,16 +1,18 @@
 import { Hono } from 'hono'
 
-import type { PredictCall, PredictCandles, PredictMe, PredictState, PredictTf } from '../api-types'
+import type { PredictCall, PredictCandles, PredictLeaderboard, PredictMe, PredictState, PredictTf } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import {
   accuracyOf,
   canCall,
+  istWeekEnd,
   istWeekStart,
   lockAt,
   nextCandleOpen,
   streakOf,
   TIMEFRAMES,
   toTimeframe,
+  weeklyBoard,
   weeklyStanding,
 } from '../rules/predict'
 import { bestPool, liveCandles, predictMarket } from '../services/predict-market'
@@ -144,4 +146,29 @@ predict.get('/predict/me', async (c) => {
     weekPoints: week.points,
     weekRank: week.rank,
   } satisfies PredictMe)
+})
+
+const BOARD_SIZE = 50
+
+/** Weekly top 50. Public; a signed-in user also gets their own entry when it is outside the top 50. */
+predict.get('/predict/leaderboard', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  const weekStart = istWeekStart(Date.now())
+  const board = weeklyBoard(allCalls(), weekStart)
+  const toEntry = (r: (typeof board)[number]) => ({
+    accuracyPct: r.accuracyPct,
+    calls: r.calls,
+    label: null,
+    points: r.points,
+    rank: r.rank,
+    wallet: r.user,
+  })
+  const mine = user ? board.find((r) => r.user === user) : undefined
+  return c.json({
+    entries: board.slice(0, BOARD_SIZE).map(toEntry),
+    me: mine ? toEntry(mine) : null,
+    players: board.length,
+    weekEnd: istWeekEnd(Date.now()),
+    weekStart,
+  } satisfies PredictLeaderboard)
 })

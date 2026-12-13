@@ -134,3 +134,48 @@ export function weeklyStanding(calls: WeeklyCall[], user: string, weekStart: num
     rank: points > 0 ? 1 + ranked.filter((p) => p > points).length : null,
   }
 }
+
+export interface BoardCall extends WeeklyCall {
+  tf: PredictTf
+}
+
+export interface BoardRow {
+  user: string
+  rank: number
+  points: number
+  /** Percent right over won + lost calls this week; null with fewer than 10. */
+  accuracyPct: number | null
+  /** Settled calls this week, refunds included. */
+  calls: number
+}
+
+/** Everyone with points this week, best first. Ties share the better rank. */
+export function weeklyBoard(calls: BoardCall[], weekStart: number): BoardRow[] {
+  const byUser = new Map<string, { points: number; won: number; lost: number; calls: number }>()
+  for (const c of calls) {
+    if (c.outcome === 'pending' || c.candleOpen < weekStart || c.candleOpen >= weekStart + WEEK_MS) continue
+    const row = byUser.get(c.user) ?? { calls: 0, lost: 0, points: 0, won: 0 }
+    row.calls += 1
+    row.points += c.points
+    if (c.outcome === 'won') row.won += 1
+    if (c.outcome === 'lost') row.lost += 1
+    byUser.set(c.user, row)
+  }
+  const sorted = [...byUser.entries()]
+    .filter(([, r]) => r.points > 0)
+    .sort((a, b) => b[1].points - a[1].points || a[0].localeCompare(b[0]))
+  let rank = 0
+  let last = -1
+  return sorted.map(([user, r], i) => {
+    if (r.points !== last) rank = i + 1
+    last = r.points
+    const decided = r.won + r.lost
+    return {
+      accuracyPct: decided >= 10 ? Math.round((r.won / decided) * 100) : null,
+      calls: r.calls,
+      points: r.points,
+      rank,
+      user,
+    }
+  })
+}

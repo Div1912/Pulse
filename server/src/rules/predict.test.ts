@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   accuracyOf,
   istWeekStart,
+  weeklyBoard,
   weeklyStanding,
   canCall,
   decide,
@@ -156,5 +157,36 @@ describe('weeklyStanding', () => {
     expect(weeklyStanding(calls, 'b', start).rank).toBe(1)
     expect(weeklyStanding(calls, 'c', start).rank).toBe(3)
     expect(weeklyStanding(calls, 'z', start)).toEqual({ players: 3, points: 0, rank: null })
+  })
+})
+
+describe('weeklyBoard', () => {
+  const start = Date.UTC(2026, 11, 6, 18, 30)
+  const mk = (user: string, outcome: 'won' | 'lost' | 'void' | 'pending', n = 1) =>
+    Array.from({ length: n }, (_, i) => ({
+      candleOpen: start + 1000 + i,
+      outcome,
+      points: outcome === 'won' ? 10 : 0,
+      tf: 5 as const,
+      user,
+    }))
+
+  it('orders by points, shares ties, drops zero-point players and pending calls', () => {
+    const board = weeklyBoard(
+      [...mk('a', 'won', 3), ...mk('b', 'won', 3), ...mk('c', 'won', 1), ...mk('d', 'lost', 4), ...mk('e', 'pending')],
+      start,
+    )
+    expect(board.map((r) => [r.user, r.rank, r.points])).toEqual([
+      ['a', 1, 30],
+      ['b', 1, 30],
+      ['c', 3, 10],
+    ])
+  })
+
+  it('shows accuracy only after 10 decided calls and counts refunds as calls', () => {
+    const few = weeklyBoard([...mk('a', 'won', 4), ...mk('a', 'void', 2)], start)[0]
+    expect(few).toMatchObject({ accuracyPct: null, calls: 6 })
+    const many = weeklyBoard([...mk('a', 'won', 8), ...mk('a', 'lost', 2)], start)[0]
+    expect(many?.accuracyPct).toBe(80)
   })
 })
