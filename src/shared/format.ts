@@ -37,3 +37,17 @@ export function formatCompactUsd(n: number | null) {
   if (n >= 1_000) return `$${Math.round(n / 1_000)}k`
   return `$${Math.round(n)}`
 }
+
+/** Display-only token amount from the exact decimal string (no float maths): grouped integer, trimmed fraction. */
+export function formatTokenAmount(balance: string) {
+  const [whole = '0', fraction = ''] = balance.split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  const digits = whole === '0' ? 6 : whole.length >= 4 ? 2 : 4
+  const trimmed = fraction.slice(0, digits).replace(/0+$/, '')
+  return trimmed ? `${grouped}.${trimmed}` : grouped
+}
+
+/** "$1,234.56" for balances and PnL; sign handled by the caller. */
+export function formatUsd(n: number) {
+  return `$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
+}

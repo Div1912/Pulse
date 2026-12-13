@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/shared/ui/coming-soon'
+import { PortfolioFeatureHome } from '@/features/portfolio/portfolio-feature-home'
 
 export default function Portfolio() {
-  return <ComingSoon blurb="Your holdings and exits, coming soon." title="Portfolio" />
+  return <PortfolioFeatureHome />
 }

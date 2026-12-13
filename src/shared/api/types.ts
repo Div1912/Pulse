@@ -68,3 +68,25 @@ export interface ChartResponse {
   candles: [number, number, number, number, number, number][]
   updatedAt: string
 }
+
+export interface Holding {
+  /** Token mint; native SOL is reported as wrapped SOL so it opens the same token screen. */
+  mint: string
+  symbol: string
+  name: string
+  /** Full-precision amount as text (never parse it for maths). */
+  balance: string
+  priceUsd: number | null
+  valueUsd: number
+  change24hPct: number | null
+}
+
+export interface PortfolioResponse {
+  address: string
+  totalValueUsd: number
+  /** Value change over 24 h, derived from each holding's own 24 h price change. */
+  change24hUsd: number | null
+  change24hPct: number | null
+  holdings: Holding[]
+  updatedAt: string
+}

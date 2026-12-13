@@ -108,4 +108,6 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ✂️ cut (say which cut li
 - D-36: chart ranges are 1h/4h/1d/7d/30d (minute×1, minute×5, minute×15, hour×1, hour×4 candles). The header change % is computed from the drawn candles.
 - D-37: token screen's Review buy is disabled with an honest caption until the swap flow (S6) exists; TP/SL rows, contract copy and the late meter come with later steps.
 - **13 Dec ~16:00** — P4 step 7: token screen (header, price + range change, line chart, stats card with expandable safety checklist, buy amount chips), `GET /tokens/:mint` and `/tokens/:mint/ohlcv`, checklist rules + tests (23 server tests pass).
+- D-38: Portfolio (T4) shows wallet holdings from CoinGecko `/onchain/wallets/{address}/balances` (needs an Analyst-or-above key; dust under $0.01 hidden). Pulse positions with TP/SL and the "Today" PnL come with the trade flow. 24 h change is derived from each holding's own 24 h price change.
+- **13 Dec ~16:30** — CI green on f508bfe. P4 step 8: Portfolio screen + `GET /portfolio/:address`. Local check recipe (the VM mount is slow): copy the project without node_modules to /tmp, `npm ci`, then `tsc`, `lint:check`, `format:check` there.
 

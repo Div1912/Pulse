@@ -72,6 +72,24 @@ export interface OhlcvResponse {
   data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } }
 }
 
+export interface WalletBalancesResponse {
+  data: {
+    attributes: {
+      total_value_usd: string | null
+      balances: {
+        address: string
+        token_type: 'native' | 'spl' | 'erc20'
+        name: string
+        symbol: string
+        balance: string | null
+        price_usd: string | null
+        value_usd: string | null
+        h24_price_change_percentage: string | null
+      }[]
+    }
+  }
+}
+
 export interface TokenInfoResponse {
   data: {
     attributes: {
@@ -90,6 +108,7 @@ export interface TokenInfoResponse {
 const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
 const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
+const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
 const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
 
 export function trendingPools() {
@@ -116,6 +135,15 @@ export function poolOhlcv(pool: string, timeframe: 'minute' | 'hour' | 'day', ag
   return ohlcvCache.get(key, () =>
     cg<OhlcvResponse>(
       `/onchain/networks/solana/pools/${pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd`,
+    ),
+  )
+}
+
+/** Holdings worth at least a cent. Needs a plan that includes the wallet endpoints (Analyst and above). */
+export function walletBalances(address: string) {
+  return balancesCache.get(address, () =>
+    cg<WalletBalancesResponse>(
+      `/onchain/wallets/${address}/balances?networks=solana&value_usd_min=0.01&sort=value_usd_desc&per_page=50`,
     ),
   )
 }
