@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
+import { Search, Share2 } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
@@ -21,7 +22,25 @@ export function PortfolioFeatureHome() {
   const practice = usePracticeActive()
 
   return (
-    <Screen tabbed>
+    <Screen
+      floating={
+        wallet !== null && !practice ? (
+          <FloatingActions
+            primary={{
+              icon: <Share2 color={colors.accentInk} size={17} strokeWidth={2.1} />,
+              label: 'Share card',
+              onPress: () => router.push(ROUTES.share),
+            }}
+            secondary={{
+              icon: <Search color={colors.text} size={17} strokeWidth={2} />,
+              label: 'Look up',
+              onPress: () => router.push(ROUTES.lookup),
+            }}
+          />
+        ) : undefined
+      }
+      tabbed
+    >
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
 
@@ -41,15 +60,9 @@ export function PortfolioFeatureHome() {
           <PracticePortfolio />
         </View>
       ) : (
-        <>
-          <View style={{ flex: 1 }}>
-            <PortfolioView address={wallet} />
-          </View>
-          <FloatingActions
-            primary={{ label: 'Share today’s card', onPress: () => router.push(ROUTES.share) }}
-            secondary={{ label: 'Look up', onPress: () => router.push(ROUTES.lookup) }}
-          />
-        </>
+        <View style={{ flex: 1 }}>
+          <PortfolioView address={wallet} />
+        </View>
       )}
     </Screen>
   )

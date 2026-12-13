@@ -2,13 +2,13 @@ import { useStore } from '@nanostores/react'
 import { useRouter, type Href } from 'expo-router'
 import {
   Bell,
+  ChartCandlestick,
   ChevronRight,
   Copy,
   QrCode,
   ScanLine,
   FlaskConical,
   Ghost,
-  ChartCandlestick,
   History as HistoryIcon,
   Search,
   Send,
@@ -31,6 +31,7 @@ import { SPRING } from '@/shared/motion'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { Avatar } from '@/shared/ui/avatar'
+import { glass, Sheen } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
 import { DrawerManage } from './drawer-manage'
@@ -118,11 +119,12 @@ export function AppDrawer() {
       <Animated.View
         style={[
           {
-            backgroundColor: colors.bg,
-            borderRightColor: colors.hairline,
+            backgroundColor: glass.fillModal,
+            borderRightColor: glass.edge,
             borderRightWidth: 1,
             bottom: 0,
             left: 0,
+            overflow: 'hidden',
             paddingBottom: insets.bottom + 16,
             paddingHorizontal: 24,
             paddingTop: insets.top + 24,
@@ -130,9 +132,11 @@ export function AppDrawer() {
             top: 0,
             width: panelWidth,
           },
+          glass.shadow,
           panel,
         ]}
       >
+        <Sheen strength={0.18} />
         {user && managing ? <DrawerManage onBack={() => setDrawerManage(false)} /> : null}
         {user && managing ? null : user ? (
           <>

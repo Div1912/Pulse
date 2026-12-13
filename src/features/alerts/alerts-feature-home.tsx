@@ -1,17 +1,19 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
+import { BellRing, ShieldCheck } from 'lucide-react-native'
 import { ActivityIndicator, Alert, Text, View } from 'react-native'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
 import { AlertRow } from '@/features/alerts/ui/alerts-ui-row'
 import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
-import { colors, radius, text } from '@/shared/tokens'
+import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { glass, GlassSurface } from '@/shared/ui/glass'
 import { Screen } from '@/shared/ui/screen'
 
-/** T5 Alerts inbox: the last 7 days, newest first. Sell buttons arrive with the sell flow. */
+/** T5 Alerts inbox: frosted notification cards with glowing status indicators. */
 export function AlertsFeatureHome() {
   const router = useRouter()
   const { query, readAll, signedIn, turnOn } = useAlerts()
@@ -27,8 +29,26 @@ export function AlertsFeatureHome() {
   return (
     <Screen tabbed>
       <AppHeader connected={signedIn} />
-      <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 }}>
-        <Text style={[text.title, { color: colors.text }]}>Alerts</Text>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <Text style={[text.title, { color: colors.text }]}>Alerts</Text>
+          {data?.enabled && data.unread > 0 ? (
+            <View
+              style={{
+                backgroundColor: colors.accentTint,
+                borderColor: 'rgba(97,238,129,0.34)',
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                paddingHorizontal: 9,
+                paddingVertical: 2,
+              }}
+            >
+              <Text style={[text.micro, tabular, { color: colors.accent, fontFamily: fonts.bold }]}>
+                {data.unread} new
+              </Text>
+            </View>
+          ) : null}
+        </View>
         {data?.enabled && data.unread > 0 ? (
           <TextButton label="Mark all read" onPress={() => readAll.mutate()} />
         ) : null}
@@ -36,13 +56,30 @@ export function AlertsFeatureHome() {
 
       {!signedIn ? (
         <Centered>
-          <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Connect to get alerts</Text>
-          <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-            We tell you when a coin you hold drops, its liquidity is pulled, or a wallet you follow buys.
-          </Text>
-          <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
-            <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
-          </View>
+          <GlassSurface radius={24} style={{ alignItems: 'center', gap: 10, padding: 22 }}>
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: glass.fillQuiet,
+                borderColor: glass.edge,
+                borderRadius: 18,
+                borderWidth: 1,
+                height: 52,
+                justifyContent: 'center',
+                width: 52,
+              }}
+            >
+              <BellRing color={colors.accent} size={24} />
+            </View>
+            <Text style={[text.headline, { color: colors.text, textAlign: 'center' }]}>Real-time on-chain radar</Text>
+            <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+              Get notified when a coin you hold drops sharply, pool liquidity is pulled, or a smart wallet you follow
+              enters.
+            </Text>
+            <View style={{ alignSelf: 'stretch', paddingTop: 6 }}>
+              <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
+            </View>
+          </GlassSurface>
         </Centered>
       ) : query.isPending ? (
         <Centered>
@@ -57,33 +94,48 @@ export function AlertsFeatureHome() {
           <TextButton label="Try again" onPress={() => void query.refetch()} />
         </Centered>
       ) : !data.enabled ? (
-        <View style={{ paddingTop: 16 }}>
-          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 8, padding: 20 }}>
+        <View style={{ paddingTop: 12 }}>
+          <GlassSurface radius={24} style={{ gap: 12, padding: 20 }}>
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.accentTint,
+                borderColor: 'rgba(97,238,129,0.3)',
+                borderRadius: 16,
+                borderWidth: 1,
+                height: 46,
+                justifyContent: 'center',
+                width: 46,
+              }}
+            >
+              <ShieldCheck color={colors.accent} size={22} />
+            </View>
             <Text style={[text.headline, { color: colors.text }]}>Know before it dumps</Text>
             <Text style={[text.body, { color: colors.textMuted }]}>
               Get an alert when a coin you hold falls 15% in 30 minutes, or when its pool liquidity drops 30% in an
               hour. Follow a smart wallet and we tell you when it buys $500 or more.
             </Text>
-            <View style={{ marginTop: 8 }}>
+            <View style={{ paddingTop: 4 }}>
               <PrimaryButton label="Turn on alerts" loading={turnOn.isPending} onPress={onTurnOn} />
             </View>
-          </View>
+          </GlassSurface>
         </View>
       ) : (
         <FlashList
-          contentContainerStyle={{ paddingTop: 8 }}
+          contentContainerStyle={{ paddingBottom: 112, paddingTop: 6 }}
           data={data.alerts}
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
-            <View style={{ gap: 6, paddingTop: 48 }}>
-              <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>No alerts this week</Text>
+            <GlassSurface radius={24} style={{ gap: 6, marginTop: 24, padding: 24 }}>
+              <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>All clear this week</Text>
               <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-                We check the coins you hold every minute and will show anything unusual here.
+                We monitor your holdings every minute and surface unusual drops, liquidity pulls, or smart-wallet buys
+                here.
               </Text>
-            </View>
+            </GlassSurface>
           }
           ListFooterComponent={
-            <Text style={[text.micro, { color: colors.textFaint, paddingTop: 16, textAlign: 'center' }]}>
+            <Text style={[text.micro, { color: colors.textFaint, paddingTop: 14, textAlign: 'center' }]}>
               Data by CoinGecko
             </Text>
           }

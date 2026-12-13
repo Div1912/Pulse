@@ -15,6 +15,7 @@ import { formatChange, formatUsdPrice } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
+import { GlassSurface } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
@@ -100,19 +101,21 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
           <TokenPosition token={token.data} />
           <TokenSmart mint={token.data.mint} />
           <TokenBuy token={token.data} />
-          <AppPressable
-            accessibilityLabel="Predict the next candle"
-            onPress={() => router.push(ROUTES.predict(token.data.mint, token.data.symbol))}
+          <GlassSurface
+            radius={20}
             style={{
-              backgroundColor: colors.surface,
-              borderRadius: radius.card,
-              gap: 2,
               padding: 16,
             }}
           >
-            <Text style={[text.bodyStrong, { color: colors.text }]}>Predict the next candle</Text>
-            <Text style={[text.caption, { color: colors.textMuted }]}>Free. Points only, nothing to buy.</Text>
-          </AppPressable>
+            <AppPressable
+              accessibilityLabel="Predict the next candle"
+              onPress={() => router.push(ROUTES.predict(token.data.mint, token.data.symbol))}
+              style={{ gap: 3 }}
+            >
+              <Text style={[text.bodyStrong, { color: colors.text }]}>Predict the next candle</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Free · Points only, nothing to buy.</Text>
+            </AppPressable>
+          </GlassSurface>
 
           <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
             Data by CoinGecko ·{' '}

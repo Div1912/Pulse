@@ -1,12 +1,12 @@
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 
 import { colors, radius, text } from '@/shared/tokens'
-import { GLASS_EDGE, GLASS_FILL, GlassFill } from '@/shared/ui/glass'
+import { glass, GlassCluster, GlassFill, hasNativeLiquidGlass } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
 export type Choice<T extends string | number | null> = { id: string; label: string; value: T }
 
-/** Equal-width chip row. Selected = accent outline on the accent tint (same as the buy-amount chips). */
+/** Equal-width chip row matching the mockup: active = solid Pulse accent + dark ink; inactive = frosted glass. */
 export function ChoiceChips<T extends string | number | null>({
   choices,
   onChange,
@@ -16,8 +16,10 @@ export function ChoiceChips<T extends string | number | null>({
   onChange: (value: T) => void
   value: T
 }) {
+  const nativeLiquid = hasNativeLiquidGlass()
+
   return (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
+    <GlassCluster spacing={8} style={{ flexDirection: 'row', gap: 8 }}>
       {choices.map((choice) => {
         const selected = choice.value === value
         return (
@@ -28,21 +30,23 @@ export function ChoiceChips<T extends string | number | null>({
             onPress={() => onChange(choice.value)}
             style={{
               alignItems: 'center',
-              backgroundColor: selected ? colors.accentTint : GLASS_FILL,
-              borderColor: selected ? colors.accent : GLASS_EDGE,
-              overflow: 'hidden',
+              backgroundColor: selected ? colors.accent : nativeLiquid ? 'transparent' : glass.fillCard,
+              borderColor: selected ? colors.accent : nativeLiquid ? 'transparent' : glass.edgeSubtle,
               borderRadius: radius.chip,
-              borderWidth: 1.5,
+              borderWidth: selected ? 1 : nativeLiquid ? 0 : 1,
               height: 44,
               justifyContent: 'center',
+              overflow: 'hidden',
             }}
             wrapperStyle={{ flex: 1 }}
           >
-            <GlassFill strength={selected ? 0.1 : 0.16} />
-            <Text style={[text.label, { color: selected ? colors.accent : colors.text }]}>{choice.label}</Text>
+            {selected ? null : (
+              <GlassFill blur={nativeLiquid} glassEffectStyle="clear" interactive strength={0.16} />
+            )}
+            <Text style={[text.label, { color: selected ? colors.accentInk : colors.text }]}>{choice.label}</Text>
           </AppPressable>
         )
       })}
-    </View>
+    </GlassCluster>
   )
 }

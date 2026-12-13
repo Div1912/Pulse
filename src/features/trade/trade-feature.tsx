@@ -1,23 +1,27 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ArrowUpDown, ChevronDown } from 'lucide-react-native'
+import { ArrowUpDown, ChartLine, ChevronDown, Zap } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { $session } from '@/features/auth/session-store'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { usePracticeActive, usePracticeBook } from '@/features/practice/use-practice'
+import { useChart, useToken } from '@/features/token/data-access/use-token'
 import { amountOf, pressKey, shareOf } from '@/features/trade/keypad-input'
 import { TradeKeypad, type Shortcut } from '@/features/trade/trade-keypad'
 import { USDC_MINT, WRAPPED_SOL, type TradeToken } from '@/features/trade/trade-token'
 import { useTokenImages } from '@/features/trade/use-token-images'
 import { TradeTokenPicker } from '@/features/trade/trade-token-picker'
-import { formatTokenAmount, formatUsd } from '@/shared/format'
+import { formatChange, formatTokenAmount, formatUsd, formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { colors, fonts, radius, TAB_BAR_HEIGHT, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton } from '@/shared/ui/button'
+import { GLASS_EDGE, GLASS_FILL, glass, GlassFill, GlassSurface, Sheen } from '@/shared/ui/glass'
+import { LineChart } from '@/shared/ui/line-chart'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
@@ -32,46 +36,119 @@ function TokenChip({ label, onPress, token }: { label?: string; onPress?: () => 
       accessibilityLabel={token ? `Token ${token.symbol}` : (label ?? 'Select token')}
       disabled={!onPress}
       onPress={onPress}
-      style={{
-        alignItems: 'center',
-        backgroundColor: colors.surface2,
-        borderRadius: radius.pill,
-        flexDirection: 'row',
-        gap: 8,
-        height: 48,
-        paddingLeft: 6,
-        paddingRight: onPress ? 12 : 16,
-      }}
+      style={[
+        {
+          alignItems: 'center',
+          backgroundColor: GLASS_FILL,
+          borderColor: GLASS_EDGE,
+          borderRadius: radius.pill,
+          borderWidth: 1,
+          flexDirection: 'row',
+          gap: 8,
+          height: 46,
+          overflow: 'hidden',
+          paddingLeft: token ? 5 : 14,
+          paddingRight: onPress ? 12 : 16,
+        },
+        glass.shadow,
+      ]}
     >
-      {token ? (
-        <TokenAvatar imageUrl={token.imageUrl} size={36} symbol={token.symbol} />
-      ) : (
-        <View style={{ width: 8 }} />
-      )}
+      <GlassFill blur />
+      {token ? <TokenAvatar imageUrl={token.imageUrl} size={34} symbol={token.symbol} /> : null}
       <Text style={[text.bodyStrong, { color: colors.text }]}>{token ? token.symbol : (label ?? 'Select token')}</Text>
-      {onPress ? <ChevronDown color={colors.textMuted} size={18} /> : null}
+      {onPress ? <ChevronDown color={colors.textMuted} size={17} /> : null}
     </AppPressable>
   )
 }
 
-function Card({ children, title, trailing }: { children: React.ReactNode; title: string; trailing?: React.ReactNode }) {
+function OrderPanel({
+  accentEdge,
+  children,
+  title,
+  trailing,
+}: {
+  accentEdge?: string
+  children: React.ReactNode
+  title: string
+  trailing?: React.ReactNode
+}) {
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 12, padding: 16 }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 24 }}>
-        <Text style={[text.bodyStrong, { color: colors.text }]}>{title}</Text>
+    <GlassSurface
+      radius={24}
+      style={{
+        borderColor: accentEdge ?? glass.edge,
+        gap: 10,
+        padding: 16,
+      }}
+    >
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 22 }}>
+        <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.7 }]}>{title.toUpperCase()}</Text>
         {trailing}
       </View>
       {children}
-    </View>
+    </GlassSurface>
+  )
+}
+
+/** Live 1h terminal chart strip for the currently selected token. */
+function TradePairChart({ mint, onOpen, symbol }: { mint: string; onOpen: () => void; symbol: string }) {
+  const detail = useToken(mint)
+  const chart = useChart(mint, '1h')
+  const closes = chart.data?.candles.map((c) => c[4]) ?? []
+  const times = chart.data?.candles.map((c) => c[0]) ?? []
+  const change = detail.data?.change1hPct ?? null
+  const up = (change ?? 0) >= 0
+  const lineColor = up ? colors.up : colors.down
+
+  return (
+    <GlassSurface radius={20} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
+      <AppPressable
+        accessibilityLabel={`Open ${symbol} full chart`}
+        onPress={onOpen}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <ChartLine color={colors.cyan} size={13} />
+            <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>{symbol} / USD · 1H</Text>
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+            <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>
+              {detail.data ? formatUsdPrice(detail.data.priceUsd) : '—'}
+            </Text>
+            {change !== null ? (
+              <View
+                style={{
+                  backgroundColor: up ? colors.upTint : colors.downTint,
+                  borderRadius: radius.pill,
+                  paddingHorizontal: 7,
+                  paddingVertical: 1.5,
+                }}
+              >
+                <Text style={[text.micro, tabular, { color: lineColor, fontFamily: fonts.semibold }]}>
+                  {formatChange(change)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        {closes.length >= 2 ? (
+          <View style={{ height: 38, width: 96 }}>
+            <LineChart color={lineColor} times={times} values={closes} />
+          </View>
+        ) : null}
+      </AppPressable>
+    </GlassSurface>
   )
 }
 
 /**
- * Trade tab: swap USDC for a token (Buy) or a token for USDC (Sell). Pick the token, type or tap the amount, then
- * Review. The review screen shows the real Jupiter quote, and fills a practice book when Practice mode is on.
+ * Trade tab: futuristic Web3 swap terminal with live 1h pair preview, Buy/Sell glass panels,
+ * tactile keypad, and real Jupiter quote review.
  */
 export function TradeFeature() {
   const router = useRouter()
+  const insets = useSafeAreaInsets()
   const wallet = useStore($session)?.user.wallet ?? null
   const practice = usePracticeActive()
   const book = usePracticeBook()
@@ -132,10 +209,15 @@ export function TradeFeature() {
     (!practice || usdBalance === null || amount <= usdBalance)
   const sellOk = side === 'sell' && token !== null
 
-  function flip() {
-    setSide((s) => (s === 'buy' ? 'sell' : 'buy'))
+  function selectSide(next: 'buy' | 'sell') {
+    if (next === side) return
+    setSide(next)
     setToken(null)
     setTyped('')
+  }
+
+  function flip() {
+    selectSide(side === 'buy' ? 'sell' : 'buy')
   }
 
   function onShortcut(shortcut: Shortcut) {
@@ -172,26 +254,116 @@ export function TradeFeature() {
       <PracticeBanner />
       <ScrollView
         bounces={false}
-        contentContainerStyle={{ flexGrow: 1, gap: 12, paddingBottom: 8 }}
+        contentContainerStyle={{ flexGrow: 1, gap: 10, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 14, paddingTop: 4 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 22 }}>
-          <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 19 }}>Swap</Text>
-          <AppPressable accessibilityLabel="Open Predict" onPress={() => router.push(ROUTES.predictHub)}>
-            <Text style={{ color: colors.textMuted, fontFamily: fonts.bold, fontSize: 19 }}>Predict</Text>
-          </AppPressable>
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View
+            style={{
+              backgroundColor: glass.fillCard,
+              borderColor: glass.edgeSubtle,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              flexDirection: 'row',
+              overflow: 'hidden',
+              padding: 3,
+            }}
+          >
+            <Sheen strength={0.14} />
+            <View
+              style={{
+                backgroundColor: colors.accent,
+                borderRadius: radius.pill,
+                paddingHorizontal: 14,
+                paddingVertical: 6,
+              }}
+            >
+              <Text style={[text.label, { color: colors.accentInk }]}>Swap</Text>
+            </View>
+            <AppPressable
+              accessibilityLabel="Open Predict"
+              onPress={() => router.push(ROUTES.predictHub)}
+              style={{ alignItems: 'center', flexDirection: 'row', gap: 5, paddingHorizontal: 14, paddingVertical: 6 }}
+            >
+              <Zap color={colors.violet} size={14} />
+              <Text style={[text.label, { color: colors.textMuted }]}>Predict</Text>
+            </AppPressable>
+          </View>
+
+          <View
+            style={{
+              backgroundColor: glass.fillCard,
+              borderColor: glass.edgeSubtle,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              flexDirection: 'row',
+              overflow: 'hidden',
+              padding: 3,
+            }}
+          >
+            <AppPressable
+              accessibilityState={{ selected: side === 'buy' }}
+              onPress={() => selectSide('buy')}
+              style={{
+                backgroundColor: side === 'buy' ? colors.upTint : 'transparent',
+                borderRadius: radius.pill,
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+              }}
+            >
+              <Text style={[text.micro, { color: side === 'buy' ? colors.up : colors.textMuted, fontFamily: fonts.bold }]}>
+                BUY
+              </Text>
+            </AppPressable>
+            <AppPressable
+              accessibilityState={{ selected: side === 'sell' }}
+              onPress={() => selectSide('sell')}
+              style={{
+                backgroundColor: side === 'sell' ? colors.downTint : 'transparent',
+                borderRadius: radius.pill,
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+              }}
+            >
+              <Text
+                style={[text.micro, { color: side === 'sell' ? colors.down : colors.textMuted, fontFamily: fonts.bold }]}
+              >
+                SELL
+              </Text>
+            </AppPressable>
+          </View>
         </View>
+
+        {token ? (
+          <TradePairChart
+            mint={token.mint}
+            onOpen={() => router.push(ROUTES.token(token.mint))}
+            symbol={token.symbol}
+          />
+        ) : null}
 
         <View>
           {side === 'buy' ? (
             <>
-              <Card
-                title="Pay"
+              <OrderPanel
+                accentEdge={typed ? 'rgba(97,238,129,0.28)' : undefined}
+                title="You Pay"
                 trailing={
-                  <AppPressable accessibilityLabel="Use the whole balance" onPress={() => onShortcut('MAX')}>
-                    <Text style={[text.label, tabular, { color: colors.textMuted }]}>
-                      {usdBalance === null ? '—' : formatUsd(usdBalance)} Max
+                  <AppPressable
+                    accessibilityLabel="Use the whole balance"
+                    onPress={() => onShortcut('MAX')}
+                    style={{
+                      backgroundColor: glass.fillQuiet,
+                      borderColor: glass.edge,
+                      borderRadius: radius.pill,
+                      borderWidth: 1,
+                      paddingHorizontal: 9,
+                      paddingVertical: 2,
+                    }}
+                  >
+                    <Text style={[text.micro, tabular, { color: colors.text, fontFamily: fonts.semibold }]}>
+                      {usdBalance === null ? '—' : formatUsd(usdBalance)} · MAX
                     </Text>
                   </AppPressable>
                 }
@@ -201,63 +373,69 @@ export function TradeFeature() {
                   <Text
                     style={[
                       tabular,
-                      { color: typed ? colors.text : colors.textFaint, fontFamily: fonts.bold, fontSize: 38 },
+                      { color: typed ? colors.text : colors.textFaint, fontFamily: fonts.bold, fontSize: 36 },
                     ]}
                   >
-                    {typed ? `$${typed}` : '0'}
+                    {typed ? `$${typed}` : '$0'}
                   </Text>
                 </View>
-              </Card>
+              </OrderPanel>
               <View style={{ height: 8 }} />
-              <Card title="Buy">
+              <OrderPanel title="You Receive">
                 <TokenChip onPress={() => setPicking(true)} token={shownToken} />
-              </Card>
+              </OrderPanel>
             </>
           ) : (
             <>
-              <Card
-                title="Sell"
+              <OrderPanel
+                accentEdge="rgba(248,98,116,0.26)"
+                title="You Sell"
                 trailing={
                   token?.balance != null ? (
-                    <Text style={[text.label, tabular, { color: colors.textMuted }]}>
-                      {formatTokenAmount(String(token.balance))} {token.symbol}
+                    <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                      Bal: {formatTokenAmount(String(token.balance))} {token.symbol}
                     </Text>
                   ) : null
                 }
               >
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                   <TokenChip onPress={() => setPicking(true)} token={shownToken} />
-                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 38 }]}>
+                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 36 }]}>
                     {percent}%
                   </Text>
                 </View>
-              </Card>
+              </OrderPanel>
               <View style={{ height: 8 }} />
-              <Card title="Receive">
+              <OrderPanel title="You Receive">
                 <TokenChip token={usdcToken} />
-              </Card>
+              </OrderPanel>
             </>
           )}
           <View
             pointerEvents="box-none"
-            style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: '50%' }}
+            style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: '54%' }}
           >
             <AppPressable
               accessibilityLabel="Switch between buy and sell"
               onPress={flip}
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.bg,
-                borderColor: colors.surface3,
-                borderRadius: 24,
-                borderWidth: 3,
-                height: 48,
-                justifyContent: 'center',
-                marginTop: -24,
-                width: 48,
-              }}
+              style={[
+                {
+                  alignItems: 'center',
+                  backgroundColor: glass.fillDark,
+                  borderColor: GLASS_EDGE,
+                  borderRadius: 22,
+                  borderWidth: 1.5,
+                  height: 44,
+                  justifyContent: 'center',
+                  marginTop: -22,
+                  overflow: 'hidden',
+                  width: 44,
+                },
+                glass.shadow,
+              ]}
             >
-              <ArrowUpDown color={colors.text} size={20} />
+              <GlassFill blur />
+              <ArrowUpDown color={colors.accent} size={18} />
             </AppPressable>
           </View>
         </View>
@@ -280,17 +458,19 @@ export function TradeFeature() {
                 onPress={() => setPercent(p)}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: p === percent ? colors.accentTint : colors.surface,
-                  borderColor: p === percent ? colors.accent : 'transparent',
+                  backgroundColor: p === percent ? colors.accentTint : GLASS_FILL,
+                  borderColor: p === percent ? colors.accent : GLASS_EDGE,
                   borderRadius: radius.pill,
                   borderWidth: 1.5,
-                  height: 56,
+                  height: 52,
                   justifyContent: 'center',
+                  overflow: 'hidden',
                 }}
                 wrapperStyle={{ flex: 1 }}
               >
+                <GlassFill blur={p !== percent} strength={p === percent ? 0.14 : 0.22} />
                 <Text
-                  style={{ color: p === percent ? colors.accent : colors.text, fontFamily: fonts.bold, fontSize: 17 }}
+                  style={{ color: p === percent ? colors.accent : colors.text, fontFamily: fonts.bold, fontSize: 16 }}
                 >
                   {p === 100 ? 'MAX' : `${p}%`}
                 </Text>

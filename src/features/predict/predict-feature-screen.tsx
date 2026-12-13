@@ -16,6 +16,7 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
+import { GLASS_EDGE, glass, GlassFill } from '@/shared/ui/glass'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
@@ -241,18 +242,23 @@ function CallButton({
       style={[
         {
           alignItems: 'center',
+          borderColor: GLASS_EDGE,
           borderRadius: radius.button,
+          borderWidth: 1,
           flexDirection: 'row',
           gap: 8,
           height: 64,
           justifyContent: 'center',
           opacity: disabled ? 0.4 : 1,
+          overflow: 'hidden',
         },
+        glass.shadow,
         style,
       ]}
       // flex belongs on the Pressable wrapper: AppPressable puts `style` on an inner view.
       wrapperStyle={{ flex: 1 }}
     >
+      <GlassFill blur strength={0.24} />
       {icon}
       <Text style={[text.button, { color: textColor, fontSize: 18 }]}>{label}</Text>
     </AppPressable>

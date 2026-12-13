@@ -8,6 +8,8 @@ import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
 import { BASE58, USDC_MINT, WRAPPED_SOL, type TradeToken } from '@/features/trade/trade-token'
 import { formatTokenAmount, shortAddress } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
+import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
+import { GlassIconButton } from '@/shared/ui/glass-button'
 import { AppPressable } from '@/shared/ui/pressable'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -67,51 +69,55 @@ export function TradeTokenPicker({
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} transparent visible={visible}>
-      <View style={{ backgroundColor: 'rgba(0,0,0,0.5)', flex: 1, justifyContent: 'flex-end' }}>
+    <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent transparent visible={visible}>
+      <View style={{ backgroundColor: 'rgba(0,0,0,0.62)', flex: 1, justifyContent: 'flex-end' }}>
         <View
-          style={{
-            backgroundColor: colors.bg,
-            borderTopLeftRadius: radius.group,
-            borderTopRightRadius: radius.group,
-            height: '78%',
-            paddingBottom: insets.bottom + 8,
-            paddingHorizontal: 20,
-            paddingTop: 16,
-          }}
+          style={[
+            {
+              backgroundColor: glass.fillModal,
+              borderColor: glass.edge,
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              borderWidth: 1,
+              height: '78%',
+              overflow: 'hidden',
+              paddingBottom: insets.bottom + 8,
+              paddingHorizontal: 20,
+              paddingTop: 16,
+            },
+            glass.shadow,
+          ]}
         >
+          <Sheen strength={0.2} />
           <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={[text.headline, { color: colors.text }]}>
               {owned ? 'Sell which token?' : 'Choose a token'}
             </Text>
-            <AppPressable
+            <GlassIconButton
               accessibilityLabel="Close"
+              icon={<X color={colors.text} size={20} />}
               onPress={onClose}
-              style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}
-            >
-              <X color={colors.text} size={24} />
-            </AppPressable>
+            />
           </View>
-          <TextInput
-            accessibilityLabel="Search tokens"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onChangeText={setQuery}
-            placeholder={owned ? 'Search your tokens' : 'Search, or paste a token address'}
-            placeholderTextColor={colors.textFaint}
-            style={[
-              text.body,
-              {
-                backgroundColor: colors.surface,
-                borderRadius: radius.button,
-                color: colors.text,
-                height: 48,
-                marginVertical: 12,
-                paddingHorizontal: 16,
-              },
-            ]}
-            value={query}
-          />
+          <GlassSurface blur={false} radius={radius.button} style={{ marginVertical: 12 }}>
+            <TextInput
+              accessibilityLabel="Search tokens"
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={setQuery}
+              placeholder={owned ? 'Search your tokens' : 'Search, or paste a token address'}
+              placeholderTextColor={colors.textFaint}
+              style={[
+                text.body,
+                {
+                  color: colors.text,
+                  height: 48,
+                  paddingHorizontal: 16,
+                },
+              ]}
+              value={query}
+            />
+          </GlassSurface>
           <FlatList
             data={rows}
             keyboardShouldPersistTaps="handled"

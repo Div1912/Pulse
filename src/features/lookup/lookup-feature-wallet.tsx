@@ -11,6 +11,7 @@ import { colors, radius, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { shortAddress } from '@/shared/format'
+import { GlassSurface } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
 
@@ -50,27 +51,27 @@ export function LookupFeatureWallet() {
       </View>
 
       <View style={{ gap: 10, paddingTop: 8 }}>
-        <TextInput
-          accessibilityLabel="Wallet address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChangeText={setInput}
-          onSubmitEditing={submit}
-          placeholder="Paste a wallet address"
-          placeholderTextColor={colors.textFaint}
-          returnKeyType="search"
-          style={[
-            text.body,
-            {
-              backgroundColor: colors.surface,
-              borderRadius: radius.button,
-              color: colors.text,
-              height: 52,
-              paddingHorizontal: 16,
-            },
-          ]}
-          value={input}
-        />
+        <GlassSurface blur={false} radius={radius.button}>
+          <TextInput
+            accessibilityLabel="Wallet address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={setInput}
+            onSubmitEditing={submit}
+            placeholder="Paste a wallet address"
+            placeholderTextColor={colors.textFaint}
+            returnKeyType="search"
+            style={[
+              text.body,
+              {
+                color: colors.text,
+                height: 52,
+                paddingHorizontal: 16,
+              },
+            ]}
+            value={input}
+          />
+        </GlassSurface>
         {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
         <PrimaryButton label="Look up" onPress={submit} />
         {watched.length > 0 ? (

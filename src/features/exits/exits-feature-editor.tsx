@@ -17,7 +17,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
-import { AppPressable } from '@/shared/ui/pressable'
+import { GlassIconButton } from '@/shared/ui/glass-button'
 import { Screen } from '@/shared/ui/screen'
 
 const TP: readonly Choice<number | null>[] = [
@@ -87,13 +87,7 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
     <Screen>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
         <Text style={[text.headline, { color: colors.text }]}>Exits · {symbol}</Text>
-        <AppPressable
-          accessibilityLabel="Close"
-          onPress={close}
-          style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
-        >
-          <X color={colors.text} size={24} />
-        </AppPressable>
+        <GlassIconButton accessibilityLabel="Close" icon={<X color={colors.text} size={20} />} onPress={close} />
       </View>
 
       <ScrollView contentContainerStyle={{ gap: 20, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>

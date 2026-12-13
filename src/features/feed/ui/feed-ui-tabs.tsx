@@ -1,7 +1,8 @@
 import { ScrollView, Text } from 'react-native'
 
 import type { FeedTab } from '@/shared/api/types'
-import { colors, text } from '@/shared/tokens'
+import { colors, radius, text } from '@/shared/tokens'
+import { glass } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
 export const FEED_TABS: { id: FeedTab; label: string }[] = [
@@ -16,14 +17,20 @@ export const FEED_TABS: { id: FeedTab; label: string }[] = [
   { id: 'smart', label: 'Smart money' },
 ]
 
-/** Text tabs that scroll sideways, with an accent underline on the active one and a hairline under the row. */
+/** Horizontally scrollable segmented pill tabs for Markets: active pill uses solid Pulse accent with dark ink text. */
 export function FeedTabs({ onChange, value }: { onChange: (tab: FeedTab) => void; value: FeedTab }) {
   return (
     <ScrollView
-      contentContainerStyle={{ gap: 20 }}
+      contentContainerStyle={{ gap: 6, paddingHorizontal: 4, paddingVertical: 4 }}
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{ borderBottomColor: colors.hairline, borderBottomWidth: 1, flexGrow: 0 }}
+      style={{
+        backgroundColor: glass.fillCard,
+        borderColor: glass.edgeSubtle,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        flexGrow: 0,
+      }}
     >
       {FEED_TABS.map((tab) => {
         const active = tab.id === value
@@ -33,14 +40,17 @@ export function FeedTabs({ onChange, value }: { onChange: (tab: FeedTab) => void
             key={tab.id}
             onPress={() => onChange(tab.id)}
             style={{
-              borderBottomColor: active ? colors.accent : 'transparent',
-              borderBottomWidth: 2,
+              alignItems: 'center',
+              backgroundColor: active ? colors.accent : '#18191D',
+              borderColor: active ? colors.accent : glass.edgeSubtle,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              height: 34,
               justifyContent: 'center',
-              marginBottom: -1,
-              minHeight: 48,
+              paddingHorizontal: 14,
             }}
           >
-            <Text style={[text.label, { color: active ? colors.text : colors.textMuted }]}>{tab.label}</Text>
+            <Text style={[text.label, { color: active ? colors.accentInk : colors.textMuted }]}>{tab.label}</Text>
           </AppPressable>
         )
       })}

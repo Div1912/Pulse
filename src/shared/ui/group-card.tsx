@@ -4,36 +4,41 @@ import type { ReactNode } from 'react'
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
 
 import { colors, fonts, radius } from '@/shared/tokens'
+import { glass, Sheen } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
-/** A big rounded card that groups rows (the container style used across Home, Markets and Portfolio). */
+/** A big rounded frosted card that groups rows across Home, Markets and Portfolio. */
 export function GroupCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View
       style={[
         {
-          backgroundColor: 'rgba(28,28,30,0.82)',
-          borderColor: colors.hairline,
+          backgroundColor: glass.fillCard,
+          borderColor: glass.edgeSubtle,
           borderRadius: radius.group,
           borderWidth: 1,
           overflow: 'hidden',
           padding: 16,
         },
+        glass.shadow,
         style,
       ]}
     >
+      <Sheen strength={0.14} />
       {children}
     </View>
   )
 }
 
-/** A bold section title, with a `>` that opens a screen when `href` is given. */
+/** Bold section display title with chevron navigation affordance. */
 export function SectionHeading({ href, title }: { href?: Href; title: string }) {
   const router = useRouter()
   const heading = (
-    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 40 }}>
-      <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 18, lineHeight: 23 }}>{title}</Text>
-      {href ? <ChevronRight color={colors.textMuted} size={22} /> : null}
+    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 38 }}>
+      <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 21, letterSpacing: -0.4, lineHeight: 26 }}>
+        {title}
+      </Text>
+      {href ? <ChevronRight color={colors.text} size={20} strokeWidth={2} /> : null}
     </View>
   )
   if (!href) return heading
