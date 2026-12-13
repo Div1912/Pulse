@@ -119,7 +119,7 @@ export function AccountFeatureSheet() {
                   paddingVertical: 4,
                 }}
               >
-                <Text style={[text.micro, { color: colors.accent }]}>Seeker verified</Text>
+                <Text style={[text.micro, { color: colors.accent }]}>Genesis Token · 2× points</Text>
               </View>
             ) : null}
           </View>

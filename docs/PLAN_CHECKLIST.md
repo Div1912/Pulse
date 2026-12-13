@@ -86,7 +86,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ 10 min built from two 5-min candles
 - [x] ✅ Result by push, points, streak, accuracy, weekly rank (IST week), leaderboard
 - [x] ✅ Points only, never cashable; "Buy $X instead"; Momentum (buyers %)
-- [ ] 🟡 Genesis Token holders get 2x points: logic exists, but the server always stores `isGenesis = false`, so it never applies
+- [x] 🧪 Genesis Token holders get 2x points: server checks the Genesis Token on chain at sign-in (and refreshes on app open)
 - [ ] 🟡 Weekly rank is across all Pulse users. Plan: "Weekly rank (Seeker)"
 - [ ] 🟡 Live candles from REST. Plan: `OnchainOHLCV` WebSocket (1m, 5m) on the prediction screen
 - [ ] 🧪 20 calls on 1 and 5 min match the candles by hand; late calls refused; no-trade candle refunds
@@ -96,8 +96,9 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 ## Seeker bonus (plan §01, §07)
 
 - [ ] ❌ **Seeker Connect** one-tap "Connect with Seeker" button (now plain MWA connect)
-- [ ] ❌ `.skr` name resolved at sign-in and shown on the trader card and for followed wallets (only on a dev screen now)
-- [ ] ❌ Genesis Token checked at sign-in on the server, badge on the trader card, 2x points
+- [x] 🧪 `.skr` name resolved on the server at sign-in and shown on the trader card
+- [ ] ❌ `.skr` names shown for followed wallets (see §4)
+- [x] 🧪 Genesis Token checked at sign-in on the server, "Genesis Token · 2× points" badge on the trader card, 2x points
 - [ ] ❌ SKR in the feed with its own safety label
 - [ ] ❌ dApp Store-ready release (signing, listing assets)
 

@@ -46,6 +46,17 @@ export function updateUser(wallet: string, patch: Partial<Pick<User, 'currency' 
   return next
 }
 
+/** Genesis Token and `.skr` name, read from the chain at sign-in. Fields left out stay as they were. */
+export function setSeekerIdentity(wallet: string, identity: Partial<Pick<User, 'isGenesis' | 'skrName'>>): User | null {
+  const user = findUser(wallet)
+  if (!user) return null
+  const next = { ...user, ...identity }
+  if (next.isGenesis === user.isGenesis && next.skrName === user.skrName) return user
+  load()[wallet] = next
+  save()
+  return next
+}
+
 // ---- Follows (max 10 wallets per user) ----
 export const MAX_FOLLOWS = 10
 const FOLLOWS_FILE = FILE.replace(/users\.json$/, 'follows.json')

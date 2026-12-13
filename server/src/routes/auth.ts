@@ -7,7 +7,8 @@ import { randomBytes } from 'node:crypto'
 import { env } from '../env'
 import { fail } from '../http'
 import { decodeBase58 } from '../services/base58'
-import { findUser, updateUser, upsertUser } from '../services/user-store'
+import { lookupSeekerIdentity } from '../services/seeker-identity'
+import { findUser, setSeekerIdentity, updateUser, upsertUser } from '../services/user-store'
 
 const NONCE_TTL_MS = 5 * 60 * 1000
 const SESSION_DAYS = 30
@@ -108,7 +109,10 @@ auth.post('/auth/siws/verify', async (c) => {
   }
   if (!valid) return fail(c, 401, 'bad_signature', 'Pulse could not verify that signature. Please try again.')
 
-  const { isNew, user } = upsertUser(body.address)
+  const { isNew } = upsertUser(body.address)
+  // Seeker bonus: Genesis Token (2x Predict points, badge) and the .skr name, checked on chain at every sign-in.
+  const user =
+    setSeekerIdentity(body.address, await lookupSeekerIdentity(body.address)) ?? upsertUser(body.address).user
   return c.json({ isNew, token: await issueToken(body.address), user })
 })
 
@@ -116,6 +120,8 @@ auth.get('/me', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   const user = wallet ? findUser(wallet) : null
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  // Sessions last 30 days: refresh the Genesis Token and .skr name in the background so the next open shows them.
+  void lookupSeekerIdentity(user.wallet).then((identity) => setSeekerIdentity(user.wallet, identity))
   return c.json({ user })
 })
 

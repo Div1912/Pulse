@@ -89,7 +89,7 @@ export function OnboardingFeatureSetup() {
                 paddingVertical: 4,
               }}
             >
-              <Text style={[text.label, { color: colors.seeker }]}>Seeker verified · 2× points</Text>
+              <Text style={[text.label, { color: colors.seeker }]}>Genesis Token · 2× points</Text>
             </View>
           ) : null}
         </View>
