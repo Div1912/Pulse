@@ -50,13 +50,19 @@ export interface PoolAttributes {
   base_token_price_usd: string | null
   price_change_percentage: Partial<Record<'m5' | 'm15' | 'm30' | 'h1' | 'h6' | 'h24', string>>
   reserve_in_usd: string | null
-  transactions: Partial<Record<'m5' | 'm15' | 'm30' | 'h1' | 'h6' | 'h24', { buys: number; sells: number; buyers: number; sellers: number }>>
+  transactions: Partial<
+    Record<'m5' | 'm15' | 'm30' | 'h1' | 'h6' | 'h24', { buys: number; sells: number; buyers: number; sellers: number }>
+  >
   pool_created_at: string | null
 }
 
 export interface PoolsResponse {
   data: { id: string; attributes: PoolAttributes; relationships: { base_token: { data: { id: string } } } }[]
-  included?: { id: string; type: string; attributes: { address: string; name: string; symbol: string; image_url: string | null } }[]
+  included?: {
+    id: string
+    type: string
+    attributes: { address: string; name: string; symbol: string; image_url: string | null }
+  }[]
 }
 
 export interface TokenInfoResponse {

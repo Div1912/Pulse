@@ -3,7 +3,13 @@ import { Hono } from 'hono'
 import type { FeedCard, FeedResponse, FeedTab } from '../api-types'
 import { evaluateSafety } from '../rules/safety'
 import { liquidityChange1h, recordLiquidity } from '../services/liquidity-history'
-import { newPools, tokenInfo, trendingPools, type PoolsResponse, type TokenInfoResponse } from '../services/coingecko/rest'
+import {
+  newPools,
+  tokenInfo,
+  trendingPools,
+  type PoolsResponse,
+  type TokenInfoResponse,
+} from '../services/coingecko/rest'
 
 /** Known programs and stablecoins: authority checks are skipped (D-06). */
 const MAJOR_MINTS = new Set([
@@ -26,7 +32,9 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 }
 
 async function buildCards(pools: { at: number; value: PoolsResponse }): Promise<FeedCard[]> {
-  const tokens = new Map((pools.value.included ?? []).filter((t) => t.type === 'token').map((t) => [t.id, t.attributes]))
+  const tokens = new Map(
+    (pools.value.included ?? []).filter((t) => t.type === 'token').map((t) => [t.id, t.attributes]),
+  )
   const seen = new Set<string>()
   const rows = pools.value.data.flatMap((pool) => {
     const token = tokens.get(pool.relationships.base_token.data.id)

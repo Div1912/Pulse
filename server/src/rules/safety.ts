@@ -48,7 +48,8 @@ export function evaluateSafety(i: SafetyInput): SafetyResult {
   const ageMs = i.createdAt ? i.now - Date.parse(i.createdAt) : null
 
   // Danger
-  if (i.isHoneypot === true || i.isHoneypot === 'yes') return { label: 'danger', reason: 'Flagged as a honeypot', score }
+  if (i.isHoneypot === true || i.isHoneypot === 'yes')
+    return { label: 'danger', reason: 'Flagged as a honeypot', score }
   if (i.liquidityUsd !== null && i.liquidityUsd < 10_000)
     return { label: 'danger', reason: `Liquidity only ${usd(i.liquidityUsd)}`, score }
   if (i.liquidityChange1hPct !== null && i.liquidityChange1hPct < -30)

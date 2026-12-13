@@ -9,3 +9,10 @@ pnpm-lock.yaml
 .agents
 agent
 src/uniwind-types.d.ts
+
+# Planning docs keep hand-aligned tables and diagrams
+/docs
+CLAUDE.md
+/.claude
+.env.example
+/server/node_modules
