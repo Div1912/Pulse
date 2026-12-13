@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
+import { ArrowDown, ArrowUp } from 'lucide-react-native'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
@@ -89,14 +90,17 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
       >
         <ChoiceChips choices={TIMEFRAMES} onChange={setTf} value={tf} />
 
-        <View style={{ height: 160, justifyContent: 'center' }}>
-          {closes.length >= 2 ? (
-            <LineChart color={up ? colors.up : colors.down} height={160} values={closes} />
-          ) : (
-            <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-              {chart.isPending ? 'Loading chart…' : 'Not enough trades to draw a chart.'}
-            </Text>
-          )}
+        <View style={{ gap: 6 }}>
+          <View style={{ height: 160, justifyContent: 'center' }}>
+            {closes.length >= 2 ? (
+              <LineChart color={up ? colors.up : colors.down} height={160} values={closes} />
+            ) : (
+              <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+                {chart.isPending ? 'Loading chart…' : 'Not enough trades to draw a chart.'}
+              </Text>
+            )}
+          </View>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Price, last hour</Text>
         </View>
 
         {state.isPending ? (
@@ -145,6 +149,7 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <CallButton
                   disabled={locked || call.isPending}
+                  icon={<ArrowUp color={colors.accentInk} size={22} strokeWidth={2.5} />}
                   label="UP"
                   onPress={() => choose('up')}
                   style={{ backgroundColor: colors.accent }}
@@ -152,6 +157,7 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
                 />
                 <CallButton
                   disabled={locked || call.isPending}
+                  icon={<ArrowDown color={colors.dangerFg} size={22} strokeWidth={2.5} />}
                   label="DOWN"
                   onPress={() => choose('down')}
                   style={{ backgroundColor: colors.dangerBg }}
@@ -194,12 +200,14 @@ function MyCall({ call }: { call: PredictCall }) {
 
 function CallButton({
   disabled,
+  icon,
   label,
   onPress,
   style,
   textColor,
 }: {
   disabled: boolean
+  icon: React.ReactNode
   label: string
   onPress: () => void
   style: { backgroundColor: string }
@@ -214,14 +222,18 @@ function CallButton({
         {
           alignItems: 'center',
           borderRadius: radius.button,
-          flex: 1,
+          flexDirection: 'row',
+          gap: 8,
           height: 64,
           justifyContent: 'center',
           opacity: disabled ? 0.4 : 1,
         },
         style,
       ]}
+      // flex belongs on the Pressable wrapper: AppPressable puts `style` on an inner view.
+      wrapperStyle={{ flex: 1 }}
     >
+      {icon}
       <Text style={[text.button, { color: textColor, fontSize: 18 }]}>{label}</Text>
     </AppPressable>
   )

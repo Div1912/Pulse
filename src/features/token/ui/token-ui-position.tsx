@@ -44,10 +44,10 @@ function SellPill({ label, onPress }: { label: string; onPress: () => void }) {
         borderColor: colors.textFaint,
         borderRadius: radius.pill,
         borderWidth: 1,
-        flex: 1,
         height: 44,
         justifyContent: 'center',
       }}
+      wrapperStyle={{ flex: 1 }}
     >
       <Text style={[text.label, { color: colors.text }]}>{label}</Text>
     </AppPressable>
