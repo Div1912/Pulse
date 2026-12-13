@@ -7,6 +7,8 @@ import {
   createTransactionMessage,
   getAddressEncoder,
   getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  getTransactionDecoder,
   getProgramDerivedAddress,
   pipe,
   setTransactionMessageFeePayer,
@@ -219,3 +221,25 @@ export const recentSignatures = (wallet: string, limit = 20) =>
     wallet,
     { limit },
   ])
+
+/** Signers a transaction still needs, in order (the fee payer first). */
+export function requiredSigners(base64: string): string[] {
+  const tx = getTransactionDecoder().decode(getBase64Encoder().encode(base64))
+  return Object.keys(tx.signatures)
+}
+
+/**
+ * Runs the unsigned transaction on the RPC (no signature check, fresh blockhash) so a wrong amount, a missing
+ * account or a program error shows up before the wallet is asked to sign. Returns null when it would succeed,
+ * otherwise a short reason from the program logs.
+ */
+export async function simulateUnsigned(base64: string): Promise<string | null> {
+  const res = await rpc<{ value: { err: unknown; logs: string[] | null } }>('simulateTransaction', [
+    base64,
+    { commitment: 'confirmed', encoding: 'base64', replaceRecentBlockhash: true, sigVerify: false },
+  ])
+  if (res.value.err === null) return null
+  const logs = res.value.logs ?? []
+  const line = [...logs].reverse().find((l) => /error|failed|insufficient/i.test(l)) ?? JSON.stringify(res.value.err)
+  return line.replace(/^Program log: /, '').slice(0, 200)
+}

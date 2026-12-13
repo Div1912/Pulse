@@ -8,6 +8,8 @@ import { applyBuy, applySell, sellTokens, valueBook, type PracticeBook } from '.
 import {
   closeReturn,
   exitReached,
+  fundingDue,
+  liquidationFromMargin,
   liquidationPrice,
   perpPnl,
   planOrder,
@@ -204,19 +206,36 @@ async function settlePerps(book: PracticeBook, now: number) {
   let cash = book.cashUsd
   const keepOpen: PracticePerp[] = []
   const closes = [...(book.perpCloses ?? [])]
-  for (const p of open) {
-    const mark = marks[p.symbol.toLowerCase()]
+  for (const held of open) {
+    const market = markets.find((m) => m.symbol.toLowerCase() === held.symbol.toLowerCase())
+    const mark = market?.markPrice
+    let p = held
+    // Funding first, at Phoenix's last settled rate for each whole interval; it comes out of the margin.
+    if (market && mark !== undefined) {
+      const f = fundingDue(p, market.fundingPerInterval, mark, market.fundingIntervalHours * 3_600_000, now)
+      if (f.fundedTo !== (p.fundedTo ?? p.openedAt)) {
+        const marginUsd = p.marginUsd - f.paid
+        p = {
+          ...p,
+          fundedTo: f.fundedTo,
+          fundingGap: Boolean(p.fundingGap) || f.gap,
+          fundingUsd: (p.fundingUsd ?? 0) + f.paid,
+          liquidation: liquidationFromMargin(p, marginUsd, market.maintenancePct),
+          marginUsd,
+        }
+      }
+    }
     const reason = mark === undefined ? null : exitReached(p, mark)
     if (reason === null || mark === undefined) {
       keepOpen.push(p)
       continue
     }
-    const fee = markets.find((m) => m.symbol.toLowerCase() === p.symbol.toLowerCase())?.takerFee ?? 0
+    const fee = market?.takerFee ?? 0
     const exitPrice =
       reason === 'stop_loss' ? (p.stopLoss ?? mark) : reason === 'take_profit' ? (p.takeProfit ?? mark) : mark
     const r = closeReturn(p, exitPrice, fee, reason)
     cash += r.back
-    closes.push({ at: now, id: p.id, pnlUsd: r.pnl, reason, side: p.side, symbol: p.symbol })
+    closes.push({ at: now, id: p.id, pnlUsd: r.pnl - (p.fundingUsd ?? 0), reason, side: p.side, symbol: p.symbol })
   }
   return {
     book: { ...book, cashUsd: cash, perpCloses: closes.slice(-PERP_CLOSES_KEPT), perps: keepOpen },
@@ -230,7 +249,13 @@ function perpsResponse(book: PracticeBook, marks: Record<string, number>): Pract
     closed: [...(book.perpCloses ?? [])].reverse(),
     positions: (book.perps ?? []).map((p) => {
       const mark = marks[p.symbol.toLowerCase()] ?? null
-      return { ...p, markPrice: mark, pnlUsd: mark === null ? null : perpPnl(p, mark) }
+      return {
+        ...p,
+        fundingGap: p.fundingGap ?? false,
+        fundingUsd: p.fundingUsd ?? 0,
+        markPrice: mark,
+        pnlUsd: mark === null ? null : perpPnl(p, mark) - (p.fundingUsd ?? 0),
+      }
     }),
   }
 }
@@ -334,7 +359,14 @@ practice.post('/practice/perps/close', async (c) => {
       cashUsd: book.cashUsd + r.back,
       perpCloses: [
         ...(book.perpCloses ?? []),
-        { at: Date.now(), id: p.id, pnlUsd: r.pnl, reason: 'closed' as const, side: p.side, symbol: p.symbol },
+        {
+          at: Date.now(),
+          id: p.id,
+          pnlUsd: r.pnl - (p.fundingUsd ?? 0),
+          reason: 'closed' as const,
+          side: p.side,
+          symbol: p.symbol,
+        },
       ].slice(-PERP_CLOSES_KEPT),
       perps: (book.perps ?? []).filter((x) => x.id !== p.id),
     }

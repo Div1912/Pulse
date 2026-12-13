@@ -6,15 +6,24 @@ import type {
   PerpMarketsResponse,
   PerpMarketView,
   PerpOpenQuote,
+  PerpPrefsView,
+  PerpShadowReport,
+  PerpShadowResponse,
   PerpSubmitResult,
   PerpTxResponse,
 } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { lossLimitReached } from '../rules/loss-limit'
+import { advisePerps, scorePerpShadow, type PerpShadowRecord } from '../rules/perp-shadow'
 import {
   CONFIRM_LEVERAGE,
+  FEE_BUDGETS,
+  feeBudgetCheck,
+  fundingAlert,
+  istMonthStart,
   MAX_MARGIN_USD,
   MIN_MARGIN_USD,
+  MODE_RULES,
   MODES,
   planOrder,
   stopBeforeLiquidation,
@@ -23,11 +32,18 @@ import {
 } from '../rules/perps'
 import { waitForConfirmation } from '../services/jupiter-build'
 import { USDC_MINT } from '../services/jupiter'
-import { logPerp } from '../services/perp-store'
+import { addAlert, pushTokenOf } from '../services/alert-store'
+import { perpPrefsOf, setPerpPrefs } from '../services/perp-prefs'
+import { beginCapture, commitCapture } from '../services/perp-shadow-engine'
+import { perpShadowsOf } from '../services/perp-shadow-store'
+import { allPerpWallets, logPerp, perpLogsOf } from '../services/perp-store'
 import {
   accountView,
+  bookNow,
+  buildCancel,
   buildClose,
   buildDeposit,
+  buildLimitOpen,
   buildOpen,
   buildRegister,
   buildWithdraw,
@@ -38,6 +54,7 @@ import {
   traderState,
   type PerpMarket,
 } from '../services/phoenix'
+import { sendPush } from '../services/push'
 import { tokenBalanceRaw } from '../services/solana-rpc'
 import { tradesOf } from '../services/trade-store'
 import { sendSigned } from '../services/transfer-build'
@@ -47,14 +64,23 @@ import { walletFromRequest } from './auth'
 export const perps = new Hono()
 
 const LIFETIME_MS = 60_000
-/** Built transactions waiting for the wallet; the title is logged to History once the chain confirms. */
-const pending = new Map<string, { at: number; title: string; usd: number | null; wallet: string }>()
 
-function remember(wallet: string, title: string, usd: number | null): string {
+interface Pending {
+  at: number
+  title: string
+  usd: number | null
+  wallet: string
+  /** Deposits and withdrawals: how the free USDC should move, to reconcile after the chain confirms. */
+  freeBefore?: number | null
+  freeDelta?: number
+}
+/** Built transactions waiting for the wallet; the title is logged to History once the chain confirms. */
+const pending = new Map<string, Pending>()
+
+function remember(id: string, entry: Omit<Pending, 'at'>): string {
   const now = Date.now()
-  for (const [id, e] of pending) if (now - e.at > 10 * 60_000) pending.delete(id)
-  const id = randomUUID()
-  pending.set(id, { at: now, title, usd, wallet })
+  for (const [key, e] of pending) if (now - e.at > 10 * 60_000) pending.delete(key)
+  pending.set(id, { ...entry, at: now })
   return id
 }
 
@@ -90,6 +116,19 @@ function phoenixDown(c: Parameters<typeof upstreamDown>[0], error: unknown) {
   return upstreamDown(c)
 }
 
+/** Phoenix fees this month (IST): verified fills where Pulse has them, size × taker fee where not yet verified. */
+function feesThisMonth(wallet: string, now: number): number {
+  const from = istMonthStart(now)
+  return perpShadowsOf(wallet)
+    .filter((r) => r.arrival.at >= from)
+    .reduce(
+      (sum, r) => sum + (typeof r.actual === 'object' ? r.actual.feeUsd : r.size * r.arrival.mid * r.fees.taker),
+      0,
+    )
+}
+
+const prefsView = (wallet: string): PerpPrefsView => ({ ...perpPrefsOf(wallet), budgets: [...FEE_BUDGETS] })
+
 perps.get('/perps/markets', async (c) => {
   try {
     const markets = await perpMarkets()
@@ -106,25 +145,54 @@ perps.get('/perps/markets', async (c) => {
   }
 })
 
+async function accountFor(wallet: string, mode: PerpMode): Promise<PerpAccountResponse> {
+  const [state, markets, usdcRaw] = await Promise.all([
+    traderState(wallet),
+    perpMarkets(),
+    tokenBalanceRaw(wallet, USDC_MINT).catch(() => null),
+  ])
+  const a = accountView(state, markets)
+  return {
+    feesThisMonthUsd: feesThisMonth(wallet, Date.now()),
+    freeUsd: a.freeUsd,
+    orders: a.orders,
+    positions: a.positions.map(({ baseLots: _lots, ...p }) => {
+      const m = markets.find((x) => x.symbol.toLowerCase() === p.symbol.toLowerCase())
+      const f = m ? fundingAlert(mode, p, m.fundingPerInterval, m.fundingIntervalHours, m.markPrice) : null
+      return { ...p, funding: f }
+    }),
+    prefs: prefsView(wallet),
+    registered: a.registered,
+    walletUsdc: usdcRaw === null ? null : Number(usdcRaw) / 1e6,
+  }
+}
+
 perps.get('/perps/account', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
+  const mode = isMode(c.req.query('mode')) ? (c.req.query('mode') as PerpMode) : 'protect'
   try {
-    const [state, markets, usdcRaw] = await Promise.all([
-      traderState(wallet),
-      perpMarkets(),
-      tokenBalanceRaw(wallet, USDC_MINT).catch(() => null),
-    ])
-    const a = accountView(state, markets)
-    return c.json({
-      freeUsd: a.freeUsd,
-      positions: a.positions.map(({ baseLots: _lots, ...p }) => p),
-      registered: a.registered,
-      walletUsdc: usdcRaw === null ? null : Number(usdcRaw) / 1e6,
-    } satisfies PerpAccountResponse)
+    return c.json(await accountFor(wallet, mode))
   } catch (error) {
     return phoenixDown(c, error)
   }
+})
+
+perps.put('/perps/prefs', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
+  const body = (await c.req.json().catch(() => null)) as { execution?: unknown; feeBudgetUsd?: unknown } | null
+  const patch: Parameters<typeof setPerpPrefs>[1] = {}
+  if (body?.execution === 'market' || body?.execution === 'limit') patch.execution = body.execution
+  if (body?.feeBudgetUsd === null) patch.feeBudgetUsd = null
+  else if (typeof body?.feeBudgetUsd === 'number') {
+    if (!(FEE_BUDGETS as readonly number[]).includes(body.feeBudgetUsd)) {
+      return fail(c, 400, 'bad_budget', `Choose ${FEE_BUDGETS.map((b) => `$${b}`).join(', ')} or no budget.`)
+    }
+    patch.feeBudgetUsd = body.feeBudgetUsd
+  }
+  setPerpPrefs(wallet, patch)
+  return c.json(prefsView(wallet))
 })
 
 /** First time only: the wallet signs as fee payer, then Phoenix co-signs as onboarder and sends it. */
@@ -132,9 +200,10 @@ perps.post('/perps/register/build', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
   try {
+    const transaction = await buildRegister(wallet)
     return c.json({
-      requestId: remember(wallet, 'Opened a Phoenix perps account', null),
-      transaction: await buildRegister(wallet),
+      requestId: remember(randomUUID(), { title: 'Opened a Phoenix perps account', usd: null, wallet }),
+      transaction,
     } satisfies PerpTxResponse)
   } catch (error) {
     return phoenixDown(c, error)
@@ -149,10 +218,17 @@ perps.post('/perps/register/send', async (c) => {
   try {
     const signature = await sendRegister(wallet, body.signedTransaction)
     const landed = await waitForConfirmation(signature)
+    // Reconcile: the account must now exist on Phoenix.
+    const registered = landed ? (await traderState(wallet).catch(() => null))?.snapshot.subaccounts.length : 0
     if (landed) logPerp({ at: Date.now(), signature, title: 'Opened a Phoenix perps account', usd: null, wallet })
     return c.json({
       message:
-        landed === false ? 'Phoenix could not open the account. Nothing was charged except the network fee.' : null,
+        landed === false
+          ? 'Phoenix could not open the account. Nothing was charged except the network fee.'
+          : landed && !registered
+            ? 'Confirmed on chain, but Phoenix does not show the account yet. Refresh in a minute.'
+            : null,
+      reconciled: landed ? Boolean(registered) : null,
       signature,
       status: landed === true ? 'success' : landed === false ? 'failed' : 'unknown',
     } satisfies PerpSubmitResult)
@@ -175,9 +251,17 @@ perps.post('/perps/deposit/build', async (c) => {
   try {
     const usdc = Number(await tokenBalanceRaw(wallet, USDC_MINT)) / 1e6
     if (usdc < usd) return fail(c, 409, 'low_usdc', `Your wallet has ${usdc.toFixed(2)} USDC.`)
+    const before = accountView(await traderState(wallet), []).freeUsd
+    const transaction = await buildDeposit(wallet, usd)
     return c.json({
-      requestId: remember(wallet, `Added ${usd.toFixed(2)} USDC to Phoenix`, usd),
-      transaction: await buildDeposit(wallet, usd),
+      requestId: remember(randomUUID(), {
+        freeBefore: before,
+        freeDelta: usd,
+        title: `Added ${usd.toFixed(2)} USDC to Phoenix`,
+        usd,
+        wallet,
+      }),
+      transaction,
     } satisfies PerpTxResponse)
   } catch (error) {
     return phoenixDown(c, error)
@@ -194,9 +278,16 @@ perps.post('/perps/withdraw/build', async (c) => {
     if (a.freeUsd !== null && usd > a.freeUsd + 1e-6) {
       return fail(c, 409, 'low_free', `You can withdraw up to ${a.freeUsd.toFixed(2)} USDC right now.`)
     }
+    const transaction = await buildWithdraw(wallet, usd)
     return c.json({
-      requestId: remember(wallet, `Withdrew ${usd.toFixed(2)} USDC from Phoenix`, usd),
-      transaction: await buildWithdraw(wallet, usd),
+      requestId: remember(randomUUID(), {
+        freeBefore: a.freeUsd,
+        freeDelta: -usd,
+        title: `Withdrew ${usd.toFixed(2)} USDC from Phoenix`,
+        usd,
+        wallet,
+      }),
+      transaction,
     } satisfies PerpTxResponse)
   } catch (error) {
     return phoenixDown(c, error)
@@ -216,6 +307,8 @@ perps.post('/perps/open/build', async (c) => {
   const leverage = typeof body?.leverage === 'number' ? Math.floor(body.leverage * 10) / 10 : Number.NaN
   const takeProfit = priceOrNull(body?.takeProfit)
   const stopLoss = priceOrNull(body?.stopLoss)
+  const prefs = perpPrefsOf(wallet)
+  const execution = MODE_RULES[mode].limitOrders ? prefs.execution : 'market'
 
   const limit = findUser(wallet)?.lossLimitUsd ?? null
   if (lossLimitReached(tradesOf(wallet), limit, Date.now())) {
@@ -243,18 +336,23 @@ perps.post('/perps/open/build', async (c) => {
     })
     if (!plan.ok) return fail(c, 422, plan.code, plan.message)
 
+    const nextFee = execution === 'limit' ? plan.notionalUsd * market.makerFee : plan.feeUsd
+    const budget = feeBudgetCheck(mode, prefs.feeBudgetUsd, feesThisMonth(wallet, Date.now()), nextFee)
+    if (budget.status === 'block') return fail(c, 403, 'fee_budget', `${budget.message} Protect mode stops here.`)
+
     const a = accountView(await traderState(wallet), [market])
     if (!a.registered) return fail(c, 409, 'not_registered', 'Open your Phoenix account first.')
-    if (a.freeUsd !== null && a.freeUsd < marginUsd + plan.feeUsd) {
+    if (a.freeUsd !== null && a.freeUsd < marginUsd + nextFee) {
       return fail(
         c,
         409,
         'low_free',
-        `Add USDC to Phoenix first: ${a.freeUsd.toFixed(2)} is free, this needs about ${(marginUsd + plan.feeUsd).toFixed(2)}.`,
+        `Add USDC to Phoenix first: ${a.freeUsd.toFixed(2)} is free, this needs about ${(marginUsd + nextFee).toFixed(2)}.`,
       )
     }
 
-    const built = await buildOpen({
+    const requestId = randomUUID()
+    const args = {
       marginUsd,
       market,
       quantity: plan.quantity,
@@ -263,39 +361,67 @@ perps.post('/perps/open/build', async (c) => {
       takeProfit,
       wallet,
       worstPrice: plan.worstPrice,
-    })
-    if (
-      stopLoss !== null &&
-      built.liquidationPrice !== null &&
-      !stopBeforeLiquidation(side, stopLoss, built.liquidationPrice)
-    ) {
+    }
+    let transaction: string
+    let liquidationPrice: number | null = null
+    let limitPrice: number | null = null
+    let shadowed = false
+    if (execution === 'limit') {
+      // Post-only at the best bid (long) or best ask (short): it can only add liquidity.
+      const book = await bookNow(market)
+      if (!book)
+        return fail(c, 503, 'no_book', 'Phoenix’s order book could not be read, so Pulse cannot place a limit order.')
+      limitPrice = side === 'long' ? (book.bids[0]?.[0] ?? null) : (book.asks[0]?.[0] ?? null)
+      if (limitPrice === null) return fail(c, 503, 'no_book', 'The order book is empty on that side.')
+      transaction = await buildLimitOpen({ ...args, price: limitPrice })
+    } else {
+      const built = await buildOpen(args)
+      transaction = built.transaction
+      liquidationPrice = built.liquidationPrice
+      shadowed = await beginCapture(requestId, {
+        kind: 'open',
+        market,
+        side: side === 'long' ? 'buy' : 'sell',
+        size: plan.quantity,
+        wallet,
+      })
+    }
+    if (stopLoss !== null && liquidationPrice !== null && !stopBeforeLiquidation(side, stopLoss, liquidationPrice)) {
       return fail(
         c,
         422,
         'stop_past_liquidation',
-        `Your stop-loss is past the liquidation price ($${fmt(built.liquidationPrice)}). Move it closer or use less leverage.`,
+        `Your stop-loss is past the liquidation price ($${fmt(liquidationPrice)}). Move it closer or use less leverage.`,
       )
     }
-    const title = `${side === 'long' ? 'Long' : 'Short'} ${market.symbol} ${leverage}x with $${marginUsd.toFixed(2)}`
+    const title =
+      execution === 'limit'
+        ? `Limit ${side} ${market.symbol} ${leverage}x at $${fmt(limitPrice ?? 0)} with $${marginUsd.toFixed(2)}`
+        : `${side === 'long' ? 'Long' : 'Short'} ${market.symbol} ${leverage}x with $${marginUsd.toFixed(2)}`
+    remember(requestId, { title, usd: marginUsd, wallet })
     return c.json({
+      execution,
       expiresAt: Date.now() + LIFETIME_MS,
-      feeUsd: plan.feeUsd,
+      feeBudgetWarning: budget.status === 'warn' ? budget.message : null,
+      feeUsd: nextFee,
       fundingIntervalHours: market.fundingIntervalHours,
       fundingPerInterval: market.fundingPerInterval,
       leverage,
-      liquidationPrice: built.liquidationPrice,
+      limitPrice,
+      liquidationPrice,
       marginUsd,
       markPrice: market.markPrice,
       mode,
       notionalUsd: plan.notionalUsd,
-      requestId: remember(wallet, title, marginUsd),
+      requestId,
       secondConfirm: leverage > CONFIRM_LEVERAGE,
+      shadowed,
       side,
       stopLoss,
       symbol: market.symbol,
       takeProfit,
-      transaction: built.transaction,
-      worstPrice: side === 'long' ? plan.worstPrice : null,
+      transaction,
+      worstPrice: execution === 'market' ? plan.worstPrice : null,
     } satisfies PerpOpenQuote)
   } catch (error) {
     return phoenixDown(c, error)
@@ -327,16 +453,41 @@ perps.post('/perps/close/build', async (c) => {
       subaccountIndex: pos.subaccountIndex,
       wallet,
     })
-    return c.json({
-      requestId: remember(wallet, `Closed ${pos.side} ${market.symbol}`, pos.pnlUsd),
-      transaction,
-    } satisfies PerpTxResponse)
+    const requestId = randomUUID()
+    await beginCapture(requestId, {
+      kind: 'close',
+      market,
+      side: pos.side === 'long' ? 'sell' : 'buy',
+      size: pos.size,
+      wallet,
+    })
+    remember(requestId, { title: `Closed ${pos.side} ${market.symbol}`, usd: pos.pnlUsd, wallet })
+    return c.json({ requestId, transaction } satisfies PerpTxResponse)
   } catch (error) {
     return phoenixDown(c, error)
   }
 })
 
-/** Send a signed deposit, withdrawal, open or close and wait for the chain. */
+/** Cancel a resting limit order (and return its margin to the account). */
+perps.post('/perps/cancel/build', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
+  const body = (await c.req.json().catch(() => null)) as { symbol?: unknown; subaccountIndex?: unknown } | null
+  const symbol = typeof body?.symbol === 'string' ? body.symbol : ''
+  const sub = typeof body?.subaccountIndex === 'number' ? body.subaccountIndex : 0
+  if (sub <= 0) return fail(c, 400, 'bad_request', 'Only orders placed through Pulse (isolated) can be cancelled here.')
+  try {
+    const market = await perpMarket(symbol)
+    if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market.')
+    const transaction = await buildCancel(wallet, market, sub)
+    const requestId = remember(randomUUID(), { title: `Cancelled ${market.symbol} limit order`, usd: null, wallet })
+    return c.json({ requestId, transaction } satisfies PerpTxResponse)
+  } catch (error) {
+    return phoenixDown(c, error)
+  }
+})
+
+/** Send a signed deposit, withdrawal, order, close or cancel, wait for the chain, then reconcile with Phoenix. */
 perps.post('/perps/submit', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
@@ -349,8 +500,14 @@ perps.post('/perps/submit', async (c) => {
   try {
     const signature = await sendSigned(body.signedTransaction)
     const landed = await waitForConfirmation(signature)
+    let reconciled: boolean | null = null
     if (landed === true) {
       pending.delete(body.requestId)
+      commitCapture(body.requestId, signature)
+      if (entry.freeDelta !== undefined && entry.freeBefore !== null && entry.freeBefore !== undefined) {
+        const after = accountView(await traderState(wallet), []).freeUsd
+        reconciled = after !== null && Math.abs(after - entry.freeBefore - entry.freeDelta) < 0.05
+      }
       logPerp({ at: Date.now(), signature, title: entry.title, usd: entry.usd, wallet })
     }
     return c.json({
@@ -359,7 +516,10 @@ perps.post('/perps/submit', async (c) => {
           ? 'Phoenix rejected it on chain. Your funds stayed where they were, apart from the network fee.'
           : landed === null
             ? 'Not confirmed yet. Check your wallet history before trying again.'
-            : null,
+            : reconciled === false
+              ? 'Confirmed on chain; Phoenix’s balance has not caught up yet. Refresh in a minute.'
+              : null,
+      reconciled,
       signature,
       status: landed === true ? 'success' : landed === false ? 'failed' : 'unknown',
     } satisfies PerpSubmitResult)
@@ -368,3 +528,88 @@ perps.post('/perps/submit', async (c) => {
     return fail(c, 502, 'send_failed', 'Could not send it. Check your wallet history before trying again.')
   }
 })
+
+const toReport = (r: PerpShadowRecord): PerpShadowReport => {
+  const s = scorePerpShadow(r)
+  return {
+    actual: s.actual,
+    arrivalMid: r.arrival.mid,
+    at: r.arrival.at,
+    done: s.done,
+    id: r.id,
+    immediate: s.immediate,
+    kind: r.kind,
+    makerFirst: s.makerFirst,
+    side: r.side,
+    signature: r.signature,
+    size: r.size,
+    split: s.split,
+    symbol: r.symbol,
+    verified: s.verified,
+  }
+}
+
+/** Your perps Shadow Trade reports, newest first, and advice once 20 verified trades are in. */
+perps.get('/perps/shadow', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to see Shadow Trade.')
+  const records = perpShadowsOf(wallet)
+  const advice = advisePerps(records.map(scorePerpShadow))
+  return c.json({
+    makerFullPct: advice.makerFullPct,
+    medianSavingUsd: advice.medianSavingUsd,
+    method: advice.method,
+    needed: advice.needed,
+    rangeUsd: advice.rangeUsd,
+    reason: advice.reason,
+    reports: records.map(toReport).reverse().slice(0, 50),
+    verified: advice.verified,
+  } satisfies PerpShadowResponse)
+})
+
+/**
+ * Every 30 minutes: for wallets that traded perps through Pulse in the last 30 days and turned alerts on, push once
+ * a day per position when funding against it crosses the Protect line (the strictest mode's line, since the
+ * server does not know which mode the phone is in).
+ */
+const fundingSent = new Map<string, string>()
+export function startFundingAlerts() {
+  setInterval(() => {
+    void (async () => {
+      const since = Date.now() - 30 * 86_400_000
+      const wallets = new Set<string>()
+      for (const w of [...new Set(perpLogsOfAll(since))]) if (pushTokenOf(w)) wallets.add(w)
+      const day = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)
+      for (const wallet of wallets) {
+        try {
+          const acc = await accountFor(wallet, 'protect')
+          for (const p of acc.positions) {
+            if (!p.funding?.alert) continue
+            const key = `${wallet}:${p.symbol}:${p.subaccountIndex}`
+            if (fundingSent.get(key) === day) continue
+            fundingSent.set(key, day)
+            const title = `${p.symbol} funding is costing you`
+            const caption = `About $${p.funding.dailyUsd.toFixed(2)} a day on your ${p.side} at the last rate.`
+            addAlert({
+              at: Date.now(),
+              caption,
+              mint: p.symbol,
+              symbol: p.symbol,
+              title,
+              type: 'perp_funding',
+              user: wallet,
+            })
+            const to = pushTokenOf(wallet)
+            if (to) await sendPush({ body: caption, title, to })
+          }
+        } catch (error) {
+          console.error('funding alert failed', String(error))
+        }
+      }
+    })()
+  }, 30 * 60_000).unref()
+}
+
+function perpLogsOfAll(since: number): string[] {
+  return allPerpWallets().filter((w) => perpLogsOf(w).some((l) => l.at >= since))
+}

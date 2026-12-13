@@ -19,7 +19,8 @@ import { handles } from './routes/handles'
 import { send } from './routes/send'
 import { history } from './routes/history'
 import { shadow } from './routes/shadow'
-import { perps } from './routes/perps'
+import { perps, startFundingAlerts } from './routes/perps'
+import { startPerpShadowEngine } from './services/perp-shadow-engine'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
@@ -59,6 +60,8 @@ serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server 
 startAlertEngine()
 startPredictSettle()
 startShadowEngine()
+startPerpShadowEngine()
+startFundingAlerts()
 startCreditWatch()
 
 // A deploy sends SIGTERM: write any change that is still waiting before the process ends.

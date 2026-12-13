@@ -33,6 +33,8 @@ vi.mock('../services/practice-store', async () => {
 
 const SOL = {
   baseLotsDecimals: 2,
+  fundingIntervalHours: 1,
+  fundingPerInterval: 0.0001 as number | null,
   maintenancePct: 50,
   markPrice: 100,
   maxLeverage: 20,
@@ -127,6 +129,24 @@ describe('practice perps', () => {
     expect(after.closed[0]?.reason).toBe('stop_loss')
     // Closed at the stop price (95): -5 on 1 SOL, less the closing fee.
     expect(after.closed[0]?.pnlUsd).toBeCloseTo(-5 - 95 * 0.0005)
+  })
+
+  it('charges funding for each settled hour from the margin', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
+    await post('/practice/reset', {})
+    mark.value = 100
+    await post('/practice/perps/open', { leverage: 2, marginUsd: 50, mode: 'smart', side: 'long', symbol: 'SOL' })
+    vi.setSystemTime(1_800_000_000_000 + 2.5 * 3_600_000)
+    const res = await practice.request('/practice/perps', { headers: { authorization: 'Bearer ok' } })
+    const book = (await res.json()) as {
+      positions: { fundingGap: boolean; fundingUsd: number; marginUsd: number; pnlUsd: number }[]
+    }
+    // 1 SOL long, +0.01%/h at $100: $0.01 an hour, two whole hours.
+    expect(book.positions[0]?.fundingUsd).toBeCloseTo(0.02)
+    expect(book.positions[0]?.marginUsd).toBeCloseTo(49.98)
+    expect(book.positions[0]?.pnlUsd).toBeCloseTo(-0.02)
+    expect(book.positions[0]?.fundingGap).toBe(false)
+    vi.useRealTimers()
   })
 
   it('refuses Protect-mode orders without a stop-loss', async () => {

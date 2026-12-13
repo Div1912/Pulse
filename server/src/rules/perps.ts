@@ -76,17 +76,44 @@ export function planOrder(o: OrderInput): OrderPlan {
 export const stopBeforeLiquidation = (side: PerpSide, stop: number, liquidation: number) =>
   side === 'long' ? stop > liquidation : stop < liquidation
 
+/** Phoenix quote lots per dollar (the SDK's QUOTE_LOTS_PER_USD). */
+const QUOTE_LOTS = 1_000_000
+
 /**
- * Phoenix reports funding as a fraction in some fields and a percentage in others. Read a rate as a fraction only
- * when its size fits the market's own cap given in both forms; otherwise say it is unknown.
+ * One fill from the wallet's trade-history rows for a transaction. Size and average price come from the lot deltas
+ * (base lots and quote lots are documented units). Phoenix's `fees` field is not labelled, so it is read as USD or
+ * as quote lots only when one of those lands within 5x of size × the market's fee rate; otherwise the fee is null.
  */
-export function fundingFraction(rate: number, maxFraction: number, maxPercent: number): number | null {
-  if (!Number.isFinite(rate)) return null
-  const asFraction = Math.abs(rate) <= maxFraction * 1.0001
-  const asPercent = Math.abs(rate) <= maxPercent * 1.0001
-  if (asFraction && maxPercent > maxFraction * 50) return rate
-  if (!asFraction && asPercent) return rate / 100
-  return asFraction ? rate : null
+export function fillFromLots(
+  rows: { baseLotsDelta: string; quoteLotsDelta: string; fees: string; liquidity: 'maker' | 'taker' }[],
+  m: { baseLotsDecimals: number; takerFee: number; makerFee: number },
+): { side: 'buy' | 'sell'; size: number; avgPrice: number; feeUsd: number | null; taker: boolean } | null {
+  let base = 0
+  let quote = 0
+  let fees = 0
+  let taker = false
+  for (const r of rows) {
+    base += Number(r.baseLotsDelta)
+    quote += Math.abs(Number(r.quoteLotsDelta))
+    fees += Math.abs(Number(r.fees))
+    if (r.liquidity === 'taker') taker = true
+  }
+  const size = Math.abs(base) / 10 ** m.baseLotsDecimals
+  const notional = quote / QUOTE_LOTS
+  if (!(size > 0) || !(notional > 0) || !Number.isFinite(fees)) return null
+  const expected = notional * (taker ? m.takerFee : m.makerFee)
+  let feeUsd: number | null = null
+  if (expected === 0) feeUsd = fees === 0 ? 0 : null
+  else {
+    for (const scale of [1, QUOTE_LOTS]) {
+      const usd = fees / scale
+      if (usd >= expected / 5 && usd <= expected * 5) {
+        feeUsd = usd
+        break
+      }
+    }
+  }
+  return { avgPrice: notional / size, feeUsd, side: base > 0 ? 'buy' : 'sell', size, taker }
 }
 
 // ---- Practice perps ----
@@ -103,6 +130,12 @@ export interface PracticePerp {
   takeProfit: number | null
   stopLoss: number | null
   openedAt: number
+  /** Funding settled up to here (ms). Positions opened before funding existed start at their open time. */
+  fundedTo?: number
+  /** Funding paid (positive) or received (negative) so far, in USD; taken from the position's margin. */
+  fundingUsd?: number
+  /** True when a funding interval passed without a known Phoenix rate, so funding is incomplete. */
+  fundingGap?: boolean
 }
 
 export interface PracticePerpClose {
@@ -121,6 +154,37 @@ export interface PracticePerpClose {
 export function liquidationPrice(side: PerpSide, entry: number, leverage: number, maintenancePct: number) {
   const room = (1 - maintenancePct / 100) / leverage
   return side === 'long' ? entry * (1 - room) : entry * (1 + room)
+}
+
+/** Same rule from the margin that is left (after funding), for a position of `size` units. */
+export function liquidationFromMargin(
+  p: Pick<PracticePerp, 'side' | 'entry' | 'size'>,
+  marginUsd: number,
+  maintenancePct: number,
+) {
+  const room = (Math.max(0, marginUsd) * (1 - maintenancePct / 100)) / p.size
+  return p.side === 'long' ? p.entry - room : p.entry + room
+}
+
+/**
+ * Funding for whole intervals since `fundedTo`. Positive `rate` (a fraction of price per interval) means longs pay
+ * shorts. Each interval is charged on the notional at `mark`. Returns the payment (positive = paid) and the new
+ * settled-to time; with an unknown rate the time still moves on and `gap` is set, so nothing is guessed.
+ */
+export function fundingDue(
+  p: Pick<PracticePerp, 'side' | 'size' | 'openedAt' | 'fundedTo'>,
+  rate: number | null,
+  mark: number,
+  intervalMs: number,
+  now: number,
+) {
+  const from = p.fundedTo ?? p.openedAt
+  const intervals = Math.floor((now - from) / intervalMs)
+  if (intervals <= 0) return { fundedTo: from, gap: false, paid: 0 }
+  const fundedTo = from + intervals * intervalMs
+  if (rate === null) return { fundedTo, gap: true, paid: 0 }
+  const perInterval = rate * mark * p.size * (p.side === 'long' ? 1 : -1)
+  return { fundedTo, gap: false, paid: perInterval * intervals }
 }
 
 export const perpPnl = (p: Pick<PracticePerp, 'side' | 'size' | 'entry'>, price: number) =>
@@ -143,4 +207,67 @@ export function closeReturn(p: PracticePerp, price: number, takerFee: number, re
   if (reason === 'liquidated') return { back: 0, pnl: -p.marginUsd }
   const pnl = perpPnl(p, price) - p.size * price * takerFee
   return { back: Math.max(0, p.marginUsd + pnl), pnl: Math.max(-p.marginUsd, pnl) }
+}
+
+// ---- Mode rules: fee budget and funding alerts ----
+
+/** Pulse's own thresholds per mode (they are choices, not venue numbers). */
+export const MODE_RULES: Record<
+  PerpMode,
+  { feeBudget: 'block' | 'warn' | 'show'; fundingAlertPctPerDay: number; limitOrders: boolean }
+> = {
+  pro: { feeBudget: 'show', fundingAlertPctPerDay: 2, limitOrders: true },
+  protect: { feeBudget: 'block', fundingAlertPctPerDay: 0.5, limitOrders: false },
+  smart: { feeBudget: 'warn', fundingAlertPctPerDay: 1, limitOrders: true },
+}
+
+export const FEE_BUDGETS = [5, 10, 25, 50] as const
+
+/** Start of the current calendar month in India time (IST, UTC+5:30), as ms. */
+export function istMonthStart(now: number): number {
+  const ist = new Date(now + 5.5 * 3_600_000)
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 5.5 * 3_600_000
+}
+
+export type FeeCheck = { status: 'ok' } | { status: 'warn' | 'block'; message: string }
+
+/** Protect stops a new position that would take this month's Phoenix fees over budget; Smart warns; Pro only shows. */
+export function feeBudgetCheck(
+  mode: PerpMode,
+  budgetUsd: number | null,
+  spentUsd: number,
+  nextFeeUsd: number,
+): FeeCheck {
+  if (budgetUsd === null || spentUsd + nextFeeUsd <= budgetUsd) return { status: 'ok' }
+  const message = `This month's Phoenix fees would reach $${(spentUsd + nextFeeUsd).toFixed(2)}, over your $${budgetUsd.toFixed(0)} budget.`
+  const rule = MODE_RULES[mode].feeBudget
+  return rule === 'block'
+    ? { message, status: 'block' }
+    : rule === 'warn'
+      ? { message, status: 'warn' }
+      : { status: 'ok' }
+}
+
+/**
+ * What funding costs a position per day at the last settled rate, and whether that crosses the mode's alert line
+ * (a share of the position's margin per day). Funding in your favour never alerts.
+ */
+export function fundingAlert(
+  mode: PerpMode,
+  p: { side: PerpSide; size: number; marginUsd: number | null },
+  rate: number | null,
+  intervalHours: number,
+  mark: number,
+) {
+  if (rate === null || !(intervalHours > 0)) return null
+  const perInterval = rate * mark * p.size * (p.side === 'long' ? 1 : -1)
+  const dailyUsd = perInterval * (24 / intervalHours)
+  const against = dailyUsd > 0
+  const pctOfMargin = p.marginUsd && p.marginUsd > 0 ? (dailyUsd / p.marginUsd) * 100 : null
+  return {
+    against,
+    alert: against && pctOfMargin !== null && pctOfMargin >= MODE_RULES[mode].fundingAlertPctPerDay,
+    dailyUsd,
+    pctOfMarginPerDay: pctOfMargin,
+  }
 }

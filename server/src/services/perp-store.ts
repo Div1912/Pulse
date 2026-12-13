@@ -31,3 +31,5 @@ export function logPerp(entry: PerpLog) {
 }
 
 export const perpLogsOf = (wallet: string) => load().filter((l) => l.wallet === wallet)
+
+export const allPerpWallets = () => [...new Set(load().map((l) => l.wallet))]
