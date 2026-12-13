@@ -53,5 +53,5 @@ export const text = {
 
 export const tabular = { fontVariant: ['tabular-nums'] as ['tabular-nums'] }
 
-/** Bottom nav height, excluding the system inset (DESIGN_SYSTEM: 64). */
-export const TAB_BAR_HEIGHT = 64
+/** Floating bottom nav: 64 bar + 12 gap, excluding the system inset. */
+export const TAB_BAR_HEIGHT = 76

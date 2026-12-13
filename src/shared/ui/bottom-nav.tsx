@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur'
 import * as Haptics from 'expo-haptics'
-import { Bell, ChartPie, Compass, Users, type LucideIcon } from 'lucide-react-native'
+import { ArrowLeftRight, Bell, ChartLine, House, Users, Wallet, type LucideIcon } from 'lucide-react-native'
 import type { Tabs } from 'expo-router'
 import type { ComponentProps } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -11,30 +11,29 @@ import { colors, fonts, TAB_BAR_HEIGHT } from '@/shared/tokens'
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
 
+/** Tab labels. A route not listed here stays off the bar. */
 const TABS: Record<string, { icon: LucideIcon; label: string }> = {
   alerts: { icon: Bell, label: 'Alerts' },
-  discover: { icon: Compass, label: 'Discover' },
-  portfolio: { icon: ChartPie, label: 'Portfolio' },
+  discover: { icon: House, label: 'Home' },
+  markets: { icon: ChartLine, label: 'Markets' },
+  portfolio: { icon: Wallet, label: 'Portfolio' },
   'smart-money': { icon: Users, label: 'Smart Money' },
+  trade: { icon: ArrowLeftRight, label: 'Trade' },
 }
 
-/** Frosted bottom nav: Discover · Smart Money · Portfolio · Alerts. Outline icons; active = accent. */
+/** Floating rounded bar over the content. The current tab sits in a soft pill. */
 export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
 
   return (
-    <View pointerEvents="box-none" style={styles.wrap}>
-      <BlurView
-        intensity={40}
-        style={[styles.bar, { height: TAB_BAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom }]}
-        tint="dark"
-      >
+    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]}>
+      <BlurView intensity={40} style={styles.bar} tint="dark">
         {state.routes.map((route, index) => {
           const tab = TABS[route.name]
           if (!tab) return null
           const focused = state.index === index
           const Icon = tab.icon
-          const color = focused ? colors.accent : colors.textFaint
+          const color = focused ? colors.text : colors.textFaint
 
           return (
             <AppPressable
@@ -49,10 +48,10 @@ export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) 
                   navigateToTab(route.key)
                 }
               }}
-              style={styles.item}
+              style={[styles.item, focused ? styles.itemActive : null]}
               wrapperStyle={styles.itemWrap}
             >
-              <Icon color={color} size={24} strokeWidth={focused ? 2.2 : 1.8} />
+              <Icon color={color} size={22} strokeWidth={focused ? 2.2 : 1.8} />
               <Text style={[styles.label, { color }]}>{tab.label}</Text>
             </AppPressable>
           )
@@ -62,16 +61,28 @@ export function BottomNav({ emitter, navigateToTab, state }: BottomTabBarProps) 
   )
 }
 
+const BAR_HEIGHT = TAB_BAR_HEIGHT - 12
+
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: 'rgba(19,19,20,0.72)',
-    borderTopColor: colors.hairline,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(28,28,30,0.78)',
+    borderColor: colors.hairline,
+    borderRadius: 32,
+    borderWidth: 1,
     flexDirection: 'row',
+    height: BAR_HEIGHT,
     overflow: 'hidden',
+    padding: 4,
   },
-  item: { alignItems: 'center', gap: 4, justifyContent: 'center', minHeight: TAB_BAR_HEIGHT },
+  item: {
+    alignItems: 'center',
+    borderRadius: 28,
+    gap: 3,
+    height: BAR_HEIGHT - 10,
+    justifyContent: 'center',
+  },
+  itemActive: { backgroundColor: colors.surface3 },
   itemWrap: { flex: 1 },
   label: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14 },
-  wrap: { bottom: 0, left: 0, position: 'absolute', right: 0 },
+  wrap: { bottom: 0, left: 0, paddingHorizontal: 16, position: 'absolute', right: 0 },
 })
