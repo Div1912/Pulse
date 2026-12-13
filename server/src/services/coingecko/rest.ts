@@ -165,7 +165,9 @@ export function tokenInfo(mint: string) {
 
 /** Pools of a token; the caller picks the one with the most liquidity. */
 export function tokenPools(mint: string) {
-  return tokenPoolsCache.get(mint, () => cg<PoolsResponse>(`/onchain/networks/solana/tokens/${mint}/pools?page=1`))
+  return tokenPoolsCache.get(mint, () =>
+    cg<PoolsResponse>(`/onchain/networks/solana/tokens/${mint}/pools?include=base_token&page=1`),
+  )
 }
 
 export function poolOhlcv(pool: string, timeframe: 'minute' | 'hour' | 'day', aggregate: number, limit: number) {

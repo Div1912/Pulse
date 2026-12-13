@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 
 import type { FeedCard, SafetyLabel as ApiLabel } from '@/shared/api/types'
 import { formatChange, formatUsdPrice } from '@/shared/format'
-import { colors, tabular, text } from '@/shared/tokens'
+import { colors, radius, tabular, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 import { SafetyPill, type SafetyLabel } from '@/shared/ui/safety-pill'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
@@ -37,9 +37,18 @@ export const FeedRow = memo(function FeedRow({
     >
       <TokenAvatar imageUrl={card.imageUrl} symbol={card.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
-          {card.symbol}
-        </Text>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, flexShrink: 1 }]}>
+            {card.symbol}
+          </Text>
+          {card.seeker ? (
+            <View
+              style={{ borderColor: colors.seeker, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 8 }}
+            >
+              <Text style={[text.micro, { color: colors.seeker }]}>Seeker</Text>
+            </View>
+          ) : null}
+        </View>
         <Text style={[text.body, tabular, { color: colors.textMuted }]}>{formatUsdPrice(card.priceUsd)}</Text>
         <Text numberOfLines={1} style={[text.caption, { color: colors.textFaint }]}>
           {card.context}

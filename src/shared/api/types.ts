@@ -21,6 +21,8 @@ export interface FeedCard {
   context: string
   liquidityUsd: number | null
   poolAddress: string
+  /** SKR, the Seeker token, pinned at the top of Trending (plan §07 Seeker bonus). */
+  seeker: boolean
 }
 
 export interface FeedResponse {

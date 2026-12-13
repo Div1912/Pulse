@@ -18,7 +18,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Safety rules exactly as the plan (Danger: honeypot, liq < $10k, liq −30% in 1h, top 10 > 75%, mint authority; Risky: liq $10k–100k, top 10 50–75%, freeze authority, gt_score < 40, age < 24h; Unknown when no data)
 - [x] ✅ Data older than 5 min turns the label into Unknown
 - [x] ✅ REST cached ~60 s
-- [ ] ❌ SKR shown in the feed with its own safety label (plan §07 Seeker bonus)
+- [x] 🧪 SKR pinned first on Trending with its own safety label and a "Seeker" tag (plan §07 Seeker bonus)
 - [ ] 🧪 Feed loads in under 2 s from cache (plan §10)
 
 ## 2. One-tap buy, no app fee (plan §04 #2, §07)
@@ -100,7 +100,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 `.skr` name resolved on the server at sign-in and shown on the trader card
 - [x] 🧪 `.skr` names shown for followed wallets (see §4)
 - [x] 🧪 Genesis Token checked at sign-in on the server, "Genesis Token · 2× points" badge on the trader card, 2x points
-- [ ] ❌ SKR in the feed with its own safety label
+- [x] 🧪 SKR in the feed with its own safety label
 - [ ] ❌ dApp Store-ready release (signing, listing assets)
 
 ## Safety and trust (plan §08)

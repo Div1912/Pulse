@@ -2,7 +2,12 @@ import { createSignInMessage } from '@solana/wallet-standard-util'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+
+// No chain lookups in tests: the wallet has no Genesis Token and no .skr name.
+vi.mock('../services/seeker-identity', () => ({
+  lookupSeekerIdentity: async () => ({ isGenesis: false, skrName: null }),
+}))
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function base58(bytes: Uint8Array) {

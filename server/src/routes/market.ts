@@ -7,6 +7,7 @@ import { assess, num } from '../services/token-safety'
 import {
   newPools,
   tokenInfo,
+  tokenPools,
   trendingPools,
   type PoolsResponse,
   type TokenInfoResponse,
@@ -18,7 +19,20 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
   return out
 }
 
-async function buildCards(pools: { at: number; value: PoolsResponse }): Promise<FeedCard[]> {
+/** SKR, the Solana Mobile token (official address from solanamobile.com/skr). */
+export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
+
+/** SKR's most liquid pool where SKR is the base token, as a one-pool list so it goes through the same checks. */
+export function seekerPool(pools: PoolsResponse): PoolsResponse | null {
+  const skr = (pools.included ?? []).find((t) => t.type === 'token' && t.attributes.address === SKR_MINT)
+  if (!skr) return null
+  const best = pools.data
+    .filter((p) => p.relationships.base_token.data.id === skr.id)
+    .sort((a, b) => (num(b.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0))[0]
+  return best ? { ...pools, data: [best], included: [skr] } : null
+}
+
+async function buildCards(pools: { at: number; value: PoolsResponse }, seeker = false): Promise<FeedCard[]> {
   const tokens = new Map(
     (pools.value.included ?? []).filter((t) => t.type === 'token').map((t) => [t.id, t.attributes]),
   )
@@ -64,6 +78,7 @@ async function buildCards(pools: { at: number; value: PoolsResponse }): Promise<
       priceUsd: a.base_token_price_usd,
       reason: safety.reason,
       score: safety.score,
+      seeker,
       symbol: token.symbol,
     }
   })
@@ -82,7 +97,18 @@ market.get('/feed', async (c) => {
 
   try {
     const pools = await (tab === 'trending' ? trendingPools() : newPools())
-    const cards = await buildCards(pools)
+    let cards = await buildCards(pools)
+    if (tab === 'trending') {
+      // SKR is always on Trending, first, with its own safety label. If CoinGecko has no SKR pool, it is left out.
+      try {
+        const skr = await tokenPools(SKR_MINT)
+        const one = seekerPool(skr.value)
+        const pinned = one ? await buildCards({ at: skr.at, value: one }, true) : []
+        cards = [...pinned, ...cards.filter((card) => card.mint !== SKR_MINT)]
+      } catch (error) {
+        console.error('SKR pool failed', error)
+      }
+    }
     return c.json({ cards, tab, updatedAt: new Date(pools.at).toISOString() } satisfies FeedResponse)
   } catch (error) {
     console.error('feed failed', error)
