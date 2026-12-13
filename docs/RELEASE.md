@@ -38,6 +38,22 @@ CI (types, lint, format, server tests) runs on GitHub. Fix anything red before b
    `https://<domain>/feed?tab=trending` must return tokens. If it returns an error about the wallet endpoints, your
    CoinGecko plan does not include them (Portfolio, Smart Money and Alerts need it).
 
+## 2b. Laptop as the server (until Railway)
+
+The app already points at this laptop through `EXPO_PUBLIC_API_URL` in the app's `.env` (a LAN address like
+`http://10.175.13.238:8787`). Phone and laptop must be on the same Wi-Fi.
+
+1. Allow the port once (PowerShell as Administrator):
+   `New-NetFirewallRule -DisplayName "Pulse server" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow`
+2. `cd server && npm run dev`. The log must show `Storage: Supabase` and `Push: Firebase (pulse-dbd61)`.
+3. Check from the phone's browser: `http://<laptop-ip>:8787/health` must answer. If not, it is the firewall or a different
+   Wi-Fi.
+4. The laptop IP changes with the network. Run `ipconfig`, and if it differs, update `EXPO_PUBLIC_API_URL` in `.env` and
+   restart Metro with `npx expo start -c` (the value is baked in when the app is bundled).
+5. Keep the laptop awake and plugged in (alerts and Predict settling run inside the server; when it sleeps they stop).
+6. Only a debug / dev build may call plain `http://`. A preview or release APK blocks it, so build those after the server
+   has an `https://` address (Railway, below).
+
 ## 3. Push notifications (straight through Firebase)
 
 The server calls Firebase Cloud Messaging (FCM v1) itself. No Expo account or EAS project id is needed for push.
