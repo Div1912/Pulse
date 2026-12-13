@@ -35,6 +35,7 @@ export function PortfolioFeatureHome() {
           <View style={{ flex: 1 }}>
             <PortfolioView address={wallet} />
           </View>
+          <PrimaryButton label="Share today's card" onPress={() => router.push(ROUTES.share)} />
           <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
         </>
       )}
