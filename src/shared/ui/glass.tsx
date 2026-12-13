@@ -94,19 +94,14 @@ export const AppBackdrop = memo(function AppBackdrop() {
   return (
     <Svg height="100%" pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} width="100%">
       <Defs>
-        <RadialGradient cx="0.22" cy="0" id="glow" r="0.9" rx="1.0" ry="0.42">
-          <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.42} />
-          <Stop offset="0.55" stopColor="#13524F" stopOpacity={0.16} />
-          <Stop offset="1" stopColor="#131314" stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient cx="1" cy="0.08" id="glow2" r="0.6" rx="0.7" ry="0.3">
-          <Stop offset="0" stopColor="#2F6FA3" stopOpacity={0.18} />
-          <Stop offset="1" stopColor="#131314" stopOpacity={0} />
+        <RadialGradient cx="0.4" cy="0" id="glow" rx="1.15" ry="0.4">
+          <Stop offset="0" stopColor="#1E8F7A" stopOpacity={0.4} />
+          <Stop offset="0.6" stopColor="#13524F" stopOpacity={0.14} />
+          <Stop offset="1" stopColor="#13524F" stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Rect fill={colors.bg} height="100%" width="100%" />
       <Rect fill="url(#glow)" height="100%" width="100%" />
-      <Rect fill="url(#glow2)" height="100%" width="100%" />
       {SPECKS.map(([x, y, size]) => (
         <Circle cx={`${x}%`} cy={`${y}%`} fill="#FFFFFF" fillOpacity={0.32} key={`${x}-${y}`} r={size} />
       ))}
