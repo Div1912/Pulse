@@ -115,3 +115,45 @@ export interface SwapResult {
   signature: string | null
   message: string | null
 }
+
+export interface User {
+  currency: 'INR' | 'USD'
+  id: string
+  isGenesis: boolean
+  lossLimitUsd: number | null
+  skrName: string | null
+  wallet: string
+}
+
+export interface SmartWallet {
+  address: string
+  /** CoinGecko's label for the address, when it has one. */
+  label: string | null
+  /** Sum of realized profit across the tokens where this wallet ranks in the top traders. */
+  realizedPnlUsd: number
+  tokensTraded: number
+  tokensInProfit: number
+}
+
+export interface HeldToken {
+  mint: string
+  symbol: string
+  name: string
+  imageUrl: string | null
+  priceUsd: string | null
+  /** How many ranked smart wallets still hold this token. */
+  smartHolders: number
+}
+
+export interface SmartMoneyResponse {
+  wallets: SmartWallet[]
+  heldTokens: HeldToken[]
+  /** How many tokens the ranking was built from. */
+  tokensChecked: number
+  updatedAt: string
+}
+
+export interface FollowsResponse {
+  wallets: string[]
+  max: number
+}

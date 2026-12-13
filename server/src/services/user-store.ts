@@ -48,3 +48,42 @@ export function updateUser(wallet: string, patch: Partial<Pick<User, 'currency' 
   save()
   return next
 }
+
+// ---- Follows (max 10 wallets per user) ----
+export const MAX_FOLLOWS = 10
+const FOLLOWS_FILE = FILE.replace(/users\.json$/, 'follows.json')
+let follows: Record<string, string[]> | null = null
+
+function loadFollows() {
+  if (follows) return follows
+  try {
+    follows = JSON.parse(readFileSync(FOLLOWS_FILE, 'utf8')) as Record<string, string[]>
+  } catch {
+    follows = {}
+  }
+  return follows
+}
+
+function saveFollows() {
+  mkdirSync(dirname(FOLLOWS_FILE), { recursive: true })
+  writeFileSync(FOLLOWS_FILE, JSON.stringify(follows, null, 2))
+}
+
+export const listFollows = (user: string) => loadFollows()[user] ?? []
+
+export function addFollow(user: string, wallet: string): { ok: boolean; list: string[] } {
+  const list = listFollows(user)
+  if (list.includes(wallet)) return { list, ok: true }
+  if (list.length >= MAX_FOLLOWS) return { list, ok: false }
+  const next = [...list, wallet]
+  loadFollows()[user] = next
+  saveFollows()
+  return { list: next, ok: true }
+}
+
+export function removeFollow(user: string, wallet: string): string[] {
+  const next = listFollows(user).filter((w) => w !== wallet)
+  loadFollows()[user] = next
+  saveFollows()
+  return next
+}

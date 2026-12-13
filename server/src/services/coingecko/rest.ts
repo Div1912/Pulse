@@ -90,6 +90,23 @@ export interface WalletBalancesResponse {
   }
 }
 
+export interface TopTradersResponse {
+  data: {
+    attributes: {
+      traders: {
+        address: string
+        name: string | null
+        label: string | null
+        realized_pnl_usd: string | null
+        unrealized_pnl_usd: string | null
+        token_balance: string | null
+        total_buy_usd: string | null
+        total_sell_usd: string | null
+      }[]
+    }
+  }
+}
+
 export interface TokenInfoResponse {
   data: {
     attributes: {
@@ -108,6 +125,7 @@ export interface TokenInfoResponse {
 const poolsCache = new TtlCache<PoolsResponse>(60_000)
 const infoCache = new TtlCache<TokenInfoResponse>(5 * 60_000)
 const tokenPoolsCache = new TtlCache<PoolsResponse>(60_000)
+const tradersCache = new TtlCache<TopTradersResponse>(15 * 60_000)
 const balancesCache = new TtlCache<WalletBalancesResponse>(60_000)
 const ohlcvCache = new TtlCache<OhlcvResponse>(30_000)
 
@@ -144,6 +162,15 @@ export function walletBalances(address: string) {
   return balancesCache.get(address, () =>
     cg<WalletBalancesResponse>(
       `/onchain/wallets/${address}/balances?networks=solana&value_usd_min=0.01&sort=value_usd_desc&per_page=50`,
+    ),
+  )
+}
+
+/** Beta endpoint, Analyst plan and above. Not available for stablecoins, wrapped SOL, or tokens older than Sep 2023. */
+export function topTraders(mint: string) {
+  return tradersCache.get(mint, () =>
+    cg<TopTradersResponse>(
+      `/onchain/networks/solana/tokens/${mint}/top_traders?traders=10&sort=realized_pnl_usd_desc&include_address_label=true`,
     ),
   )
 }

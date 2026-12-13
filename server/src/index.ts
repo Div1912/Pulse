@@ -5,6 +5,7 @@ import { env } from './env'
 import { auth } from './routes/auth'
 import { market } from './routes/market'
 import { portfolio } from './routes/portfolio'
+import { smart } from './routes/smart'
 import { swap } from './routes/swap'
 import { tokens } from './routes/tokens'
 
@@ -17,5 +18,6 @@ app.route('/', market)
 app.route('/', tokens)
 app.route('/', portfolio)
 app.route('/', swap)
+app.route('/', smart)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))

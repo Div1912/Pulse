@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react'
 import { ActivityIndicator, Alert, Text, View } from 'react-native'
 
 import { $session, clearSession, updatePrefs } from '@/features/auth/session-store'
+import { SmartMoneyContent } from '@/features/smart/smart-feature-content'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
@@ -23,7 +24,7 @@ export function FeedFeatureDiscover() {
   const session = useStore($session)
   const { disconnect } = useMobileWallet()
   const [tab, setTab] = useState<FeedTab>('trending')
-  const feed = useFeed(tab)
+  const feed = useFeed(tab === 'smart' ? 'trending' : tab)
   const signedIn = session !== null
 
   async function signOut() {
@@ -57,7 +58,9 @@ export function FeedFeatureDiscover() {
       <FeedTabs onChange={setTab} value={tab} />
 
       <View style={{ flex: 1 }}>
-        {feed.isPending ? (
+        {tab === 'smart' ? (
+          <SmartMoneyContent />
+        ) : feed.isPending ? (
           <Centered>
             <ActivityIndicator color={colors.accent} />
           </Centered>
@@ -73,14 +76,8 @@ export function FeedFeatureDiscover() {
           </Centered>
         ) : cards.length === 0 ? (
           <Centered>
-            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
-              {tab === 'smart' ? 'Smart money is coming soon' : 'Nothing here right now'}
-            </Text>
-            <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-              {tab === 'smart'
-                ? 'Tokens that wallets with a good track record are buying will show up here.'
-                : 'Pull down to refresh.'}
-            </Text>
+            <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>Nothing here right now</Text>
+            <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>Pull down to refresh.</Text>
           </Centered>
         ) : (
           <FlashList

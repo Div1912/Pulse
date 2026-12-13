@@ -1,5 +1,5 @@
-import { ComingSoon } from '@/shared/ui/coming-soon'
+import { SmartFeatureHome } from '@/features/smart/smart-feature-home'
 
 export default function SmartMoney() {
-  return <ComingSoon blurb="Wallets worth following, coming soon." title="Smart Money" />
+  return <SmartFeatureHome />
 }
