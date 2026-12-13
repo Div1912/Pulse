@@ -18,6 +18,7 @@ export default function TabsLayout() {
       >
         <Tabs.Screen name="discover" />
         <Tabs.Screen name="markets" />
+        <Tabs.Screen name="trade" />
         <Tabs.Screen name="portfolio" />
         <Tabs.Screen name="alerts" />
         <Tabs.Screen name="smart-money" options={{ href: null }} />
