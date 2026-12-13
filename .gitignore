@@ -44,3 +44,7 @@ app-example
 
 # local server data
 /server/data
+
+# Firebase / Google service-account private keys. Never commit these.
+*-firebase-adminsdk-*.json
+*service-account*.json
