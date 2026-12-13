@@ -39,7 +39,13 @@ export function TokenPosition({ token }: { token: TokenDetail }) {
       >
         <Text style={[text.body, { color: colors.textMuted }]}>
           {exit
-            ? `Exit alerts: ${exit.tpPct === null ? '' : `TP +${exit.tpPct}%`}${exit.tpPct !== null && exit.slPct !== null ? ' · ' : ''}${exit.slPct === null ? '' : `SL −${exit.slPct}%`}`
+            ? `Exit alerts: ${[
+                exit.tpPct === null ? null : `TP +${exit.tpPct}%`,
+                exit.slPct === null ? null : `SL −${exit.slPct}%`,
+                exit.trailPct === null ? null : `Trail ${exit.trailPct}%`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}`
             : 'Exit alerts: none set'}
         </Text>
         <Text style={[text.label, { color: colors.accent }]}>{exit ? 'Edit' : 'Set exits'}</Text>

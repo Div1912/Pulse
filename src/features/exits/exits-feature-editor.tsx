@@ -23,6 +23,10 @@ const SL: readonly Choice<number | null>[] = [
   { id: 'off', label: 'Off', value: null },
   ...[10, 20, 30, 50].map((n) => ({ id: String(n), label: `−${n}%`, value: n })),
 ]
+const TRAIL: readonly Choice<number | null>[] = [
+  { id: 'off', label: 'Off', value: null },
+  ...[10, 15, 20, 30].map((n) => ({ id: String(n), label: `${n}%`, value: n })),
+]
 
 /** S10 Exit editor: set take-profit and stop-loss alerts for a token you hold. Pulse tells you; you tap to sell. */
 export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: string }) {
@@ -34,6 +38,7 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
   const active = current?.status === 'active' ? current : null
   const [tp, setTp] = useState<number | null>(active?.tpPct ?? 50)
   const [sl, setSl] = useState<number | null>(active?.slPct ?? 20)
+  const [trail, setTrail] = useState<number | null>(active?.trailPct ?? null)
 
   const price = token.data ? Number(token.data.priceUsd) : null
   const alertsOn = alerts.query.data?.enabled === true
@@ -70,7 +75,11 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
         {current && current.status !== 'active' ? (
           <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, padding: 16 }}>
             <Text style={[text.bodyStrong, { color: colors.text }]}>
-              {current.status === 'tp_hit' ? 'Take-profit was reached' : 'Stop-loss was reached'}
+              {current.status === 'tp_hit'
+                ? 'Take-profit was reached'
+                : current.status === 'sl_hit'
+                  ? 'Stop-loss was reached'
+                  : 'Trailing stop was reached'}
             </Text>
             <Text style={[text.caption, { color: colors.textMuted }]}>Set new exits below if you still hold it.</Text>
           </View>
@@ -108,6 +117,19 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
           <ChoiceChips choices={SL} onChange={setSl} value={sl} />
         </View>
 
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.headline, { color: colors.text }]}>Trailing stop</Text>
+            <Text style={[text.body, tabular, { color: colors.down }]}>
+              {trail === null ? '—' : `${trail}% below the high`}
+            </Text>
+          </View>
+          <ChoiceChips choices={TRAIL} onChange={setTrail} value={trail} />
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            Follows the highest price since you save it and tells you when the price falls this far from that high.
+          </Text>
+        </View>
+
         <Text style={[text.caption, { color: colors.textMuted }]}>
           Pulse checks the price about once a minute and sends you an alert with Sell buttons when a target is reached.
           It does not sell for you, and a fast move can pass your level before the next check.
@@ -115,10 +137,12 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
 
         <View style={{ gap: 4 }}>
           <PrimaryButton
-            disabled={!signedIn || !alertsOn || (tp === null && sl === null)}
+            disabled={!signedIn || !alertsOn || (tp === null && sl === null && trail === null)}
             label={active ? 'Update exits' : 'Save exits'}
             loading={save.isPending}
-            onPress={() => save.mutate({ mint, slPct: sl, tpPct: tp }, { onError: fail, onSuccess: close })}
+            onPress={() =>
+              save.mutate({ mint, slPct: sl, tpPct: tp, trailPct: trail }, { onError: fail, onSuccess: close })
+            }
           />
           {active ? (
             <TextButton

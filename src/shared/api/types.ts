@@ -311,7 +311,11 @@ export interface ExitAlert {
   slPct: number | null
   tpPriceUsd: number | null
   slPriceUsd: number | null
-  status: 'active' | 'tp_hit' | 'sl_hit'
+  /** Trailing stop: falls this far from the highest price seen since it was set. Null when off. */
+  trailPct: number | null
+  /** Highest price seen since the exits were set (the trailing stop follows it). */
+  peakPriceUsd: number
+  status: 'active' | 'tp_hit' | 'sl_hit' | 'trail_hit'
   createdAt: string
 }
 
