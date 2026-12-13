@@ -330,8 +330,11 @@ export async function perpLogos(symbols: string[]): Promise<Record<string, strin
     const hit = await logoCache.get(wanted.join(','), async () =>
       pickLogos(wanted, await cg<CoinRow[]>(`/coins/markets?vs_currency=usd&symbols=${bases}&per_page=250`)),
     )
+    const missing = wanted.filter((sym) => !hit.value[sym])
+    if (missing.length > 0) console.warn('perp logos: no CoinGecko logo for', missing.join(', '))
     return hit.value
-  } catch {
+  } catch (error) {
+    console.error('perp logos failed', String(error))
     return Object.fromEntries(wanted.map((s) => [s, null]))
   }
 }
