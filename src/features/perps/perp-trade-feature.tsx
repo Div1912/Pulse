@@ -32,6 +32,7 @@ import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
 import { Screen } from '@/shared/ui/screen'
+import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
 
 const LEVERAGES = [1, 2, 3, 5, 10, 20, 50]
@@ -199,8 +200,9 @@ export function PerpTradeFeature() {
       >
         <ChevronLeft color={colors.text} size={24} />
       </AppPressable>
+      <TokenAvatar imageUrl={m?.imageUrl ?? null} size={32} symbol={String(m?.symbol ?? symbol)} />
       <Text
-        style={[text.headline, { color: colors.text }]}
+        style={[text.headline, { color: colors.text, marginLeft: 6 }]}
       >{`${practice ? 'Practice · ' : ''}${m?.symbol ?? symbol}-PERP`}</Text>
     </View>
   )

@@ -613,6 +613,8 @@ export type PerpSide = 'long' | 'short'
 
 export interface PerpMarketView {
   symbol: string
+  /** CoinGecko logo for the coin, or null when none was found. */
+  imageUrl: string | null
   name: string
   status: string
   markPrice: number

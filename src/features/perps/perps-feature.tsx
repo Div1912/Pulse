@@ -91,7 +91,7 @@ function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
         paddingVertical: 10,
       }}
     >
-      <TokenAvatar imageUrl={null} size={40} symbol={m.symbol} />
+      <TokenAvatar imageUrl={m.imageUrl} size={40} symbol={m.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[text.bodyStrong, { color: colors.text }]}>{m.symbol}</Text>
         <Text numberOfLines={1} style={[text.caption, { color: colors.textMuted }]}>
