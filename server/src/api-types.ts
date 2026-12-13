@@ -507,3 +507,64 @@ export interface PracticeFillResult {
   status: 'success'
   book: PracticeResponse
 }
+
+/** A transfer ready for the wallet to sign, with everything the receipt shows. */
+export interface SendQuote {
+  requestId: string
+  /** Base64 transaction for the wallet to sign. */
+  transaction: string
+  from: string
+  to: string
+  /** The receiver's Pulse username, when they have one. */
+  toHandle: string | null
+  /** `SOL` or the token mint. */
+  mint: string
+  symbol: string
+  /** Exact decimal text of what leaves the wallet. */
+  amount: string
+  /** Worth at CoinGecko's price, or null when there is no price. */
+  amountUsd: number | null
+  /** Network fee in SOL (base fee + priority fee), plus rent when a token account is created for the receiver. */
+  networkFeeSol: number
+  /** True when Pulse creates the receiver's token account (paid by the sender, about 0.002 SOL). */
+  createsAccount: boolean
+  /** True when this wallet never sent to this address through Pulse. */
+  firstTime: boolean
+  /** An address you sent to before that this one imitates (address poisoning), or null. */
+  lookAlike: string | null
+  /** Plain-words notes, e.g. a token that takes a transfer fee. */
+  notes: string[]
+  memo: string | null
+  expiresAt: number
+}
+
+export interface SendResult {
+  status: 'success' | 'failed' | 'unknown'
+  signature: string | null
+  message: string | null
+}
+
+export interface SendContact {
+  wallet: string
+  handle: string | null
+  lastAt: number
+}
+
+export interface HistoryItem {
+  id: string
+  kind: 'buy' | 'sell' | 'sent' | 'received' | 'paid' | 'other'
+  at: number
+  /** Short line, e.g. "Bought BONK", "Sent 1.5 SOL to zack@pulse". */
+  title: string
+  /** USD worth at the time, when Pulse knows it. */
+  usd: number | null
+  signature: string | null
+  /** False when the chain marked the transaction failed. */
+  ok: boolean
+}
+
+export interface HistoryResponse {
+  items: HistoryItem[]
+  /** True when on-chain activity outside Pulse could not be read this time. */
+  chainMissing: boolean
+}

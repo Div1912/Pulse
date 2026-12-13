@@ -16,6 +16,7 @@ import { trigger } from './routes/trigger'
 import { swap } from './routes/swap'
 import { practice } from './routes/practice'
 import { handles } from './routes/handles'
+import { send } from './routes/send'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
@@ -32,6 +33,7 @@ app.route('/', portfolio)
 app.route('/', swap)
 app.route('/', practice)
 app.route('/', handles)
+app.route('/', send)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', fx)
