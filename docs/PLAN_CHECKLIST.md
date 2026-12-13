@@ -74,9 +74,9 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] ✅ Morning summary push ("you made ₹X overnight")
 - [x] 🧪 All-time profit (total and realized) and per-token profit from CoinGecko **wallet PnL**; today = 24 h change of the holdings (PnL has no daily window). Pulse trades all-time still shown
 - [x] 🧪 Each holding shows its exit ("TP +50% · SL −20%", "Trailing stop 15%", "No exit set") on your own portfolio
-- [ ] ❌ **Home-screen widget** (today's profit, streak, alerts; `react-native-android-widget`)
+- [x] 🧪 **Home-screen widget** "Pulse · today live" (`react-native-android-widget`): today's profit in your currency, "+$X across N tokens", biggest mover with its exit, streak, unread alerts; tap opens Pulse
 - [x] 🧪 Share card shared as a **PNG image** (react-native-view-shot + expo-sharing), text as a fallback
-- [ ] ❌ Profit on the **lock screen** (plan §01)
+- [x] 🧪 Profit on the **lock screen**: the same widget is allowed on the lock screen (`home_screen|keyguard`), where Android supports it (Android 16 QPR2 and later)
 - [ ] 🧪 Today's profit matches CoinGecko wallet PnL; rupee value matches the CoinGecko rate
 
 ## 7. Predict: 1, 5 or 10 minutes (plan §04 #7)
@@ -126,7 +126,7 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Token + buy: TP/SL choice and "Buy $20 · TP/SL on" on the buy review screen (see §3)
 - [x] 🧪 Portfolio: per-holding exits and "no stop loss" nudge (see §6)
 - [ ] ❌ Lock screen with action buttons (see §5)
-- [ ] ❌ Widget (see §6)
+- [x] 🧪 Widget (see §6)
 
 ## Tests (plan §10)
 
