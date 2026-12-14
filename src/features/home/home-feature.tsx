@@ -15,14 +15,16 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import Animated, {
   Easing,
   FadeInDown,
   runOnJS,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useReducedMotion,
+  useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated'
@@ -48,6 +50,7 @@ import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { FloatingActions } from '@/shared/ui/floating-actions'
 import {
+  $homeHeaderSunk,
   animateHomeDock,
   DOCK_POP_IN_Y,
   DOCK_SPRING,
@@ -56,10 +59,12 @@ import {
   homeDockScrollY,
   homeDockTarget,
   setHomeDockOpen,
+  setHomeHeaderSunk,
 } from '@/shared/ui/floating-dock-state'
 import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
+import { HeroFoldCard } from '@/shared/ui/notification-stack'
 import { PortfolioCoinsBg } from '@/shared/ui/portfolio-coins-bg'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
@@ -277,6 +282,60 @@ const NewsLine = memo(function NewsLine({ item, last }: { item: NewsItem; last: 
   )
 })
 
+/** Isolated header balance pill so scroll threshold updates never re-render HomeFeature. */
+const SunkBalancePill = memo(function SunkBalancePill({
+  balanceText,
+  changeText,
+  onPress,
+  reducedMotion,
+  up,
+}: {
+  balanceText: string
+  changeText: string | null
+  onPress: () => void
+  reducedMotion: boolean
+  up: boolean
+}) {
+  const sunk = useStore($homeHeaderSunk)
+
+  const animStyle = useAnimatedStyle(() => {
+    const raw = (homeDockScrollY.value - 115) / 55
+    const p = raw < 0 ? 0 : raw > 1 ? 1 : raw
+    const smooth = p * p * (3 - 2 * p)
+    return {
+      opacity: smooth,
+      transform: reducedMotion ? [] : [{ translateY: 6 * (1 - smooth) }, { scale: 0.92 + 0.08 * smooth }],
+    }
+  })
+
+  return (
+    <Animated.View pointerEvents={sunk ? 'auto' : 'none'} style={animStyle}>
+      <AppPressable
+        accessibilityLabel="Scroll to top to unfold balance card"
+        onPress={onPress}
+        style={{
+          alignItems: 'center',
+          backgroundColor: '#14161B',
+          borderColor: glass.edgeSubtle,
+          borderRadius: radius.pill,
+          borderWidth: 1,
+          flexDirection: 'row',
+          gap: 6,
+          height: 36,
+          paddingHorizontal: 12,
+        }}
+      >
+        <Text style={[text.label, tabular, { color: colors.text }]}>{balanceText}</Text>
+        {changeText !== null ? (
+          <Text style={[text.micro, tabular, { color: up ? colors.up : colors.down, fontFamily: fonts.semibold }]}>
+            {changeText}
+          </Text>
+        ) : null}
+      </AppPressable>
+    </Animated.View>
+  )
+})
+
 /** Home: Pulse logo header, ribbon-wave Portfolio Balance hero, 4 action cards, Deposit, Markets & News. */
 export function HomeFeature() {
   const router = useRouter()
@@ -308,6 +367,8 @@ export function HomeFeature() {
   const news = useNews(newsTab)
   const [promoGone, setPromoGone] = useState(kv.getBoolean(PROMO_KEY) === true)
   const reducedMotion = Boolean(useReducedMotion())
+  const scrollRef = useRef<Animated.ScrollView>(null)
+  const sunkTarget = useSharedValue(0)
 
   useFocusEffect(
     useCallback(() => {
@@ -335,6 +396,13 @@ export function HomeFeature() {
           : withSpring(0, DOCK_SPRING)
         runOnJS(setHomeDockOpen)(false)
       }
+      if (sunkTarget.value === 0 && y > 135) {
+        sunkTarget.value = 1
+        runOnJS(setHomeHeaderSunk)(true)
+      } else if (sunkTarget.value === 1 && y < 105) {
+        sunkTarget.value = 0
+        runOnJS(setHomeHeaderSunk)(false)
+      }
     },
   })
 
@@ -342,6 +410,7 @@ export function HomeFeature() {
   const holdingImages = useTokenImages((data?.holdings ?? []).slice(0, 6).map((h) => h.mint))
   const change = data?.change24hPct ?? null
   const up = (data?.change24hUsd ?? 0) >= 0
+  const showPromo = synced && !practiceOn && !promoGone
   const shown = wallet !== null && list === 'holdings' ? 'holdings' : list === 'trending' ? 'trending' : 'top'
   const feed = shown === 'trending' ? trendFeed : topFeed
 
@@ -378,173 +447,232 @@ export function HomeFeature() {
       tabbed
     >
       <VideoHeaderBg accentColor={colors.accent} focalY={0.34} heightOffset={240} idPrefix="home" />
-      <AppHeader connected={wallet !== null} />
+      <AppHeader
+        connected={wallet !== null}
+        sunkRight={
+          wallet !== null && data ? (
+            <SunkBalancePill
+              balanceText={money(data.totalValueUsd)}
+              changeText={change !== null ? formatChange(change) : null}
+              onPress={() => scrollRef.current?.scrollTo({ animated: true, y: 0 })}
+              reducedMotion={reducedMotion}
+              up={up}
+            />
+          ) : null
+        }
+      />
       <PracticeBanner />
       <Animated.ScrollView
         contentContainerStyle={{ gap: 16, paddingBottom: 175, paddingTop: 2 }}
         onScroll={onScroll}
         overScrollMode="never"
+        ref={scrollRef}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={FadeInDown.duration(260)}>
-          <GlassSurface radius={22} strength={0.2} style={{ minHeight: 146, padding: 18 }}>
-            <PortfolioCoinsBg dimmed={wallet === null} />
-            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 1.4 }]}>PORTFOLIO BALANCE</Text>
-              <GlassIconButton
-                accessibilityLabel={wallet !== null ? 'Account settings' : 'Sign in'}
-                icon={<Settings color={colors.text} size={16} strokeWidth={1.9} />}
-                onPress={() => (wallet !== null ? openDrawer() : router.push(ROUTES.start))}
-                size={32}
-              />
-            </View>
-
-            {wallet === null ? (
-              <View style={{ gap: 10, paddingTop: 8 }}>
-                <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 24, lineHeight: 30 }}>
-                  Trade Solana with clarity
-                </Text>
-                <Text style={[text.body, { color: colors.textMuted }]}>
-                  Sign up or sign in to set up your wallet for live holdings, risk checks and instant exits. Pulse never
-                  holds your keys.
-                </Text>
-                <View style={{ gap: 8, paddingTop: 4 }}>
-                  <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
-                  <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
-                </View>
+        <HeroFoldCard
+          endY={-12}
+          fadePower={1.25}
+          foldEnd={165}
+          foldStart={0}
+          lag={32}
+          minScale={0.86}
+          scrollY={homeDockScrollY}
+          zIndex={40}
+        >
+          <Animated.View entering={FadeInDown.duration(260)}>
+            <GlassSurface radius={22} strength={0.2} style={{ minHeight: 146, padding: 18 }}>
+              <PortfolioCoinsBg dimmed={wallet === null} />
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 1.4 }]}>PORTFOLIO BALANCE</Text>
+                <GlassIconButton
+                  accessibilityLabel={wallet !== null ? 'Account settings' : 'Sign in'}
+                  icon={<Settings color={colors.text} size={16} strokeWidth={1.9} />}
+                  onPress={() => (wallet !== null ? openDrawer() : router.push(ROUTES.start))}
+                  size={32}
+                />
               </View>
-            ) : (
-              <View style={{ gap: 10, paddingTop: 6 }}>
-                <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 40, lineHeight: 46 }]}>
-                  {data ? money(data.totalValueUsd) : '—'}
-                </Text>
-                <AppPressable
-                  accessibilityLabel="Open portfolio"
-                  onPress={() => router.push(ROUTES.portfolio)}
-                  style={{ alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 10 }}
-                >
-                  <View
-                    style={{
-                      backgroundColor:
-                        data && data.change24hUsd !== null ? (up ? colors.upTint : colors.downTint) : '#18191D',
-                      borderColor:
-                        data && data.change24hUsd !== null
-                          ? up
-                            ? 'rgba(92,232,135,0.28)'
-                            : 'rgba(248,98,116,0.28)'
-                          : glass.edgeSubtle,
-                      borderRadius: radius.pill,
-                      borderWidth: 1,
-                      paddingHorizontal: 11,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    <Text
-                      style={[
-                        text.label,
-                        tabular,
-                        {
-                          color: data && data.change24hUsd !== null ? (up ? colors.up : colors.down) : colors.textMuted,
-                        },
-                      ]}
-                    >
-                      {data && data.change24hUsd !== null
-                        ? `${up ? '+' : '−'}${money(Math.abs(data.change24hUsd))} (${formatChange(change)})`
-                        : portfolio.isError
-                          ? 'Could not load'
-                          : data
-                            ? 'No change yet'
-                            : 'Loading…'}
-                    </Text>
+
+              {wallet === null ? (
+                <View style={{ gap: 10, paddingTop: 8 }}>
+                  <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 24, lineHeight: 30 }}>
+                    Trade Solana with clarity
+                  </Text>
+                  <Text style={[text.body, { color: colors.textMuted }]}>
+                    Sign up or sign in to set up your wallet for live holdings, risk checks and instant exits. Pulse
+                    never holds your keys.
+                  </Text>
+                  <View style={{ gap: 8, paddingTop: 4 }}>
+                    <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
+                    <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
                   </View>
-                  <Text style={[text.label, { color: colors.textMuted }]}>24h ›</Text>
-                </AppPressable>
-                {data && data.holdings.length > 0 ? (
-                  <AllocationBar holdings={data.holdings} totalUsd={data.totalValueUsd} />
-                ) : null}
-              </View>
-            )}
-          </GlassSurface>
-        </Animated.View>
+                </View>
+              ) : (
+                <View style={{ gap: 10, paddingTop: 6 }}>
+                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 40, lineHeight: 46 }]}>
+                    {data ? money(data.totalValueUsd) : '—'}
+                  </Text>
+                  <AppPressable
+                    accessibilityLabel="Open portfolio"
+                    onPress={() => router.push(ROUTES.portfolio)}
+                    style={{ alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 10 }}
+                  >
+                    <View
+                      style={{
+                        backgroundColor:
+                          data && data.change24hUsd !== null ? (up ? colors.upTint : colors.downTint) : '#18191D',
+                        borderColor:
+                          data && data.change24hUsd !== null
+                            ? up
+                              ? 'rgba(92,232,135,0.28)'
+                              : 'rgba(248,98,116,0.28)'
+                            : glass.edgeSubtle,
+                        borderRadius: radius.pill,
+                        borderWidth: 1,
+                        paddingHorizontal: 11,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          text.label,
+                          tabular,
+                          {
+                            color:
+                              data && data.change24hUsd !== null ? (up ? colors.up : colors.down) : colors.textMuted,
+                          },
+                        ]}
+                      >
+                        {data && data.change24hUsd !== null
+                          ? `${up ? '+' : '−'}${money(Math.abs(data.change24hUsd))} (${formatChange(change)})`
+                          : portfolio.isError
+                            ? 'Could not load'
+                            : data
+                              ? 'No change yet'
+                              : 'Loading…'}
+                      </Text>
+                    </View>
+                    <Text style={[text.label, { color: colors.textMuted }]}>24h ›</Text>
+                  </AppPressable>
+                  {data && data.holdings.length > 0 ? (
+                    <AllocationBar holdings={data.holdings} totalUsd={data.totalValueUsd} />
+                  ) : null}
+                </View>
+              )}
+            </GlassSurface>
+          </Animated.View>
+        </HeroFoldCard>
 
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <ActionCard active Icon={ArrowLeftRight} label="Trade" onPress={() => router.push(ROUTES.trade)} />
-          <ActionCard Icon={ChartCandlestick} label="Perps" onPress={() => router.push(ROUTES.perps)} />
-          <ActionCard
-            Icon={ScanLine}
-            label="Scan & Pay"
-            onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.start)}
-          />
-          <ActionCard Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
-        </View>
+        <HeroFoldCard
+          endY={-16}
+          fadePower={1.45}
+          foldEnd={205}
+          foldStart={18}
+          lag={12}
+          minScale={0.87}
+          scrollY={homeDockScrollY}
+          zIndex={30}
+        >
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <ActionCard active Icon={ArrowLeftRight} label="Trade" onPress={() => router.push(ROUTES.trade)} />
+            <ActionCard Icon={ChartCandlestick} label="Perps" onPress={() => router.push(ROUTES.perps)} />
+            <ActionCard
+              Icon={ScanLine}
+              label="Scan & Pay"
+              onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.start)}
+            />
+            <ActionCard Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
+          </View>
+        </HeroFoldCard>
 
-        {synced && !practiceOn && !promoGone ? (
+        {showPromo ? (
+          <HeroFoldCard
+            endY={-18}
+            fadePower={1.45}
+            foldEnd={240}
+            foldStart={48}
+            lag={4}
+            minScale={0.88}
+            scrollY={homeDockScrollY}
+            zIndex={20}
+          >
+            <GlassSurface radius={18} style={{ padding: 14 }}>
+              <AppPressable
+                accessibilityLabel="Try Practice mode"
+                onPress={tryPractice}
+                style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
+              >
+                <View
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.accentTint,
+                    borderColor: 'rgba(97,238,129,0.28)',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    height: 40,
+                    justifyContent: 'center',
+                    width: 40,
+                  }}
+                >
+                  <FlaskConical color={colors.accent} size={20} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[text.bodyStrong, { color: colors.text }]}>Try Practice mode</Text>
+                  <Text style={[text.caption, { color: colors.textMuted }]}>
+                    Trade with $1,000 of practice money at real prices.
+                  </Text>
+                </View>
+                <GlassIconButton
+                  accessibilityLabel="Dismiss"
+                  icon={<X color={colors.textMuted} size={16} />}
+                  onPress={dismissPromo}
+                  size={32}
+                />
+              </AppPressable>
+            </GlassSurface>
+          </HeroFoldCard>
+        ) : null}
+
+        <HeroFoldCard
+          endY={-18}
+          fadePower={1.45}
+          foldEnd={showPromo ? 275 : 235}
+          foldStart={showPromo ? 75 : 55}
+          lag={0}
+          minScale={0.88}
+          scrollY={homeDockScrollY}
+          zIndex={10}
+        >
           <GlassSurface radius={18} style={{ padding: 14 }}>
             <AppPressable
-              accessibilityLabel="Try Practice mode"
-              onPress={tryPractice}
-              style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
+              accessibilityLabel="Receive funds"
+              onPress={receive}
+              style={{ alignItems: 'center', flexDirection: 'row', gap: 14 }}
             >
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: colors.accentTint,
-                  borderColor: 'rgba(97,238,129,0.28)',
+                  backgroundColor: '#18191D',
+                  borderColor: glass.edgeSubtle,
                   borderRadius: 12,
                   borderWidth: 1,
-                  height: 40,
+                  height: 42,
                   justifyContent: 'center',
-                  width: 40,
+                  width: 42,
                 }}
               >
-                <FlaskConical color={colors.accent} size={20} />
+                <QrCode color={colors.text} size={21} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[text.bodyStrong, { color: colors.text }]}>Try Practice mode</Text>
+                <Text style={[text.bodyStrong, { color: colors.text }]}>Deposit & Receive</Text>
                 <Text style={[text.caption, { color: colors.textMuted }]}>
-                  Trade with $1,000 of practice money at real prices.
+                  Show your QR or share your Pulse ID to receive SOL or USDC.
                 </Text>
               </View>
-              <GlassIconButton
-                accessibilityLabel="Dismiss"
-                icon={<X color={colors.textMuted} size={16} />}
-                onPress={dismissPromo}
-                size={32}
-              />
+              <ChevronRight color={colors.textMuted} size={18} />
             </AppPressable>
           </GlassSurface>
-        ) : null}
-
-        <GlassSurface radius={18} style={{ padding: 14 }}>
-          <AppPressable
-            accessibilityLabel="Receive funds"
-            onPress={receive}
-            style={{ alignItems: 'center', flexDirection: 'row', gap: 14 }}
-          >
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: '#18191D',
-                borderColor: glass.edgeSubtle,
-                borderRadius: 12,
-                borderWidth: 1,
-                height: 42,
-                justifyContent: 'center',
-                width: 42,
-              }}
-            >
-              <QrCode color={colors.text} size={21} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[text.bodyStrong, { color: colors.text }]}>Deposit & Receive</Text>
-              <Text style={[text.caption, { color: colors.textMuted }]}>
-                Show your QR or share your Pulse ID to receive SOL or USDC.
-              </Text>
-            </View>
-            <ChevronRight color={colors.textMuted} size={18} />
-          </AppPressable>
-        </GlassSurface>
+        </HeroFoldCard>
 
         <View style={{ gap: 6 }}>
           <SectionHeading href={shown === 'holdings' ? ROUTES.portfolio : ROUTES.markets} title="Markets & Watch" />

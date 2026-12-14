@@ -13,6 +13,9 @@ export const homeDockTarget = makeMutable(0)
 /** Lightweight boolean mirror used only by FloatingActions for `pointerEvents` and pausing hidden snowfall. */
 export const $homeDockOpen = atom(false)
 
+/** Lightweight boolean mirror for Home header compact balance pill `pointerEvents` (avoids HomeFeature re-render). */
+export const $homeHeaderSunk = atom(false)
+
 /** Snappy, cushioned spring tuned for simultaneous bar sink + pill pop-out without harsh bounce. */
 export const DOCK_SPRING = {
   damping: 20,
@@ -26,6 +29,12 @@ export const DOCK_TUCK_OUT_Y = 14
 export function setHomeDockOpen(open: boolean) {
   if ($homeDockOpen.get() !== open) {
     $homeDockOpen.set(open)
+  }
+}
+
+export function setHomeHeaderSunk(sunk: boolean) {
+  if ($homeHeaderSunk.get() !== sunk) {
+    $homeHeaderSunk.set(sunk)
   }
 }
 

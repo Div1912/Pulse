@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import * as Haptics from 'expo-haptics'
 import { useRouter, type Href } from 'expo-router'
 import { Bell, ChevronDown, History, Search } from 'lucide-react-native'
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, {
   Easing,
@@ -172,9 +172,11 @@ function UtilitySquare({
 export const AppHeader = memo(function AppHeader({
   connected,
   onWalletPress,
+  sunkRight,
 }: {
   connected: boolean
   onWalletPress?: () => void
+  sunkRight?: ReactNode
 }) {
   const router = useRouter()
   const user = useStore($session)?.user
@@ -202,53 +204,56 @@ export const AppHeader = memo(function AppHeader({
         </GlassCluster>
       </View>
 
-      <AppPressable
-        accessibilityLabel={connected ? `Account ${name}, open menu` : 'Sign in'}
-        onPress={press}
-        style={[
-          {
-            alignItems: 'center',
-            alignSelf: 'flex-start',
-            backgroundColor: nativeLiquid ? 'transparent' : glass.fillCard,
-            borderColor: nativeLiquid ? 'transparent' : glass.edgeSubtle,
-            borderRadius: radius.pill,
-            borderWidth: nativeLiquid ? 0 : 1,
-            flexDirection: 'row',
-            gap: 8,
-            height: 36,
-            overflow: 'hidden',
-            paddingLeft: 5,
-            paddingRight: 12,
-          },
-          glass.shadow,
-        ]}
-      >
-        <GlassFill blur={false} interactive strength={0.08} />
-        {connected ? (
-          <>
-            <View
-              style={{
-                borderColor: colors.accent,
-                borderRadius: 14,
-                borderWidth: 1.5,
-                padding: 1,
-              }}
-            >
-              <Avatar name={name} size={22} />
-            </View>
-            <Text numberOfLines={1} style={[text.label, { color: colors.text, maxWidth: 130 }]}>
-              {name}
-            </Text>
-            <ChevronDown color={colors.textMuted} size={14} />
-          </>
-        ) : (
-          <>
-            <View style={{ backgroundColor: colors.accent, borderRadius: 4, height: 7, marginLeft: 7, width: 7 }} />
-            <Text style={[text.label, { color: colors.text }]}>Sign in</Text>
-            <ChevronDown color={colors.textMuted} size={14} />
-          </>
-        )}
-      </AppPressable>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+        <AppPressable
+          accessibilityLabel={connected ? `Account ${name}, open menu` : 'Sign in'}
+          onPress={press}
+          style={[
+            {
+              alignItems: 'center',
+              alignSelf: 'flex-start',
+              backgroundColor: nativeLiquid ? 'transparent' : glass.fillCard,
+              borderColor: nativeLiquid ? 'transparent' : glass.edgeSubtle,
+              borderRadius: radius.pill,
+              borderWidth: nativeLiquid ? 0 : 1,
+              flexDirection: 'row',
+              gap: 8,
+              height: 36,
+              overflow: 'hidden',
+              paddingLeft: 5,
+              paddingRight: 12,
+            },
+            glass.shadow,
+          ]}
+        >
+          <GlassFill blur={false} interactive strength={0.08} />
+          {connected ? (
+            <>
+              <View
+                style={{
+                  borderColor: colors.accent,
+                  borderRadius: 14,
+                  borderWidth: 1.5,
+                  padding: 1,
+                }}
+              >
+                <Avatar name={name} size={22} />
+              </View>
+              <Text numberOfLines={1} style={[text.label, { color: colors.text, maxWidth: 130 }]}>
+                {name}
+              </Text>
+              <ChevronDown color={colors.textMuted} size={14} />
+            </>
+          ) : (
+            <>
+              <View style={{ backgroundColor: colors.accent, borderRadius: 4, height: 7, marginLeft: 7, width: 7 }} />
+              <Text style={[text.label, { color: colors.text }]}>Sign in</Text>
+              <ChevronDown color={colors.textMuted} size={14} />
+            </>
+          )}
+        </AppPressable>
+        {sunkRight}
+      </View>
     </View>
   )
 })
