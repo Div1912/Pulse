@@ -2,12 +2,26 @@ import { BlurView } from 'expo-blur'
 import * as Haptics from 'expo-haptics'
 import { ArrowLeftRight, Bell, ChartLine, House, Wallet, type LucideIcon } from 'lucide-react-native'
 import type { Tabs } from 'expo-router'
-import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { SPRING } from '@/shared/motion'
 import { colors, fonts, TAB_BAR_HEIGHT } from '@/shared/tokens'
 import { glass, GlassFill, hasNativeLiquidGlass, Sheen } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -35,6 +49,11 @@ const TABS: Record<string, { icon: LucideIcon; label: string }> = {
 
 const INACTIVE_COLOR = 'rgba(255,255,255,0.56)'
 
+/** Heavy viscous liquid-glass springs: lead pulls ahead, tail follows sluggishly with soft droplet stretch. */
+const LEAD_SPRING = { damping: 22, mass: 1.3, stiffness: 135 } as const
+const TAIL_SPRING = { damping: 26, mass: 1.9, stiffness: 95 } as const
+const ICON_SPRING = { damping: 20, mass: 1.2, stiffness: 150 } as const
+
 /** Floating frosted glass tab item: Pulse lime accent when active, cool muted grey when inactive. */
 export function GlassTabItem({
   focused,
@@ -48,6 +67,19 @@ export function GlassTabItem({
   onPress: () => void
 }) {
   const color = focused ? colors.accent : INACTIVE_COLOR
+  const reducedMotion = Boolean(useReducedMotion())
+  const activeAnim = useSharedValue(focused ? 1 : 0)
+
+  useEffect(() => {
+    activeAnim.set(
+      reducedMotion ? withTiming(focused ? 1 : 0, { duration: 0 }) : withSpring(focused ? 1 : 0, ICON_SPRING),
+    )
+  }, [activeAnim, focused, reducedMotion])
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -1.5 * activeAnim.value }, { scale: 0.96 + 0.1 * activeAnim.value }],
+  }))
+
   return (
     <AppPressable
       accessibilityLabel={label}
@@ -57,7 +89,9 @@ export function GlassTabItem({
       style={styles.item}
       wrapperStyle={styles.itemWrap}
     >
-      <Icon color={color} size={21} strokeWidth={focused ? 2.2 : 1.75} />
+      <Animated.View style={iconStyle}>
+        <Icon color={color} size={21} strokeWidth={focused ? 2.2 : 1.75} />
+      </Animated.View>
       <Text style={[styles.label, { color, fontFamily: focused ? fonts.semibold : fonts.medium }]}>{label}</Text>
     </AppPressable>
   )
@@ -94,17 +128,44 @@ export function GlassTabBar({
 
   const innerWidth = Math.max(0, barWidth - 8)
   const itemWidth = visibleRoutes.length > 0 ? innerWidth / visibleRoutes.length : 0
-  const pillX = useSharedValue(0)
+  const reducedMotion = Boolean(useReducedMotion())
+  const leftX = useSharedValue(0)
+  const rightX = useSharedValue(0)
+  const prevIndexRef = useRef<number | null>(null)
+  const prevWidthRef = useRef(0)
 
   useEffect(() => {
-    if (itemWidth > 0) {
-      pillX.value = withSpring(activeVisibleIndex * itemWidth, SPRING)
-    }
-  }, [activeVisibleIndex, itemWidth, pillX])
+    if (itemWidth <= 0) return
+    const targetLeft = activeVisibleIndex * itemWidth
+    const targetRight = targetLeft + itemWidth
 
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: pillX.value }],
-  }))
+    if (prevIndexRef.current === null || prevWidthRef.current !== itemWidth || reducedMotion) {
+      prevIndexRef.current = activeVisibleIndex
+      prevWidthRef.current = itemWidth
+      leftX.set(reducedMotion ? withTiming(targetLeft, { duration: 120, easing: Easing.out(Easing.quad) }) : targetLeft)
+      rightX.set(
+        reducedMotion ? withTiming(targetRight, { duration: 120, easing: Easing.out(Easing.quad) }) : targetRight,
+      )
+      return
+    }
+
+    const movingRight = activeVisibleIndex >= prevIndexRef.current
+    prevIndexRef.current = activeVisibleIndex
+
+    leftX.set(withSpring(targetLeft, movingRight ? TAIL_SPRING : LEAD_SPRING))
+    rightX.set(withSpring(targetRight, movingRight ? LEAD_SPRING : TAIL_SPRING))
+  }, [activeVisibleIndex, itemWidth, leftX, reducedMotion, rightX])
+
+  const indicatorStyle = useAnimatedStyle(() => {
+    if (itemWidth <= 0) return { transform: [{ translateX: 0 }] }
+    const span = Math.max(itemWidth * 0.88, rightX.value - leftX.value)
+    const center = (leftX.value + rightX.value) / 2
+    const scaleX = span / itemWidth
+    const scaleY = Math.max(0.88, 1 - Math.max(0, scaleX - 1) * 0.24)
+    return {
+      transform: [{ translateX: center - itemWidth / 2 }, { scaleX }, { scaleY }],
+    }
+  })
 
   const onLayout = (e: LayoutChangeEvent) => setBarWidth(e.nativeEvent.layout.width)
 

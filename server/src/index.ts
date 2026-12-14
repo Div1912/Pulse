@@ -10,6 +10,7 @@ import { googleAuth } from './routes/google-auth'
 import { exits } from './routes/exits'
 import { fx } from './routes/fx'
 import { market } from './routes/market'
+import { news } from './routes/news'
 import { portfolio } from './routes/portfolio'
 import { predict } from './routes/predict'
 import { smart } from './routes/smart'
@@ -35,6 +36,7 @@ app.get('/time', (c) => c.json({ now: Date.now() }))
 app.route('/', auth)
 app.route('/', googleAuth)
 app.route('/', market)
+app.route('/', news)
 app.route('/', tokens)
 app.route('/', portfolio)
 app.route('/', swap)

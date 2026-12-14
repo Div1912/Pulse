@@ -1,0 +1,107 @@
+import type * as ExpoVideo from 'expo-video'
+import { useFocusEffect } from 'expo-router'
+import { memo, useCallback } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+
+import { colors } from '@/shared/tokens'
+import { RibbonWave } from '@/shared/ui/ribbon-wave'
+
+let video: typeof ExpoVideo | null = null
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  video = require('expo-video') as typeof ExpoVideo
+} catch {
+  video = null
+}
+
+const PORTFOLIO_COINS = require('../../../assets/videos/portfolio-coins.mp4') as number
+
+function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
+  const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
+  const player = useVideoPlayer(PORTFOLIO_COINS, (p) => {
+    p.loop = true
+    p.muted = true
+    p.play()
+  })
+
+  useFocusEffect(
+    useCallback(() => {
+      try {
+        player.play()
+      } catch {
+        // Ignore if native player is releasing
+      }
+      return () => {
+        try {
+          player.pause()
+        } catch {
+          // Ignore on unmount
+        }
+      }
+    }, [player]),
+  )
+
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#111214', overflow: 'hidden' }]}>
+      <View
+        pointerEvents="none"
+        style={{
+          height: 192,
+          position: 'absolute',
+          right: -6,
+          top: -22,
+          width: 198,
+        }}
+      >
+        <VideoView
+          allowsPictureInPicture={false}
+          contentFit="contain"
+          nativeControls={false}
+          player={player}
+          pointerEvents="none"
+          surfaceType="textureView"
+          style={{
+            height: 192,
+            opacity: dimmed ? 0.36 : 0.92,
+            width: 198,
+          }}
+        />
+        <Svg pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 100">
+          <Defs>
+            <LinearGradient id="leftSeam" x1="0" x2="1" y1="0" y2="0">
+              <Stop offset="0" stopColor="#111214" stopOpacity="1" />
+              <Stop offset="0.1" stopColor="#111214" stopOpacity="0.88" />
+              <Stop offset="0.32" stopColor="#111214" stopOpacity="0.28" />
+              <Stop offset="0.55" stopColor="#111214" stopOpacity="0" />
+              <Stop offset="0.88" stopColor="#111214" stopOpacity="0" />
+              <Stop offset="1" stopColor="#111214" stopOpacity="0.45" />
+            </LinearGradient>
+            <LinearGradient id="verticalSeam" x1="0" x2="0" y1="0" y2="1">
+              <Stop offset="0" stopColor="#111214" stopOpacity="1" />
+              <Stop offset="0.16" stopColor="#111214" stopOpacity="0.18" />
+              <Stop offset="0.3" stopColor="#111214" stopOpacity="0" />
+              <Stop offset="0.74" stopColor="#111214" stopOpacity="0" />
+              <Stop offset="0.9" stopColor="#111214" stopOpacity="0.45" />
+              <Stop offset="1" stopColor="#111214" stopOpacity="1" />
+            </LinearGradient>
+          </Defs>
+          <Rect fill="url(#leftSeam)" height="100" width="100" x="0" y="0" />
+          <Rect fill="url(#verticalSeam)" height="100" width="100" x="0" y="0" />
+        </Svg>
+      </View>
+    </View>
+  )
+}
+
+/**
+ * Animated rotating crypto coins video backdrop for the Home Portfolio Balance card.
+ * Melts into the `#111214` obsidian glass surface so numerals stay crisp, pauses offscreen,
+ * and falls back cleanly to `RibbonWave` if `expo-video` or reduced motion prevents playback.
+ */
+export const PortfolioCoinsBg = memo(function PortfolioCoinsBg({ dimmed = false }: { dimmed?: boolean }) {
+  const reducedMotion = Boolean(useReducedMotion())
+  if (!video || reducedMotion) return <RibbonWave color={colors.accent} />
+  return <CoinsVideoLayer dimmed={dimmed} />
+})

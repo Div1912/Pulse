@@ -1,7 +1,9 @@
+import { Image } from 'expo-image'
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   ChartCandlestick,
   ChevronRight,
   FlaskConical,
@@ -13,18 +15,20 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Linking, ScrollView, Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
+import { useNews } from '@/features/home/use-news'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { openDrawer } from '@/features/shell/drawer-store'
 import { useTokenImages } from '@/features/trade/use-token-images'
 import { isBackendConfigured } from '@/shared/api/client'
-import { formatChange, formatTokenAmount, formatUsdPrice } from '@/shared/format'
+import type { NewsItem, NewsTab } from '@/shared/api/types'
+import { formatChange, formatTokenAmount, formatUsdPrice, timeAgo } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { kv } from '@/shared/storage'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
@@ -35,9 +39,9 @@ import { FloatingActions } from '@/shared/ui/floating-actions'
 import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
+import { PortfolioCoinsBg } from '@/shared/ui/portfolio-coins-bg'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
-import { RibbonWave } from '@/shared/ui/ribbon-wave'
 import { Screen } from '@/shared/ui/screen'
 import { SparkMini } from '@/shared/ui/spark-mini'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
@@ -173,7 +177,84 @@ function Line({
   )
 }
 
-/** Home: Pulse logo header, ribbon-wave Portfolio Balance hero, 4 action cards, Deposit card, Markets & Watchlist. */
+function NewsLine({ item, last }: { item: NewsItem; last: boolean }) {
+  const isSolana = item.category === 'solana'
+  return (
+    <AppPressable
+      accessibilityLabel={item.title}
+      onPress={() => void Linking.openURL(item.url)}
+      style={{
+        alignItems: 'center',
+        borderBottomColor: last ? 'transparent' : colors.hairline,
+        borderBottomWidth: last ? 0 : 1,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 72,
+        paddingVertical: 10,
+      }}
+    >
+      <View style={{ flex: 1, gap: 6 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <View
+            style={{
+              backgroundColor: isSolana ? colors.accentTint : 'rgba(255,255,255,0.07)',
+              borderRadius: radius.pill,
+              paddingHorizontal: 7,
+              paddingVertical: 2,
+            }}
+          >
+            <Text
+              style={[text.micro, { color: isSolana ? colors.accent : colors.textMuted, fontFamily: fonts.semibold }]}
+            >
+              {isSolana ? 'Solana' : 'Markets'}
+            </Text>
+          </View>
+          <Text numberOfLines={1} style={[text.micro, { color: colors.textMuted, flexShrink: 1 }]}>
+            {`${item.source} · ${timeAgo(item.publishedAt)}`}
+          </Text>
+        </View>
+        <Text numberOfLines={2} style={[text.bodyStrong, { color: colors.text, lineHeight: 20 }]}>
+          {item.title}
+        </Text>
+      </View>
+      {item.imageUrl ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          recyclingKey={item.imageUrl}
+          source={{ uri: item.imageUrl }}
+          style={{
+            backgroundColor: colors.surface2,
+            borderColor: glass.edgeSubtle,
+            borderRadius: 12,
+            borderWidth: 1,
+            height: 56,
+            width: 56,
+          }}
+          transition={150}
+        />
+      ) : (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: colors.surface2,
+            borderColor: glass.edgeSubtle,
+            borderRadius: 12,
+            borderWidth: 1,
+            height: 44,
+            justifyContent: 'center',
+            width: 44,
+          }}
+        >
+          <ArrowUpRight color={colors.textMuted} size={18} />
+        </View>
+      )}
+    </AppPressable>
+  )
+}
+
+/** Home: Pulse logo header, ribbon-wave Portfolio Balance hero, 4 action cards, Deposit, Markets & News. */
 export function HomeFeature() {
   const router = useRouter()
   const session = useStore($session)
@@ -185,6 +266,9 @@ export function HomeFeature() {
   const trendFeed = useFeed('trending')
   const money = useMoney()
   const [list, setList] = useState<'holdings' | 'top' | 'trending'>('top')
+  const [newsTab, setNewsTab] = useState<NewsTab>('all')
+  const [showMoreNews, setShowMoreNews] = useState(false)
+  const news = useNews(newsTab)
   const [promoGone, setPromoGone] = useState(kv.getBoolean(PROMO_KEY) === true)
 
   const data = portfolio.data
@@ -233,7 +317,7 @@ export function HomeFeature() {
       >
         <Animated.View entering={FadeInDown.duration(260)}>
           <GlassSurface radius={22} strength={0.2} style={{ minHeight: 146, padding: 18 }}>
-            <RibbonWave color={colors.accent} />
+            <PortfolioCoinsBg dimmed={wallet === null} />
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 1.4 }]}>PORTFOLIO BALANCE</Text>
               <GlassIconButton
@@ -453,6 +537,69 @@ export function HomeFeature() {
                 onPress={() => router.push(shown === 'holdings' ? ROUTES.portfolio : ROUTES.markets)}
               />
             </View>
+          </GroupCard>
+        </View>
+
+        <View style={{ gap: 6 }}>
+          <SectionHeading title="News" />
+          <GroupCard style={{ gap: 4 }}>
+            <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 6 }}>
+              <Chip
+                active={newsTab === 'all'}
+                label="All"
+                onPress={() => {
+                  setNewsTab('all')
+                  setShowMoreNews(false)
+                }}
+              />
+              <Chip
+                active={newsTab === 'solana'}
+                label="Solana"
+                onPress={() => {
+                  setNewsTab('solana')
+                  setShowMoreNews(false)
+                }}
+              />
+              <Chip
+                active={newsTab === 'markets'}
+                label="Markets"
+                onPress={() => {
+                  setNewsTab('markets')
+                  setShowMoreNews(false)
+                }}
+              />
+            </View>
+            {news.data && news.data.items.length > 0 ? (
+              (() => {
+                const visible = news.data.items.slice(0, showMoreNews ? 10 : 4)
+                return (
+                  <>
+                    {visible.map((item, idx) => (
+                      <NewsLine item={item} key={item.id} last={idx === visible.length - 1} />
+                    ))}
+                    {news.data.items.length > 4 ? (
+                      <View style={{ paddingTop: 6 }}>
+                        <TextButton
+                          label={showMoreNews ? 'Show less' : 'More news'}
+                          onPress={() => setShowMoreNews((prev) => !prev)}
+                        />
+                      </View>
+                    ) : null}
+                  </>
+                )
+              })()
+            ) : news.isError ? (
+              <View style={{ alignItems: 'center', gap: 6, paddingVertical: 16 }}>
+                <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+                  Could not load news right now.
+                </Text>
+                <TextButton label="Try again" onPress={() => void news.refetch()} />
+              </View>
+            ) : (
+              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                <PulseLoader color={colors.accent} />
+              </View>
+            )}
           </GroupCard>
         </View>
 

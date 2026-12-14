@@ -809,3 +809,21 @@ export interface PerpShadowResponse {
   makerFullPct: number | null
   reason: string | null
 }
+
+export type NewsTab = 'all' | 'solana' | 'markets'
+
+export interface NewsItem {
+  id: string
+  title: string
+  source: string
+  category: 'solana' | 'markets'
+  url: string
+  imageUrl: string | null
+  publishedAt: string
+}
+
+export interface NewsResponse {
+  tab: NewsTab
+  items: NewsItem[]
+  updatedAt: string
+}

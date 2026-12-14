@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { $watched, unwatch, watch } from '@/features/lookup/watched-store'
 
@@ -50,7 +51,7 @@ export function LookupFeatureWallet() {
         <Text style={[text.headline, { color: colors.text }]}>Look up a wallet</Text>
       </View>
 
-      <View style={{ gap: 10, paddingTop: 8 }}>
+      <Animated.View entering={FadeInDown.duration(240)} style={{ gap: 10, paddingTop: 8 }}>
         <GlassSurface blur={false} radius={radius.button}>
           <TextInput
             accessibilityLabel="Wallet address"
@@ -100,7 +101,7 @@ export function LookupFeatureWallet() {
             ))}
           </ScrollView>
         ) : null}
-      </View>
+      </Animated.View>
 
       {address ? (
         <View style={{ flex: 1, paddingTop: 16 }}>
