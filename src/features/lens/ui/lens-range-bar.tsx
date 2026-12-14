@@ -3,6 +3,9 @@ import { Text, View } from 'react-native'
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 
+type Mark = { key: string; label: string; value: number; color: string }
+
+/** SL, entry, now and target on one line. Labels follow price order, so they always match the dots above them. */
 export function LensRangeBar({
   entryUsd,
   nowTone,
@@ -31,6 +34,13 @@ export function LensRangeBar({
   const nowPos = pct(nowUsd)
 
   const dotColor = nowTone === 'green' ? colors.accent : nowTone === 'amber' ? colors.riskyFg : colors.down
+
+  const marks: Mark[] = [
+    { color: colors.dangerFg, key: 'sl', label: 'SL', value: stopLossUsd },
+    ...(entryUsd !== null ? [{ color: colors.textMuted, key: 'entry', label: 'Entry', value: entryUsd }] : []),
+    { color: dotColor, key: 'now', label: 'Now', value: nowUsd },
+    { color: colors.safeFg, key: 'tp', label: 'TP', value: targetUsd },
+  ].sort((a, b) => a.value - b.value)
 
   return (
     <View style={{ gap: 8, paddingTop: 4 }}>
@@ -117,12 +127,11 @@ export function LensRangeBar({
       </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={[text.micro, tabular, { color: colors.dangerFg }]}>{`SL ${formatPerpPrice(stopLossUsd)}`}</Text>
-        {entryUsd !== null ? (
-          <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{`Entry ${formatPerpPrice(entryUsd)}`}</Text>
-        ) : null}
-        <Text style={[text.micro, tabular, { color: dotColor }]}>{`Now ${formatPerpPrice(nowUsd)}`}</Text>
-        <Text style={[text.micro, tabular, { color: colors.safeFg }]}>{`TP ${formatPerpPrice(targetUsd)}`}</Text>
+        {marks.map((m) => (
+          <Text key={m.key} style={[text.micro, tabular, { color: m.color }]}>
+            {`${m.label} ${formatPerpPrice(m.value)}`}
+          </Text>
+        ))}
       </View>
     </View>
   )
