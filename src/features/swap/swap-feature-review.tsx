@@ -352,14 +352,14 @@ export function SwapFeatureReview(props: ReviewProps) {
       {taker === null && !practice ? (
         <Centered>
           <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
-            {side === 'buy' ? 'Connect a wallet to buy' : 'Connect a wallet to sell'}
+            {side === 'buy' ? 'Sign in to buy' : 'Sign in to sell'}
           </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             Your wallet signs every trade. Pulse never holds your keys.
           </Text>
           <PrimaryButton
-            label="Connect wallet"
-            onPress={() => router.push(ROUTES.connect)}
+            label="Sign up or sign in"
+            onPress={() => router.push(ROUTES.start)}
             style={{ alignSelf: 'stretch' }}
           />
         </Centered>

@@ -11,12 +11,14 @@ import { kv } from '@/shared/storage'
  * Seeker Connect (plan §07): a one-tap "Sign in with Seeker" button that opens the Seeker wallet with no wallet chooser.
  * It runs on Mobile Wallet Adapter underneath, so every other wallet keeps using the normal Connect flow.
  *
- * The rest of the app asks `$walletKind` which path signs: 'seeker' after signing in with Seeker, else 'mwa'.
+ * The rest of the app asks `$walletKind` which path signs: 'seeker' after signing in with Seeker, 'pulse' for the wallet
+ * made inside Pulse, else 'mwa'.
  */
-export type WalletKind = 'mwa' | 'seeker'
+export type WalletKind = 'mwa' | 'seeker' | 'pulse'
 
 const KIND_KEY = 'pulse.wallet-kind'
-export const $walletKind = atom<WalletKind>(kv.getString(KIND_KEY) === 'seeker' ? 'seeker' : 'mwa')
+const storedKind = kv.getString(KIND_KEY)
+export const $walletKind = atom<WalletKind>(storedKind === 'seeker' || storedKind === 'pulse' ? storedKind : 'mwa')
 
 export function setWalletKind(kind: WalletKind) {
   kv.set(KIND_KEY, kind)

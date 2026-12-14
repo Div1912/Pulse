@@ -4,11 +4,14 @@ import { useMemo } from 'react'
 
 import { $session } from '@/features/auth/session-store'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
+import { signMessageWith } from '@/features/wallet/pulse-wallet/sign'
+import { getPulseSecret } from '@/features/wallet/pulse-wallet/vault'
 import { $walletKind, seekerSignMessage } from '@/features/wallet/seeker-connect'
 
 /**
- * Signing for flows beyond a swap (Jupiter orders): the Seeker wallet through Seeker Connect when the user signed in
- * with Seeker, otherwise the connected Mobile Wallet Adapter wallet. Pulse never holds a key.
+ * Signing for flows beyond a swap (Jupiter orders): the wallet made inside Pulse (key on this phone), the Seeker wallet
+ * through Seeker Connect when the user signed in with Seeker, otherwise the connected Mobile Wallet Adapter wallet.
+ * The Pulse server never holds a key.
  */
 export function useWalletSigner() {
   const { signMessage, signTransactions } = useMobileWallet()
@@ -20,6 +23,10 @@ export function useWalletSigner() {
       /** Signs UTF-8 text; returns the wallet's output (the 64-byte signature is at its end). */
       async signText(textToSign: string): Promise<Uint8Array> {
         const bytes = new TextEncoder().encode(textToSign)
+        if (kind === 'pulse') {
+          const signature = signMessageWith(await getPulseSecret(), bytes)
+          return new Uint8Array([...bytes, ...signature])
+        }
         if (kind === 'seeker' && wallet) return seekerSignMessage(wallet, bytes)
         return signMessage(bytes)
       },

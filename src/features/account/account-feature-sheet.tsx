@@ -10,7 +10,7 @@ import { patchMe, saveHandle } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, displayName, patchUser, updatePrefs } from '@/features/auth/session-store'
 import { HandleField, type HandleState } from '@/features/handle/handle-field'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
-import { disconnectSeeker } from '@/features/wallet/seeker-connect'
+import { $walletKind, disconnectSeeker } from '@/features/wallet/seeker-connect'
 import { isBackendConfigured } from '@/shared/api/client'
 import { type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
@@ -79,14 +79,20 @@ export function AccountFeatureSheet() {
   }
 
   function confirmSignOut() {
-    Alert.alert('Sign out?', 'Pulse forgets this wallet on your phone. Your funds stay in your wallet.', [
-      { style: 'cancel', text: 'Cancel' },
-      {
-        onPress: () => void signOut(),
-        style: 'destructive',
-        text: 'Sign out',
-      },
-    ])
+    Alert.alert(
+      'Sign out?',
+      $walletKind.get() === 'pulse'
+        ? 'You are signed out of Pulse. Your wallet and its recovery phrase stay on this phone, and your funds are untouched.'
+        : 'Pulse forgets this wallet on your phone. Your funds stay in your wallet.',
+      [
+        { style: 'cancel', text: 'Cancel' },
+        {
+          onPress: () => void signOut(),
+          style: 'destructive',
+          text: 'Sign out',
+        },
+      ],
+    )
   }
 
   function confirmSwitchWallet() {

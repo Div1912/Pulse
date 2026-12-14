@@ -9,6 +9,10 @@ export const ROUTES = {
   explore: '/explore' as Href,
   trade: '/trade' as Href,
   connect: '/connect' as Href,
+  authCallback: '/auth-callback' as Href,
+  createWallet: '/create-wallet' as Href,
+  restoreWallet: '/restore-wallet' as Href,
+  username: '/username' as Href,
   discover: '/discover' as Href,
   exits: (mint: string, symbol: string) => `/exits?mint=${mint}&symbol=${encodeURIComponent(symbol)}` as Href,
   lookup: '/lookup' as Href,
@@ -33,6 +37,7 @@ export const ROUTES = {
     `/sell?mint=${mint}&symbol=${encodeURIComponent(symbol)}&percent=${percent}` as Href,
   setup: '/setup' as Href,
   signIn: '/sign-in' as Href,
+  start: '/start' as Href,
   token: (mint: string) => `/token/${mint}` as Href,
   welcome: '/welcome' as Href,
 }
