@@ -6,6 +6,7 @@ import { flushPersistence, startPersistence } from './persist'
 import { fcmProject } from './services/fcm'
 import { alerts } from './routes/alerts'
 import { auth } from './routes/auth'
+import { googleAuth } from './routes/google-auth'
 import { exits } from './routes/exits'
 import { fx } from './routes/fx'
 import { market } from './routes/market'
@@ -32,6 +33,7 @@ const app = new Hono()
 app.get('/health', (c) => c.json({ coingeckoCredits: creditNow(), ok: true }))
 app.get('/time', (c) => c.json({ now: Date.now() }))
 app.route('/', auth)
+app.route('/', googleAuth)
 app.route('/', market)
 app.route('/', tokens)
 app.route('/', portfolio)
