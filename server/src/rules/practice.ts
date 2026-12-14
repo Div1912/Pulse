@@ -30,6 +30,9 @@ export interface PracticeBook {
   /** Practice perps (books saved before perps existed have none). */
   perps?: import('./perps').PracticePerp[]
   perpCloses?: import('./perps').PracticePerpClose[]
+  /** Practice YES/NO positions on global events (books saved before predictions existed have none). */
+  predictions?: import('./practice-predict').PracticePrediction[]
+  predictionCloses?: import('./practice-predict').PracticePredictionClose[]
 }
 
 export const newBook = (now: number): PracticeBook => ({

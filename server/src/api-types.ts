@@ -810,6 +810,83 @@ export interface PerpShadowResponse {
   reason: string | null
 }
 
+/** One YES/NO market inside a global event (prices are dollars per contract, 0–1; a contract pays $1 if right). */
+export interface GlobalMarket {
+  id: string
+  title: string
+  status: 'open' | 'closed' | 'cancelled'
+  result: 'yes' | 'no' | null
+  /** Cost to buy one YES / NO contract now; also the implied probability. Null when there is no quote. */
+  yesBuy: number | null
+  noBuy: number | null
+  /** What one YES / NO contract sells for now (early cash-out). */
+  yesSell: number | null
+  noSell: number | null
+  volumeUsd: number | null
+  closeTime: number | null
+  resolveAt: number | null
+  rules: string | null
+  imageUrl: string | null
+}
+
+export interface GlobalEvent {
+  id: string
+  title: string
+  subtitle: string | null
+  category: string | null
+  subcategory: string | null
+  imageUrl: string | null
+  isLive: boolean
+  closeTime: number | null
+  volumeUsd: number | null
+  rulesUrl: string | null
+  markets: GlobalMarket[]
+}
+
+export type GlobalFilter = 'trending' | 'live' | 'new'
+
+export interface GlobalEventsResponse {
+  events: GlobalEvent[]
+  updatedAt: number
+}
+
+export interface PracticePredictionView {
+  id: string
+  eventId: string
+  marketId: string
+  eventTitle: string
+  marketTitle: string
+  side: 'yes' | 'no'
+  contracts: number
+  costUsd: number
+  /** Live price one contract sells for now; null when the market has no bid. */
+  markPrice: number | null
+  valueUsd: number | null
+  pnlUsd: number | null
+  /** What it pays if right: $1 per contract. */
+  maxPayoutUsd: number
+  status: 'open' | 'closed' | 'cancelled'
+  closeTime: number | null
+  openedAt: number
+}
+
+export interface PracticePredictionCloseView {
+  id: string
+  eventTitle: string
+  marketTitle: string
+  side: 'yes' | 'no'
+  costUsd: number
+  proceedsUsd: number
+  reason: 'sold' | 'won' | 'lost' | 'refunded'
+  at: number
+}
+
+export interface PracticePredictResponse {
+  cashUsd: number
+  positions: PracticePredictionView[]
+  closes: PracticePredictionCloseView[]
+}
+
 export type NewsTab = 'all' | 'solana' | 'markets'
 
 export interface NewsItem {

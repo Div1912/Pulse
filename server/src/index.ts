@@ -13,10 +13,12 @@ import { market } from './routes/market'
 import { news } from './routes/news'
 import { portfolio } from './routes/portfolio'
 import { predict } from './routes/predict'
+import { predictGlobal } from './routes/predict-global'
 import { smart } from './routes/smart'
 import { trigger } from './routes/trigger'
 import { swap } from './routes/swap'
 import { practice } from './routes/practice'
+import { practicePredict } from './routes/practice-predict'
 import { handles } from './routes/handles'
 import { send } from './routes/send'
 import { history } from './routes/history'
@@ -41,6 +43,7 @@ app.route('/', tokens)
 app.route('/', portfolio)
 app.route('/', swap)
 app.route('/', practice)
+app.route('/', practicePredict)
 app.route('/', handles)
 app.route('/', send)
 app.route('/', history)
@@ -51,6 +54,7 @@ app.route('/', alerts)
 app.route('/', fx)
 app.route('/', exits)
 app.route('/', predict)
+app.route('/', predictGlobal)
 app.route('/', trigger)
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
