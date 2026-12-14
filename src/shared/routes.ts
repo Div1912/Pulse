@@ -22,6 +22,7 @@ export const ROUTES = {
   portfolio: '/portfolio' as Href,
   predictLeaderboard: '/predict/leaderboard' as Href,
   predictHub: '/predict' as Href,
+  predictEvent: (id: string) => `/predict/event/${encodeURIComponent(id)}` as Href,
   predict: (mint: string, symbol: string) => `/predict/${mint}?symbol=${encodeURIComponent(symbol)}` as Href,
   scan: '/scan' as Href,
   send: '/send' as Href,
