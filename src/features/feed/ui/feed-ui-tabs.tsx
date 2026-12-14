@@ -1,4 +1,5 @@
-import { ScrollView, Text } from 'react-native'
+import { Text } from 'react-native'
+import { ScrollView } from 'react-native-gesture-handler'
 
 import type { FeedTab } from '@/shared/api/types'
 import { colors, radius, text } from '@/shared/tokens'

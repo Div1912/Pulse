@@ -1,5 +1,4 @@
-import { useFocusEffect } from 'expo-router'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -127,7 +126,11 @@ export const ButtonFrostCap = memo(function ButtonFrostCap({
       style={[StyleSheet.absoluteFill, { overflow: 'visible', transform: [{ skewX: '-22deg' }] }]}
     >
       {width > 0 ? (
-        <View pointerEvents="none" style={{ left: 0, position: 'absolute', right: 0, top: -2 }}>
+        <View
+          pointerEvents="none"
+          renderToHardwareTextureAndroid
+          style={{ left: 0, position: 'absolute', right: 0, top: -2 }}
+        >
           <Svg height={CAP_HEIGHT} width={width}>
             {pixels.map((p, index) => (
               <Rect fill={p.color} height={p.h} key={index} width={p.w} x={p.x} y={p.y} />
@@ -222,14 +225,6 @@ function SnowFlake({ active, flake, reducedMotion }: { active: boolean; flake: F
 /** Gentle falling square snow pixels hovering directly above the floating Receive & Send buttons. */
 export const FrostSnowfall = memo(function FrostSnowfall({ active = true }: { active?: boolean }) {
   const reducedMotion = Boolean(useReducedMotion())
-  const [focused, setFocused] = useState(true)
-
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true)
-      return () => setFocused(false)
-    }, []),
-  )
 
   return (
     <View
@@ -244,7 +239,7 @@ export const FrostSnowfall = memo(function FrostSnowfall({ active = true }: { ac
       }}
     >
       {FLAKES.map((flake, index) => (
-        <SnowFlake active={focused && active} flake={flake} key={index} reducedMotion={reducedMotion} />
+        <SnowFlake active={active} flake={flake} key={index} reducedMotion={reducedMotion} />
       ))}
     </View>
   )

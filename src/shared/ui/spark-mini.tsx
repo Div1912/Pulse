@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 
 import { colors } from '@/shared/tokens'
@@ -27,17 +28,19 @@ export const SparkMini = memo(function SparkMini({
     : `M 2 ${17 - mag * 1} C 12 ${15 + wobble}, 18 ${11 - wobble}, 27 ${13 + mag * 1.5} C 36 ${8 - wobble}, 45 ${6 - mag * 1.5}, ${width - 2} ${4}`
 
   return (
-    <Svg height={height} width={width}>
-      <Path
-        d={d}
-        fill="none"
-        stroke={color}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeOpacity={0.22}
-        strokeWidth={3.8}
-      />
-      <Path d={d} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} />
-    </Svg>
+    <View renderToHardwareTextureAndroid style={{ height, width }}>
+      <Svg height={height} width={width}>
+        <Path
+          d={d}
+          fill="none"
+          stroke={color}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeOpacity={0.22}
+          strokeWidth={3.8}
+        />
+        <Path d={d} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} />
+      </Svg>
+    </View>
   )
 })

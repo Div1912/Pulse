@@ -42,7 +42,8 @@ function VideoHeaderLayer({
   const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
   const [surfaceKey, setSurfaceKey] = useState(0)
   const wasBackgroundedRef = useRef(false)
-  const [focused, setFocused] = useState(true)
+  const focusedRef = useRef(true)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const player = useVideoPlayer(HEADER_VIDEO, (p) => {
     p.loop = true
@@ -66,23 +67,33 @@ function VideoHeaderLayer({
     [player],
   )
 
+  const scheduleSync = useCallback(
+    (shouldPlay: boolean) => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = setTimeout(() => syncPlayback(shouldPlay), 140)
+    },
+    [syncPlayback],
+  )
+
   useFocusEffect(
     useCallback(() => {
-      setFocused(true)
-      syncPlayback(true)
+      focusedRef.current = true
+      scheduleSync(true)
       return () => {
-        setFocused(false)
-        syncPlayback(false)
+        focusedRef.current = false
+        scheduleSync(false)
       }
-    }, [syncPlayback]),
+    }, [scheduleSync]),
   )
 
   useEffect(() => {
     const playSub = player.addListener('playingChange', (payload) => {
-      if (focused && !payload.isPlaying && AppState.currentState === 'active') syncPlayback(true)
+      if (focusedRef.current && !payload.isPlaying && AppState.currentState === 'active') syncPlayback(true)
     })
     const statusSub = player.addListener('statusChange', (payload) => {
-      if (focused && payload.status === 'readyToPlay' && AppState.currentState === 'active') syncPlayback(true)
+      if (focusedRef.current && payload.status === 'readyToPlay' && AppState.currentState === 'active') {
+        syncPlayback(true)
+      }
     })
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'background' || state === 'inactive') {
@@ -92,16 +103,17 @@ function VideoHeaderLayer({
           wasBackgroundedRef.current = false
           setSurfaceKey((k) => k + 1)
         }
-        syncPlayback(focused)
+        syncPlayback(focusedRef.current)
       }
     })
 
     return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
       playSub.remove()
       statusSub.remove()
       appSub.remove()
     }
-  }, [focused, player, syncPlayback])
+  }, [player, syncPlayback])
 
   // Preserve exact native aspect ratio across the full width so nothing stretches or distorts.
   const naturalHeight = Math.max(height, Math.round(width / VIDEO_ASPECT))

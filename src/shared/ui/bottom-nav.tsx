@@ -52,10 +52,10 @@ const TABS: Record<string, { icon: LucideIcon; label: string }> = {
 
 const INACTIVE_COLOR = 'rgba(255,255,255,0.56)'
 
-/** Heavy viscous liquid-glass springs: lead pulls ahead, tail follows sluggishly with soft droplet stretch. */
-const LEAD_SPRING = { damping: 22, mass: 1.3, stiffness: 135 } as const
-const TAIL_SPRING = { damping: 26, mass: 1.9, stiffness: 95 } as const
-const ICON_SPRING = { damping: 20, mass: 1.2, stiffness: 150 } as const
+/** Crisp elastic liquid-glass springs: lead glides first, tail follows fluidly with zero mushy lag. */
+const LEAD_SPRING = { damping: 24, mass: 0.85, stiffness: 280 } as const
+const TAIL_SPRING = { damping: 26, mass: 1.05, stiffness: 200 } as const
+const ICON_SPRING = { damping: 20, mass: 0.8, stiffness: 280 } as const
 
 /** Floating frosted glass tab item: Pulse lime accent when active, cool muted grey when inactive. */
 export function GlassTabItem({
@@ -191,6 +191,7 @@ export function GlassTabBar({
     <>
       {itemWidth > 0 ? (
         <Animated.View
+          renderToHardwareTextureAndroid
           style={[
             styles.activePill,
             nativeLiquid ? styles.activePillNative : styles.activePillFallback,
@@ -271,9 +272,9 @@ function TabBarHost({
       ) : blurTarget != null ? (
         <BlurView
           blurMethod="dimezisBlurViewSdk31Plus"
-          blurReductionFactor={4}
+          blurReductionFactor={10}
           blurTarget={blurTarget ?? undefined}
-          intensity={52}
+          intensity={40}
           pointerEvents="none"
           style={StyleSheet.absoluteFill}
           tint="dark"

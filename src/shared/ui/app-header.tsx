@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import * as Haptics from 'expo-haptics'
 import { useRouter, type Href } from 'expo-router'
 import { Bell, ChevronDown, History, Search } from 'lucide-react-native'
-import { useEffect, useRef } from 'react'
+import { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, {
   Easing,
@@ -46,65 +46,48 @@ function UtilitySquare({
   const shiftY = useSharedValue(0)
   const flash = useSharedValue(0)
   const ringScale = useSharedValue(1)
-  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(
-    () => () => {
-      if (navTimer.current) clearTimeout(navTimer.current)
-    },
-    [],
-  )
 
   function triggerPress() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
 
     if (!reducedMotion) {
-      flash.set(withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 280 })))
+      flash.set(withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 240 })))
 
       if (kind === 'history') {
         rotateDeg.set(0)
-        rotateDeg.set(withTiming(-360, { duration: 420, easing: Easing.out(Easing.cubic) }))
-        scale.set(withSequence(withTiming(1.22, { duration: 130 }), withSpring(1, { damping: 14, stiffness: 260 })))
+        rotateDeg.set(withTiming(-360, { duration: 360, easing: Easing.out(Easing.cubic) }))
+        scale.set(withSequence(withTiming(1.18, { duration: 110 }), withSpring(1, { damping: 16, stiffness: 280 })))
       } else if (kind === 'search') {
         rotateDeg.set(
           withSequence(
-            withTiming(-20, { duration: 95, easing: Easing.out(Easing.quad) }),
-            withTiming(12, { duration: 110, easing: Easing.inOut(Easing.quad) }),
-            withSpring(0, { damping: 14, stiffness: 260 }),
+            withTiming(-18, { duration: 85, easing: Easing.out(Easing.quad) }),
+            withTiming(10, { duration: 95, easing: Easing.inOut(Easing.quad) }),
+            withSpring(0, { damping: 16, stiffness: 280 }),
           ),
         )
         scale.set(
           withSequence(
-            withTiming(1.26, { duration: 110, easing: Easing.out(Easing.quad) }),
-            withSpring(1, { damping: 14, stiffness: 240 }),
+            withTiming(1.2, { duration: 95, easing: Easing.out(Easing.quad) }),
+            withSpring(1, { damping: 16, stiffness: 260 }),
           ),
         )
       } else {
         rotateDeg.set(
           withSequence(
-            withTiming(-24, { duration: 65 }),
-            withTiming(22, { duration: 75 }),
-            withTiming(-15, { duration: 70 }),
-            withTiming(10, { duration: 65 }),
-            withTiming(-5, { duration: 60 }),
+            withTiming(-22, { duration: 60 }),
+            withTiming(18, { duration: 65 }),
+            withTiming(-12, { duration: 60 }),
             withTiming(0, { duration: 60 }),
           ),
         )
-        shiftY.set(withSequence(withTiming(-2.5, { duration: 85 }), withSpring(0, { damping: 14, stiffness: 260 })))
-        scale.set(withSequence(withTiming(1.16, { duration: 90 }), withSpring(1, { damping: 14, stiffness: 240 })))
+        shiftY.set(withSequence(withTiming(-2.5, { duration: 85 }), withSpring(0, { damping: 16, stiffness: 280 })))
+        scale.set(withSequence(withTiming(1.16, { duration: 90 }), withSpring(1, { damping: 16, stiffness: 260 })))
         ringScale.set(1)
-        ringScale.set(withTiming(2.8, { duration: 380, easing: Easing.out(Easing.cubic) }))
+        ringScale.set(withTiming(2.6, { duration: 320, easing: Easing.out(Easing.cubic) }))
       }
     }
 
-    if (navTimer.current) clearTimeout(navTimer.current)
-    if (reducedMotion || kind === 'alerts') {
-      router.push(href)
-      return
-    }
-    navTimer.current = setTimeout(() => {
-      router.push(href)
-    }, 95)
+    router.push(href)
   }
 
   const iconStyle = useAnimatedStyle(() => ({
@@ -186,7 +169,13 @@ function UtilitySquare({
  * - Row 1: Original Pulse heartbeat mark + "Pulse" wordmark on the left, 3 squircle glass utility buttons on the right.
  * - Row 2: Compact wallet/account pill below with accent avatar ring.
  */
-export function AppHeader({ connected, onWalletPress }: { connected: boolean; onWalletPress?: () => void }) {
+export const AppHeader = memo(function AppHeader({
+  connected,
+  onWalletPress,
+}: {
+  connected: boolean
+  onWalletPress?: () => void
+}) {
   const router = useRouter()
   const user = useStore($session)?.user
   const name = displayName(user)
@@ -262,4 +251,4 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
       </AppPressable>
     </View>
   )
-}
+})

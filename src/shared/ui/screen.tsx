@@ -21,9 +21,7 @@ export function Screen({
   tabbed = false,
 }: PropsWithChildren<{ floating?: ReactNode; glowOnTop?: boolean; style?: StyleProp<ViewStyle>; tabbed?: boolean }>) {
   const insets = useSafeAreaInsets()
-  const backdropRawRef = useRef<ComponentRef<typeof View>>(null)
   const contentRawRef = useRef<ComponentRef<typeof View>>(null)
-  const [backdropTarget, setBackdropTarget] = useState<RefObject<ComponentRef<typeof View> | null> | null>(null)
   const [contentTarget, setContentTarget] = useState<RefObject<ComponentRef<typeof View> | null> | null>(null)
 
   const bodyStyle: StyleProp<ViewStyle> = [
@@ -48,18 +46,8 @@ export function Screen({
           ref={contentRawRef}
           style={bodyStyle}
         >
-          <BlurTargetView
-            onLayout={() => {
-              const node = backdropRawRef.current
-              if (node) setBackdropTarget((prev) => prev ?? { current: node })
-            }}
-            pointerEvents="none"
-            ref={backdropRawRef}
-            style={StyleSheet.absoluteFill}
-          >
-            <AppBackdrop />
-          </BlurTargetView>
-          <BlurTargetContext.Provider value={backdropTarget}>{children}</BlurTargetContext.Provider>
+          <AppBackdrop />
+          {children}
         </BlurTargetView>
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { marginHorizontal: SCREEN_MARGIN }]}>
           <BlurTargetContext.Provider value={contentTarget}>{floating}</BlurTargetContext.Provider>
@@ -70,20 +58,8 @@ export function Screen({
 
   return (
     <View style={bodyStyle}>
-      {glowOnTop ? null : (
-        <BlurTargetView
-          onLayout={() => {
-            const node = backdropRawRef.current
-            if (node) setBackdropTarget((prev) => prev ?? { current: node })
-          }}
-          pointerEvents="none"
-          ref={backdropRawRef}
-          style={StyleSheet.absoluteFill}
-        >
-          <AppBackdrop />
-        </BlurTargetView>
-      )}
-      <BlurTargetContext.Provider value={glowOnTop ? null : backdropTarget}>{children}</BlurTargetContext.Provider>
+      {glowOnTop ? null : <AppBackdrop />}
+      {children}
       {glowOnTop ? <AppBackdrop overlay /> : null}
     </View>
   )

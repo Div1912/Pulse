@@ -1,6 +1,5 @@
 import { Image, type ImageContentPosition, type ImageProps } from 'expo-image'
-import { useFocusEffect } from 'expo-router'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useEffect } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -50,20 +49,12 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const reducedMotion = Boolean(useReducedMotion())
-  const [focused, setFocused] = useState(true)
   const drift = useSharedValue(0)
   const breathe = useSharedValue(0)
   const sheen = useSharedValue(0)
 
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true)
-      return () => setFocused(false)
-    }, []),
-  )
-
   useEffect(() => {
-    if (reducedMotion || !focused) {
+    if (reducedMotion) {
       cancelAnimation(drift)
       cancelAnimation(breathe)
       cancelAnimation(sheen)
@@ -107,7 +98,7 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
       cancelAnimation(breathe)
       cancelAnimation(sheen)
     }
-  }, [breathe, drift, focused, reducedMotion, sheen])
+  }, [breathe, drift, reducedMotion, sheen])
 
   const imageMotionStyle = useAnimatedStyle(() => {
     if (reducedMotion) {
@@ -158,7 +149,7 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
         top: -(insets.top + 8),
       }}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, imageMotionStyle]}>
+      <Animated.View renderToHardwareTextureAndroid style={[StyleSheet.absoluteFill, imageMotionStyle]}>
         <Image
           accessibilityIgnoresInvertColors
           contentFit="cover"
@@ -168,7 +159,7 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
         />
       </Animated.View>
 
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, auraStyle]}>
+      <Animated.View pointerEvents="none" renderToHardwareTextureAndroid style={[StyleSheet.absoluteFill, auraStyle]}>
         <Svg height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%">
           <Defs>
             <RadialGradient cx={glowCenter.cx} cy={glowCenter.cy} id={auraId} r="56%">
@@ -183,6 +174,7 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
 
       <Animated.View
         pointerEvents="none"
+        renderToHardwareTextureAndroid
         style={[
           {
             bottom: -40,

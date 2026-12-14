@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   cancelAnimation,
@@ -56,41 +56,43 @@ function RibbonThread({ color, index, progress }: { color: string; index: number
  */
 export const RibbonWave = memo(function RibbonWave({ color = colors.accent }: { color?: string }) {
   const reducedMotion = useReducedMotion()
-  const [visit, setVisit] = useState(0)
   const progress = useSharedValue(reducedMotion ? 1 : 0)
   const drift = useSharedValue(0)
 
+  const playWave = useCallback(() => {
+    if (reducedMotion) {
+      progress.set(1)
+      drift.set(0)
+      return
+    }
+    progress.set(0)
+    drift.set(0)
+    progress.set(withTiming(1, { duration: 920, easing: Easing.out(Easing.cubic) }))
+    drift.set(
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 3800, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 3800, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      ),
+    )
+  }, [drift, progress, reducedMotion])
+
   useFocusEffect(
     useCallback(() => {
-      setVisit((v) => v + 1)
-    }, []),
+      playWave()
+      return () => {
+        cancelAnimation(progress)
+        cancelAnimation(drift)
+      }
+    }, [drift, playWave, progress]),
   )
 
   useEffect(() => {
-    if (visit === 0) return
-    if (reducedMotion) {
-      progress.value = 1
-      drift.value = 0
-      return
-    }
-
-    progress.value = 0
-    drift.value = 0
-    progress.value = withTiming(1, { duration: 920, easing: Easing.out(Easing.cubic) })
-    drift.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 3800, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 3800, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    )
-
-    return () => {
-      cancelAnimation(progress)
-      cancelAnimation(drift)
-    }
-  }, [drift, progress, reducedMotion, visit])
+    playWave()
+  }, [playWave])
 
   const containerStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: drift.value * -4 }, { scale: 1 + drift.value * 0.025 }],

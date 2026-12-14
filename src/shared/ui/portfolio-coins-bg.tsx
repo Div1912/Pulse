@@ -23,6 +23,9 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
   const [surfaceKey, setSurfaceKey] = useState(0)
   const wasBackgroundedRef = useRef(false)
 
+  const focusedRef = useRef(true)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const player = useVideoPlayer(PORTFOLIO_COINS, (p) => {
     p.loop = true
     p.muted = true
@@ -30,26 +33,48 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
     p.play()
   })
 
-  const ensurePlaying = useCallback(() => {
-    try {
-      if (!player.playing && player.status === 'readyToPlay') player.play()
-    } catch {
-      // Ignore if native player is releasing
-    }
-  }, [player])
+  const syncPlayback = useCallback(
+    (shouldPlay: boolean) => {
+      try {
+        if (shouldPlay) {
+          if (!player.playing && player.status === 'readyToPlay') player.play()
+        } else if (player.playing) {
+          player.pause()
+        }
+      } catch {
+        // Ignore if native player is releasing
+      }
+    },
+    [player],
+  )
+
+  const scheduleSync = useCallback(
+    (shouldPlay: boolean) => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = setTimeout(() => syncPlayback(shouldPlay), 140)
+    },
+    [syncPlayback],
+  )
 
   useFocusEffect(
     useCallback(() => {
-      ensurePlaying()
-    }, [ensurePlaying]),
+      focusedRef.current = true
+      scheduleSync(true)
+      return () => {
+        focusedRef.current = false
+        scheduleSync(false)
+      }
+    }, [scheduleSync]),
   )
 
   useEffect(() => {
     const playSub = player.addListener('playingChange', (payload) => {
-      if (!payload.isPlaying && AppState.currentState === 'active') ensurePlaying()
+      if (focusedRef.current && !payload.isPlaying && AppState.currentState === 'active') syncPlayback(true)
     })
     const statusSub = player.addListener('statusChange', (payload) => {
-      if (payload.status === 'readyToPlay' && AppState.currentState === 'active') ensurePlaying()
+      if (focusedRef.current && payload.status === 'readyToPlay' && AppState.currentState === 'active') {
+        syncPlayback(true)
+      }
     })
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'background' || state === 'inactive') {
@@ -59,16 +84,17 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
           wasBackgroundedRef.current = false
           setSurfaceKey((k) => k + 1)
         }
-        ensurePlaying()
+        syncPlayback(focusedRef.current)
       }
     })
 
     return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
       playSub.remove()
       statusSub.remove()
       appSub.remove()
     }
-  }, [ensurePlaying, player])
+  }, [player, syncPlayback])
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#111214', overflow: 'hidden' }]}>

@@ -78,7 +78,7 @@ export function FloatingActions({
           gap: 8,
         }}
       >
-        {frost ? <FrostSnowfall active={isVisible} /> : null}
+        {frost && isVisible ? <FrostSnowfall active={isVisible} /> : null}
         <AppPressable
           accessibilityLabel={secondary.label}
           onPress={secondary.onPress}
@@ -110,9 +110,9 @@ export function FloatingActions({
               style={[StyleSheet.absoluteFill, { transform: [{ skewX: '22deg' }], marginHorizontal: -16 }]}
             >
               <GlassFill
-                blur
+                blur={isVisible}
                 glassEffectStyle="regular"
-                intensity={50}
+                intensity={48}
                 interactive
                 strength={0.14}
                 tintColor={glass.iosRegularTint}

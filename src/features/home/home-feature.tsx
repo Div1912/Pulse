@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import Animated, {
   Easing,
@@ -135,7 +135,7 @@ function Chip({ active, label, onPress }: { active: boolean; label: string; onPr
   )
 }
 
-function Line({
+const Line = memo(function Line({
   imageUrl,
   index,
   onPress,
@@ -198,9 +198,9 @@ function Line({
       </View>
     </AppPressable>
   )
-}
+})
 
-function NewsLine({ item, last }: { item: NewsItem; last: boolean }) {
+const NewsLine = memo(function NewsLine({ item, last }: { item: NewsItem; last: boolean }) {
   const isSolana = item.category === 'solana'
   return (
     <AppPressable
@@ -275,7 +275,7 @@ function NewsLine({ item, last }: { item: NewsItem; last: boolean }) {
       )}
     </AppPressable>
   )
-}
+})
 
 /** Home: Pulse logo header, ribbon-wave Portfolio Balance hero, 4 action cards, Deposit, Markets & News. */
 export function HomeFeature() {
@@ -383,6 +383,7 @@ export function HomeFeature() {
       <Animated.ScrollView
         contentContainerStyle={{ gap: 16, paddingBottom: 175, paddingTop: 2 }}
         onScroll={onScroll}
+        overScrollMode="never"
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
       >

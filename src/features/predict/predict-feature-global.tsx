@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react-native'
 import { useState } from 'react'
-import { FlatList, ScrollView, Text, TextInput, View } from 'react-native'
+import { FlatList, Text, TextInput, View } from 'react-native'
+import { ScrollView } from 'react-native-gesture-handler'
 
 import type { GlobalCategory } from '@/features/predict/data-access/global-api'
 import { usePracticePredict } from '@/features/predict/data-access/practice-predict-api'

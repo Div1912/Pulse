@@ -1,6 +1,6 @@
 import type { GlassStyle } from 'expo-glass-effect'
 import type { ReactNode } from 'react'
-import { Text, type ColorValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, Text, type ColorValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 
 import { colors, radius, text } from '@/shared/tokens'
 import { glass, GlassFill, hasNativeLiquidGlass } from '@/shared/ui/glass'
@@ -125,7 +125,8 @@ export function GlassButton({
   const token = VARIANT_STYLES[variant]
   const inactive = disabled || loading
   const nativeLiquid = blur && hasNativeLiquidGlass()
-  const shouldBlur = nativeLiquid ? true : blur && variant !== 'primary'
+  // Android skips per-button framebuffer blurs to maintain 60-120fps scrolling (floating bars handle live blur).
+  const shouldBlur = nativeLiquid ? true : Platform.OS === 'ios' && blur && variant !== 'primary'
 
   return (
     <AppPressable

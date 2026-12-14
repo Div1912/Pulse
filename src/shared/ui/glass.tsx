@@ -192,7 +192,7 @@ export function GlassFill({
       {canAndroidBlur ? (
         <BlurView
           blurMethod="dimezisBlurViewSdk31Plus"
-          blurReductionFactor={4}
+          blurReductionFactor={10}
           blurTarget={blurTarget ?? undefined}
           intensity={intensity}
           pointerEvents="none"
@@ -287,7 +287,7 @@ export const GlassView = GlassSurface
 /** Pure deep-black `#08090B` canvas with only a whisper-soft green tint at the top edge (zero grey haze). */
 export const AppBackdrop = memo(function AppBackdrop({ overlay = false }: { overlay?: boolean }) {
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" renderToHardwareTextureAndroid style={StyleSheet.absoluteFill}>
       <Svg height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%">
         <Defs>
           <RadialGradient cx="20%" cy="2%" id="mintHint" rx="52%" ry="24%">
