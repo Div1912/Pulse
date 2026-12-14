@@ -1,0 +1,34 @@
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 11 tests
+test close_must_name_the_exact_open_lots ... ok
+test duplicate_intent_and_receipt_reclaim ... ok
+test guard_rejects_after_both_legs_on_open_and_close ... ok
+test leg_price_bound_is_enforced_by_the_venue_or_the_guard ... ok
+test second_leg_fails_and_first_leg_rolls_back ... ok
+test sessions_are_isolated_and_reset_only_touches_one ... ok
+test signer_checks ... ok
+test stale_or_expired_quotes_are_refused ... ok
+test success_open_and_close_one_transaction_each ... taker fees per leg (USD): [0.075075, 0.074925]; notional [150.225075, 149.775075]
+collateral before 4000 after 3999.8500000000004
+open+close receipts: [["open","pass",145187,760],["close","pass",152364,760]]
+ok
+test tamper_accounts_and_intents_fail_safely ... ok
+test tight_residual_cap_rejects_entry ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,62 @@
+{
+  "note": "Deployed Phoenix SBF programs the Versus Sandbox loads into its local VM. Bytes are read once from mainnet with sandbox/scripts/fetch-phoenix-programs.mjs (read-only) and must match these hashes. The .so files are not committed.",
+  "riseSdkCommit": "417dd17d97ebb88fc8491766e9016343451fa249",
+  "fetchedAt": "2026-12-14T23:16:51.823Z",
+  "programs": [
+    {
+      "name": "phoenix-eternal",
+      "id": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+      "file": "phoenix_eternal-mainnet.so",
+      "env": "RISE_SDK_LOCALNET_ETERNAL_SO",
+      "sha256": "242c03a9f92198775db1a0a866e84f71ab1f85364faca57636a6a070ade24e89",
+      "bytes": 3544896,
+      "deploySlot": 481431678,
+      "programData": "B5ayDaz9HegiNZqYeBtcFqfZBVSGwjB2CJgHshoSfMQg",
+      "retrievedAtSlot": 481588656
+    },
+    {
+      "name": "ember",
+      "id": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+      "file": "phoenix_ember_program-mainnet.so",
+      "env": "RISE_SDK_LOCALNET_EMBER_SO",
+      "sha256": "cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0",
+      "bytes": 91480,
+      "deploySlot": 395020704,
+      "programData": "FMQDVS8VXVWiDDpLce8XBC7UyUqye4x6nFABARvoKkjS",
+      "retrievedAtSlot": 481588660
+    },
+    {
+      "name": "hawkeye",
+      "id": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj",
+      "file": "phoenix_hawkeye-mainnet.so",
+      "env": "RISE_SDK_LOCALNET_HAWKEYE_SO",
+      "sha256": "d00a791f6177409d33f5ddca09f5147951104fc413b7313a86912f7fa165681f",
+      "bytes": 818232,
+      "deploySlot": 479529378,
+      "programData": "Gv1WgG864CQqF5vedJVbpnhpRpRbTW1A7SyARzSw9B4Y",
+      "retrievedAtSlot": 481588661
+    },
+    {
+      "name": "flight",
+      "id": "F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W",
+      "file": "phoenix_flight-mainnet.so",
+      "env": "RISE_SDK_LOCALNET_FLIGHT_SO",
+      "sha256": "4346e812ddcd996c2d924a462099f73e27a61e0416ee181343b4621c47f27b08",
+      "bytes": 270792,
+      "deploySlot": 476744910,
+      "programData": "Do1Vzg6jQ8fGBA32n9NZ4XEjPz4F9H5TLyZUJZyhPk9Y",
+      "retrievedAtSlot": 481588662
+    },
+    {
+      "name": "flicker",
+      "id": "FLickryJ5sBSyBRj7sSzMnsP93jvPxEqNKjvG49q9CEU",
+      "file": "phoenix_flicker-mainnet.so",
+      "env": "RISE_SDK_LOCALNET_FLICKER_SO",
+      "sha256": "a102ceeae2773fc611b40042dcefd685ca6238f45b0ea31ea5961c409c2fac4e",
+      "bytes": 566656,
+      "deploySlot": 481440089,
+      "programData": "EEQUmgjpA756qT8yThPRTABSAcThnPhgXhqMKitkpT5V",
+      "retrievedAtSlot": 481588663
+    }
+  ]
+}
