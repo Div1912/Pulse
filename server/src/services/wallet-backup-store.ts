@@ -27,6 +27,9 @@ function load(): Record<string, WalletBackup> {
 
 export const backupOf = (sub: string): WalletBackup | null => load()[sub] ?? null
 
+export const backupOwnerOf = (address: string): string | null =>
+  Object.entries(load()).find(([, entry]) => entry.address === address)?.[0] ?? null
+
 export function saveBackup(sub: string, backup: Omit<WalletBackup, 'updatedAt'>): WalletBackup {
   const saved = { ...backup, updatedAt: new Date().toISOString() }
   load()[sub] = saved

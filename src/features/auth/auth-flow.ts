@@ -4,8 +4,10 @@ import { AppState } from 'react-native'
 import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
 import { walletBytes } from '@/features/auth/wallet-bytes'
 import { $prefs, saveSession, type User } from '@/features/auth/session-store'
+import { $googleToken } from '@/features/google/google-flow'
 import { setWalletKind } from '@/features/wallet/seeker-connect'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
+import { shortAddress } from '@/shared/format'
 
 type SignInFn = (payload: SignInPayload) => Promise<SignInOutput>
 
@@ -47,8 +49,17 @@ export async function signInToPulse({
     const output = await signIn(payload)
     await waitForForegroundResume()
     const address = output.account.address.toString()
+    if (expectedAddress && address !== expectedAddress) {
+      throw new ApiError(
+        'wallet_mismatch',
+        `Your account uses wallet ${shortAddress(expectedAddress)}. Switch to that wallet and try again.`,
+        409,
+      )
+    }
+    const googleToken = $googleToken.get()
     const result = await verifySiws({
       address,
+      ...(googleToken ? { googleToken } : {}),
       nonce: issued.nonce as string,
       signature: walletBytes(output.signature),
       signedMessage: walletBytes(output.signedMessage),

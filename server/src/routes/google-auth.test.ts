@@ -17,23 +17,33 @@ vi.mock('../services/google-auth', async (orig) => ({
 vi.mock('./auth', () => ({
   walletFromRequest: async (h?: string) => (h === 'Bearer w1' ? 'W1' : h === 'Bearer w2' ? 'W2' : null),
 }))
-vi.mock('../services/google-link-store', () => {
-  const db = new Map<string, string>()
-  return {
-    linkedGoogle: (w: string) => [...db].find(([, a]) => a === w)?.[0] ?? null,
-    linkedWallet: (s: string) => db.get(s) ?? null,
-    linkWallet: (s: string, w: string) => db.set(s, w),
-  }
-})
-vi.mock('../services/wallet-backup-store', () => {
-  const db = new Map<string, { address: string; blob: string }>()
-  return {
-    backupOf: (s: string) => db.get(s) ?? null,
-    saveBackup: (s: string, b: { address: string; blob: string }) => db.set(s, b),
-  }
-})
+const links = new Map<string, string>()
+const backups = new Map<string, { address: string; blob: string }>()
+vi.mock('../services/google-link-store', () => ({
+  linkedGoogle: (w: string) => [...links].find(([, a]) => a === w)?.[0] ?? null,
+  linkedWallet: (s: string) => links.get(s) ?? null,
+  linkWallet: (s: string, w: string) => links.set(s, w),
+  validateGoogleWalletBinding: (sub: string, wallet: string) => {
+    const bound = backups.get(sub)?.address ?? links.get(sub) ?? null
+    if (bound && bound !== wallet) {
+      return { code: 'account_has_wallet' as const, message: 'already bound', ok: false as const }
+    }
+    const owner =
+      [...links].find(([, a]) => a === wallet)?.[0] ?? [...backups].find(([, b]) => b.address === wallet)?.[0] ?? null
+    if (owner && owner !== sub) {
+      return { code: 'wallet_has_account' as const, message: 'belongs to another', ok: false as const }
+    }
+    return { ok: true as const }
+  },
+}))
+vi.mock('../services/wallet-backup-store', () => ({
+  backupOf: (s: string) => backups.get(s) ?? null,
+  backupOwnerOf: (w: string) => [...backups].find(([, b]) => b.address === w)?.[0] ?? null,
+  saveBackup: (s: string, b: { address: string; blob: string }) => backups.set(s, b),
+}))
 vi.mock('../services/user-store', () => ({
   findUser: (w: string) => (w === 'W1' ? { handle: 'raj', wallet: 'W1' } : null),
+  upsertUser: (w: string) => ({ isNew: false, user: { wallet: w } }),
 }))
 
 const { googleAuth } = await import('./google-auth')
@@ -70,7 +80,10 @@ describe('google auth routes', () => {
     expect((await call('PUT', '/wallet-backup', { accessToken: 'g1', address: ADDR_B, blob })).status).toBe(409)
     expect(
       (await call('PUT', '/wallet-backup', { accessToken: 'g1', address: ADDR_B, blob, replace: true })).status,
-    ).toBe(200)
+    ).toBe(409)
+    // Another Google account cannot back up ADDR_A either; same account can re-encrypt ADDR_A.
+    expect((await call('PUT', '/wallet-backup', { accessToken: 'g2', address: ADDR_A, blob })).status).toBe(409)
+    expect((await call('PUT', '/wallet-backup', { accessToken: 'g1', address: ADDR_A, blob })).status).toBe(200)
   })
 
   it('does not show one account another account’s backup', async () => {

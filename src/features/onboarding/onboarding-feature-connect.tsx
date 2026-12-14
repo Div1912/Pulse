@@ -103,6 +103,8 @@ export function OnboardingFeatureConnect() {
   const vault = vaultAddress()
   const isReturningPulseWalletOnPhone = returning && vault !== null && expected === vault
 
+  const googleNeedsReauth = account.email !== null && !token
+
   function goBackToAuth() {
     $googleAccount.set(null)
     $googleToken.set(null)
@@ -110,6 +112,10 @@ export function OnboardingFeatureConnect() {
   }
 
   async function run(work: () => Promise<{ isNew: boolean }>, fallback: string) {
+    if (googleNeedsReauth) {
+      setMessage('Your Google session expired. Go back and sign in with Google again.')
+      return
+    }
     setMessage(null)
     setBusy(true)
     try {
@@ -131,7 +137,8 @@ export function OnboardingFeatureConnect() {
   }
 
   const onPulseWallet = () => run(signInWithPulseWallet, "Couldn't unlock your Pulse wallet. Try again.")
-  const onSeeker = () => run(signInWithSeeker, "Couldn't sign in with Seeker. Try again, or connect your wallet.")
+  const onSeeker = () =>
+    run(() => signInWithSeeker(expected), "Couldn't sign in with Seeker. Try again, or connect your wallet.")
   const onConnectExternal = () =>
     run(async () => {
       if (!returning || (mwaAccount && mwaAccount.address.toString() !== expected)) {
@@ -187,7 +194,7 @@ export function OnboardingFeatureConnect() {
             <>
               <Option
                 body="12-word recovery phrase stored on this device"
-                disabled={busy}
+                disabled={busy || googleNeedsReauth}
                 Icon={Plus}
                 onPress={() => {
                   clearDraft()
@@ -197,7 +204,7 @@ export function OnboardingFeatureConnect() {
               />
               <Option
                 body="Phantom, Solflare, Seeker and other Solana wallets"
-                disabled={busy}
+                disabled={busy || googleNeedsReauth}
                 Icon={Wallet}
                 onPress={() => void onConnectExternal()}
                 title="Connect existing wallet"

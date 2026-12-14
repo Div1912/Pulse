@@ -43,7 +43,6 @@ export function OnboardingFeatureCreateWallet() {
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(googleError)
-  const [replace, setReplace] = useState(false)
 
   useEffect(() => {
     if (!$draft.get()) startDraft()
@@ -51,6 +50,8 @@ export function OnboardingFeatureCreateWallet() {
 
   if (session) return <Redirect href={afterSignIn(session)} />
   if (!account && !token) return <Redirect href={ROUTES.start} />
+  // One Google account is strictly bound to one wallet; existing accounts must verify/restore that wallet instead.
+  if (account?.address) return <Redirect href={ROUTES.connect} />
   if (!draft) return null
   const words = draft.mnemonic.split(' ')
 
@@ -66,24 +67,29 @@ export function OnboardingFeatureCreateWallet() {
 
   async function saveAndSignIn(withBackup: boolean) {
     if (!draft) return
+    if (account?.email && !token) {
+      setMessage(
+        'Your Google sign-in expired. Reconnect Google before continuing so your wallet links to your account.',
+      )
+      return
+    }
     setMessage(null)
     setBusy(true)
     try {
       const address = await saveToVault(draft.mnemonic)
       if (withBackup && token) {
         const blob = await sealSecret(new TextEncoder().encode(draft.mnemonic), passphrase)
-        await putBackup({ accessToken: token, address, blob, replace })
+        await putBackup({ accessToken: token, address, blob })
       }
       const { isNew } = await signInWithPulseWallet()
       clearDraft()
       router.replace(await finishSignIn(isNew))
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'backup_exists') {
-        setReplace(true)
-        setMessage('This Google account already has a different wallet saved. Tap again to replace it.')
+      if (error instanceof ApiError && (error.code === 'backup_exists' || error.code === 'account_has_wallet')) {
+        setMessage('This Google account already has a wallet. Go back and restore or verify that wallet instead.')
       } else if (error instanceof ApiError && error.code === 'google_unverified') {
         $googleToken.set(null)
-        setMessage('Your Google sign-in expired. Tap Continue with Google to refresh it, or skip backup.')
+        setMessage('Your Google sign-in expired. Tap Reconnect Google before finishing.')
       } else {
         setMessage(error instanceof ApiError ? error.message : 'Could not finish. Check your connection and try again.')
       }
@@ -226,7 +232,7 @@ export function OnboardingFeatureCreateWallet() {
           {token ? (
             <PrimaryButton
               disabled={!passOk}
-              label={replace ? 'Replace saved wallet and continue' : 'Save backup and continue'}
+              label="Save backup and continue"
               loading={busy}
               onPress={() => void finish(true)}
             />

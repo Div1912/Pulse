@@ -8,6 +8,15 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('../services/seeker-identity', () => ({
   lookupSeekerIdentity: async () => ({ isGenesis: false, skrName: null }),
 }))
+vi.mock('../services/google-auth', async (orig) => ({
+  ...(await orig<typeof import('../services/google-auth')>()),
+  verifySupabaseToken: async (t: string) =>
+    t === 'g-alice'
+      ? { email: 'alice@example.com', sub: 'sub-alice' }
+      : t === 'g-bob'
+        ? { email: 'bob@example.com', sub: 'sub-bob' }
+        : null,
+}))
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function base58(bytes: Uint8Array) {
@@ -30,7 +39,10 @@ let app: import('hono').Hono
 beforeAll(async () => {
   process.env.COINGECKO_API_KEY = 'test'
   process.env.JWT_SECRET = 'x'.repeat(32)
-  process.env.USERS_FILE = join(tmpdir(), `pulse-users-${Date.now()}.json`)
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  process.env.USERS_FILE = join(tmpdir(), `pulse-users-${suffix}.json`)
+  process.env.GOOGLE_LINKS_FILE = join(tmpdir(), `pulse-links-${suffix}.json`)
+  process.env.WALLET_BACKUPS_FILE = join(tmpdir(), `pulse-backups-${suffix}.json`)
   app = (await import('./auth')).auth
 })
 
@@ -40,7 +52,7 @@ function wallet() {
   return { address: base58(new Uint8Array(raw)), privateKey }
 }
 
-async function signIn(w: ReturnType<typeof wallet>, tamper = false) {
+async function signIn(w: ReturnType<typeof wallet>, tamper = false, googleToken?: string) {
   const issued = (await (await app.request('/auth/siws/nonce', { method: 'POST' })).json()) as Record<string, string>
   const message = createSignInMessage({ ...issued, address: w.address } as never)
   const signature = sign(null, tamper ? new Uint8Array([...message, 1]) : message, w.privateKey)
@@ -49,6 +61,7 @@ async function signIn(w: ReturnType<typeof wallet>, tamper = false) {
     response: await app.request('/auth/siws/verify', {
       body: JSON.stringify({
         address: w.address,
+        ...(googleToken ? { googleToken } : {}),
         nonce: issued.nonce,
         signature: Array.from(signature),
         signedMessage: Array.from(message),
@@ -100,5 +113,34 @@ describe('SIWS auth', () => {
   it('refuses /me without a valid token', async () => {
     expect((await app.request('/me')).status).toBe(401)
     expect((await app.request('/me', { headers: { authorization: 'Bearer nope' } })).status).toBe(401)
+  })
+
+  it('strictly enforces 1:1 Google account to wallet binding during SIWS verification', async () => {
+    const wAlice = wallet()
+    const wBob = wallet()
+
+    // Bad Google token fails before issuing a session.
+    expect((await signIn(wAlice, false, 'bad-google')).response.status).toBe(401)
+
+    // Alice binds wAlice cleanly on sign-in.
+    expect((await signIn(wAlice, false, 'g-alice')).response.status).toBe(200)
+
+    // Alice cannot bind a second wallet (wBob).
+    const secondWallet = await signIn(wBob, false, 'g-alice')
+    expect(secondWallet.response.status).toBe(409)
+    expect(((await secondWallet.response.json()) as { error: { code: string } }).error.code).toBe('account_has_wallet')
+
+    // Bob cannot sign in with Alice's bound wallet (wAlice).
+    const stealWallet = await signIn(wAlice, false, 'g-bob')
+    expect(stealWallet.response.status).toBe(409)
+    expect(((await stealWallet.response.json()) as { error: { code: string } }).error.code).toBe('wallet_has_account')
+
+    // A wallet bound to a Google account cannot bypass Google verification without googleToken.
+    const bypass = await signIn(wAlice, false)
+    expect(bypass.response.status).toBe(401)
+    expect(((await bypass.response.json()) as { error: { code: string } }).error.code).toBe('google_required')
+
+    // Alice signing in again with her own bound wallet succeeds.
+    expect((await signIn(wAlice, false, 'g-alice')).response.status).toBe(200)
   })
 })

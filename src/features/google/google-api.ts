@@ -19,7 +19,7 @@ export const googleSession = (accessToken: string) =>
 export const fetchBackup = (accessToken: string) =>
   api<{ address: string; blob: string }>('/wallet-backup/fetch', { body: { accessToken }, method: 'POST' })
 
-export const putBackup = (input: { accessToken: string; address: string; blob: string; replace?: boolean }) =>
+export const putBackup = (input: { accessToken: string; address: string; blob: string }) =>
   api<{ address: string; saved: boolean }>('/wallet-backup', { body: input, method: 'PUT' })
 
 /** Ties the wallet that just signed in (by its session) to the Google account (by its token). */

@@ -11,11 +11,17 @@ export function requestSiwsPayload() {
   return api<IssuedSiwsPayload>('/auth/siws/nonce', { method: 'POST' })
 }
 
-export function verifySiws(input: { address: string; nonce: string; signature: number[]; signedMessage: number[] }) {
+export function verifySiws(input: {
+  address: string
+  googleToken?: string
+  nonce: string
+  signature: number[]
+  signedMessage: number[]
+}) {
   return api<{ isNew: boolean; token: string; user: User }>('/auth/siws/verify', { body: input, method: 'POST' })
 }
 
-export function fetchMe(token: string, timeoutMs = 1500) {
+export function fetchMe(token: string, timeoutMs = 4500) {
   return api<{ user: User }>('/me', { retries: 0, timeoutMs, token })
 }
 

@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 
 import type { HandleCheck, HandleLookup } from '../api-types'
 import { fail } from '../http'
+import * as persist from '../persist'
 import { HANDLE_HOLD_MS, handleProblem, handleProblemText, normalizeHandle } from '../rules/handle'
 import { findUser, handleFreeFor, setHandle, walletOfHandle } from '../services/user-store'
 import { walletFromRequest } from './auth'
@@ -51,5 +52,6 @@ handles.put('/me/handle', async (c) => {
   if (!handleFreeFor(name, wallet)) return fail(c, 409, 'handle_taken', handleProblemText.taken)
   const user = setHandle(wallet, name, HANDLE_HOLD_MS)
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
   return c.json({ user })
 })

@@ -172,35 +172,39 @@ export function flushPersistence(): Promise<void> {
   flushing ??= (async () => {
     const { key, url } = remote as { key: string; url: string }
     try {
-      for (const name of [...dirty]) {
-        dirty.delete(name)
-        if (tablesReady && TABLE_STORES[name]) {
-          if (!(await flushTables(name, url, key))) {
-            dirty.add(name)
-            timer ??= setTimeout(() => {
-              timer = null
-              void flushPersistence()
-            }, 5000)
+      while (dirty.size > 0) {
+        let failed = false
+        for (const name of [...dirty]) {
+          dirty.delete(name)
+          if (tablesReady && TABLE_STORES[name]) {
+            if (!(await flushTables(name, url, key))) {
+              dirty.add(name)
+              failed = true
+            }
+            continue
           }
-          continue
+          const response = await fetch(`${url}/rest/v1/kv?on_conflict=name`, {
+            body: JSON.stringify([{ data: cache.get(name), name, updated_at: new Date().toISOString() }]),
+            headers: { ...headers(key), prefer: 'resolution=merge-duplicates,return=minimal' },
+            method: 'POST',
+            signal: AbortSignal.timeout(15_000),
+          }).catch((error: unknown) => {
+            console.error('supabase write failed', name, error)
+            return null
+          })
+          if (!response?.ok) {
+            if (response) console.error('supabase write failed', name, response.status)
+            dirty.add(name)
+            failed = true
+          }
         }
-        const response = await fetch(`${url}/rest/v1/kv?on_conflict=name`, {
-          body: JSON.stringify([{ data: cache.get(name), name, updated_at: new Date().toISOString() }]),
-          headers: { ...headers(key), prefer: 'resolution=merge-duplicates,return=minimal' },
-          method: 'POST',
-          signal: AbortSignal.timeout(15_000),
-        }).catch((error: unknown) => {
-          console.error('supabase write failed', name, error)
-          return null
-        })
-        if (!response?.ok) {
-          if (response) console.error('supabase write failed', name, response.status)
-          dirty.add(name)
-          // Try again in a few seconds instead of waiting for the next change.
+        if (failed) {
+          // Try again in a few seconds instead of spinning immediately.
           timer ??= setTimeout(() => {
             timer = null
             void flushPersistence()
           }, 5000)
+          break
         }
       }
     } finally {

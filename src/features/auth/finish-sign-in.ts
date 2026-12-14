@@ -16,6 +16,7 @@ export async function finishSignIn(isNew: boolean): Promise<Href> {
   const session = $session.get()
   const account = $googleAccount.get()
   const token = $googleToken.get()
+  const hasGoogleIdentity = account !== null && account.email !== null
 
   if (session && account?.address && session.user.wallet !== account.address) {
     await clearSession()
@@ -25,15 +26,23 @@ export async function finishSignIn(isNew: boolean): Promise<Href> {
       409,
     )
   }
-  if (session && token) {
+  if (session && hasGoogleIdentity) {
+    if (!token) {
+      await clearSession()
+      throw new ApiError(
+        'google_unverified',
+        'Your Google sign-in expired. Please sign in with Google again to bind your wallet.',
+        401,
+      )
+    }
     try {
       await linkGoogle(session.token, token)
     } catch (error) {
-      // Two accounts must never share a wallet. Anything else (offline, token expired) is retried next sign-in.
-      if (error instanceof ApiError && error.status === 409) {
-        await clearSession()
-        throw error
-      }
+      // Strictly enforce 1:1 Google <-> wallet binding before entering the app; never leave an account unlinked.
+      await clearSession()
+      throw error instanceof ApiError
+        ? error
+        : new ApiError('link_failed', 'Could not bind this wallet to your Google account. Try again.', 502)
     }
   }
   $googleToken.set(null)

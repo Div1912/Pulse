@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
 
 import { fail } from '../http'
+import * as persist from '../persist'
 import { googleStartUrl, verifySupabaseToken } from '../services/google-auth'
 import { decodeBase58 } from '../services/base58'
-import { linkedGoogle, linkedWallet, linkWallet } from '../services/google-link-store'
-import { findUser } from '../services/user-store'
+import { linkedWallet, linkWallet, validateGoogleWalletBinding } from '../services/google-link-store'
+import { findUser, upsertUser } from '../services/user-store'
 import { backupOf, saveBackup } from '../services/wallet-backup-store'
 import { walletFromRequest } from './auth'
 
@@ -68,37 +69,33 @@ googleAuth.put('/wallet-backup', async (c) => {
     accessToken?: unknown
     address?: unknown
     blob?: unknown
-    replace?: unknown
   } | null
   const id = await identityOf(c, body?.accessToken)
   if ('status' in id) return id
   if (typeof body?.address !== 'string' || decodeBase58(body.address)?.length !== 32 || !validBlob(body.blob)) {
     return fail(c, 400, 'bad_backup', 'The wallet backup was not valid.')
   }
-  const existing = backupOf(id.sub)
-  // A different wallet never silently replaces the saved one.
-  if (existing && existing.address !== body.address && body.replace !== true) {
-    return fail(c, 409, 'backup_exists', 'This Google account already has a different wallet saved.')
+  const check = validateGoogleWalletBinding(id.sub, body.address)
+  if (!check.ok) {
+    return fail(c, 409, check.code === 'account_has_wallet' ? 'backup_exists' : check.code, check.message)
   }
   saveBackup(id.sub, { address: body.address, blob: body.blob })
+  linkWallet(id.sub, body.address)
+  upsertUser(body.address)
+  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
   return c.json({ address: body.address, saved: true })
 })
 
-/** After a wallet signed in, ties it to the Google account the person signed up with. One wallet per account. */
+/** After a wallet signed in, ties it to the Google account the person signed up with. Strictly 1:1. */
 googleAuth.put('/auth/google/link', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
   const body = (await c.req.json().catch(() => null)) as { accessToken?: unknown } | null
   const id = await identityOf(c, body?.accessToken)
   if ('status' in id) return id
-  const mine = backupOf(id.sub)?.address ?? linkedWallet(id.sub)
-  if (mine && mine !== wallet) {
-    return fail(c, 409, 'account_has_wallet', 'This Google account already uses a different wallet.')
-  }
-  const owner = linkedGoogle(wallet)
-  if (owner && owner !== id.sub) {
-    return fail(c, 409, 'wallet_has_account', 'This wallet already belongs to another Google account.')
-  }
+  const check = validateGoogleWalletBinding(id.sub, wallet)
+  if (!check.ok) return fail(c, 409, check.code, check.message)
   linkWallet(id.sub, wallet)
+  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
   return c.json({ linked: true })
 })

@@ -11,7 +11,7 @@ import { ROUTES } from '@/shared/routes'
 /** Where the splash hands over to (PRODUCT.md §5 S0 table). Read by app/index.tsx. */
 export const $bootTarget = atom<Href | null>(null)
 
-const BOOT_BUDGET_MS = 1500
+const BOOT_BUDGET_MS = 2000
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 

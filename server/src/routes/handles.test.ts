@@ -7,6 +7,7 @@ vi.mock('./auth', () => ({
   walletFromRequest: async (h: string | undefined) => (h === 'Bearer a' ? A : h === 'Bearer b' ? B : null),
 }))
 vi.mock('../persist', () => ({
+  flushPersistence: async () => undefined,
   readJson: () => {
     throw new Error('none')
   },

@@ -5,6 +5,9 @@ import { Platform } from 'react-native'
 
 import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
 import { saveSession } from '@/features/auth/session-store'
+import { $googleToken } from '@/features/google/google-flow'
+import { ApiError } from '@/shared/api/client'
+import { shortAddress } from '@/shared/format'
 import { kv } from '@/shared/storage'
 
 /**
@@ -49,7 +52,7 @@ export async function seekerAvailability(): Promise<WalletAvailability> {
 }
 
 /** Connect and Sign-in-with-Solana in one wallet launch, verified by the Pulse server like the normal flow. */
-export async function signInWithSeeker(): Promise<{ isNew: boolean }> {
+export async function signInWithSeeker(expectedAddress?: string | null): Promise<{ isNew: boolean }> {
   await configure()
   const issued = await requestSiwsPayload()
   const output = await SeekerConnect.signIn({
@@ -65,8 +68,17 @@ export async function signInWithSeeker(): Promise<{ isNew: boolean }> {
     uri: issued.uri,
     version: issued.version,
   })
+  if (expectedAddress && output.address !== expectedAddress) {
+    throw new ApiError(
+      'wallet_mismatch',
+      `Your account uses wallet ${shortAddress(expectedAddress)}. Switch to that wallet and try again.`,
+      409,
+    )
+  }
+  const googleToken = $googleToken.get()
   const result = await verifySiws({
     address: output.address,
+    ...(googleToken ? { googleToken } : {}),
     nonce: issued.nonce as string,
     signature: Array.from(output.signature),
     signedMessage: Array.from(output.signedMessage),

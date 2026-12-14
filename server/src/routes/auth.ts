@@ -6,9 +6,13 @@ import { randomBytes } from 'node:crypto'
 
 import { env } from '../env'
 import { fail } from '../http'
+import * as persist from '../persist'
 import { decodeBase58 } from '../services/base58'
+import { verifySupabaseToken } from '../services/google-auth'
+import { linkedGoogle, linkWallet, validateGoogleWalletBinding } from '../services/google-link-store'
 import { lookupSeekerIdentity } from '../services/seeker-identity'
-import { findUser, setSeekerIdentity, updateUser, upsertUser } from '../services/user-store'
+import { findUser, setSeekerIdentity, upsertUser, updateUser } from '../services/user-store'
+import { backupOwnerOf } from '../services/wallet-backup-store'
 
 const NONCE_TTL_MS = 5 * 60 * 1000
 const SESSION_DAYS = 30
@@ -90,6 +94,7 @@ auth.post('/auth/siws/nonce', (c) => {
 auth.post('/auth/siws/verify', async (c) => {
   const body = (await c.req.json().catch(() => null)) as {
     address?: unknown
+    googleToken?: unknown
     nonce?: unknown
     signature?: unknown
     signedMessage?: unknown
@@ -102,6 +107,21 @@ auth.post('/auth/siws/verify', async (c) => {
     !isByteArray(body.signedMessage)
   ) {
     return fail(c, 400, 'bad_request', 'The sign-in details were incomplete. Please try again.')
+  }
+
+  const hasGoogle = typeof body.googleToken === 'string' && body.googleToken.length > 0
+  let googleSub: string | null = null
+  if (hasGoogle) {
+    const verified = await verifySupabaseToken(body.googleToken as string)
+    if (!verified) {
+      return fail(c, 401, 'google_unverified', 'Google sign-in expired. Please sign in with Google again.')
+    }
+    googleSub = verified.sub
+  } else {
+    const owner = linkedGoogle(body.address) ?? backupOwnerOf(body.address)
+    if (owner) {
+      return fail(c, 401, 'google_required', 'Sign in with Google first to use this bound wallet.')
+    }
   }
 
   const entry = pending.get(body.nonce)
@@ -129,10 +149,17 @@ auth.post('/auth/siws/verify', async (c) => {
     return fail(c, 401, 'bad_signature', 'Pulse could not verify that signature. Please try again.')
   }
 
+  if (googleSub) {
+    const check = validateGoogleWalletBinding(googleSub, body.address)
+    if (!check.ok) return fail(c, 409, check.code, check.message)
+    linkWallet(googleSub, body.address)
+  }
+
   const { isNew } = upsertUser(body.address)
   // Seeker bonus: Genesis Token (2x Predict points, badge) and the .skr name, checked on chain at every sign-in.
   const user =
     setSeekerIdentity(body.address, await lookupSeekerIdentity(body.address)) ?? upsertUser(body.address).user
+  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
   return c.json({ isNew, token: await issueToken(body.address), user })
 })
 
