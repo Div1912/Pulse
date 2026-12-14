@@ -64,7 +64,7 @@ export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
         if (token) {
           await sendPush({
             body: res.alert.caption,
-            data: { route: '/lens/history', type: 'lens_outcome' },
+            data: { route: '/lens/history', screen: 'lens_history', type: 'lens_outcome' },
             title: res.alert.title,
             to: token,
           }).catch(() => undefined)

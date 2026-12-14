@@ -36,9 +36,10 @@ export function useNotificationTap() {
 
     const subscription = addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as
-        { mint?: unknown; screen?: unknown; symbol?: unknown } | undefined
+        { mint?: unknown; route?: unknown; screen?: unknown; symbol?: unknown } | undefined
       // The morning summary has no token: it opens the portfolio.
       if (data?.screen === 'portfolio') return router.push(ROUTES.portfolio)
+      if (data?.screen === 'lens_history' || data?.route === '/lens/history') return router.push(ROUTES.lensHistory)
       if (typeof data?.mint !== 'string') return
       const symbol = typeof data.symbol === 'string' ? data.symbol : ''
       const action = response.actionIdentifier

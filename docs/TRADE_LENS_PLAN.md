@@ -1,6 +1,6 @@
 # Pulse Trade Lens — Import, Validate & Execute Any Trading Setup (Plan)
 
-Status: plan, nothing built yet. Written 14 Dec 2026.
+Status: built (phases TL-1 through TL-7). Written 14 Dec 2026.
 References: cTrader (shareable trade setups) + AlphaGoat (signal validation & risk sizing), redesigned natively for Solana on-chain markets.
 
 ---
@@ -46,7 +46,7 @@ Solana already has token scanners (Jupiter Magic Scan, Telegram bots, clipboard 
 
 ### Step 2 — Extraction (AI extracts, deterministic rules calculate)
 - **Tier 1 (Instant deterministic parser, 0 ms):** Regex + structured token/number parser handles ~80% of text signals (`SOL LONG`, `Entry: 98 - 101`, `TP1: 106 / TP2: 110`, `SL: 95`, `10x`, Base58 mint addresses, `$TICKER`, and `pulse://lens` payloads).
-- **Tier 2 (Server vision/LLM fallback):** Used **only** for screenshots (including TradingView green/red Long/Short Position R:R boxes) or messy prose. Runs strictly on `server/` (`GEMINI_API_KEY` in `server/.env`), outputs a Zod-validated `SetupDraft`, and **never** computes prices, R:R, or position size.
+- **Tier 2 (Server vision/LLM fallback):** Used **only** for screenshots (including TradingView green/red Long/Short Position R:R boxes) or messy prose. Runs strictly on `server/` (`GROQ_API_KEY` in `server/.env`), outputs a Zod-validated `SetupDraft`, and **never** computes prices, R:R, or position size.
 - **Editable Chips:** Every extracted value (`Asset`, `Long/Short`, `Entry`, `TP1 / TP2 / TP3` selector, `Stop-Loss`) renders as a 1-tap editable pill on the Lens screen so a misread screenshot number is fixable in one second.
 
 ### Step 3 — Reality Check & Risk Calculation (The "WOW" screen)
@@ -129,7 +129,7 @@ Pulse evaluates the draft against live market data and shows five clear truths:
 ```
 
 ### 4.1 Hard rules compliance (`CLAUDE.md §4`)
-1. **No secrets in the app:** `GEMINI_API_KEY` (optional vision parser), `COINGECKO_API_KEY`, and `JUPITER_API_KEY` stay strictly in `server/.env`. If `GEMINI_API_KEY` is unset, text/link parsing still works 100% and screenshot import returns a clear `"Screenshot reading is off on this server — paste the text or enter levels"` message.
+1. **No secrets in the app:** `GROQ_API_KEY` (optional vision parser), `COINGECKO_API_KEY`, and `JUPITER_API_KEY` stay strictly in `server/.env`. If `GROQ_API_KEY` is unset, text/link parsing still works 100% and screenshot import returns a clear `"Screenshot reading is off on this server — paste the text or enter levels"` message.
 2. **Non-custodial:** Server only returns unsigned transactions (`phoenix.ts`, `swap.ts`, `jupiter-trigger.ts`); wallet signs via Pulse Wallet / MWA / Seeker Connect.
 3. **No invented numbers:** AI never invents a missing Stop-Loss, entry price, or liquidity number. Missing fields come back `null` and are shown as `— (Not provided by caller)`. Stale market data (> 5 min) downgrades safety to `Unknown` and blocks execution when quote age > 60 s.
 4. **3% CoinGecko sanity check:** Reused unchanged before every spot execution.
@@ -276,10 +276,10 @@ Every step ships with unit tests, `npx tsc --noEmit`, `npm run lint:check`, and 
   - `server/src/rules/lens-parse.ts`
   - `server/src/rules/lens-parse.test.ts`
   - `server/src/services/lens-extract.ts`
-  - `server/.env.example` (document optional `GEMINI_API_KEY`)
+  - `server/.env.example` (document optional `GROQ_API_KEY`)
 - **Scope:**
   - `parseSignalText`: extracts ticker / Base58 mint, `LONG/SHORT/BUY/SELL`, entry / entry range, `TP / TP1..TP4 / Target`, `SL / Stop / Invalidation`, leverage (`5x`, `20x`), and `@handle` / URL source tags from common Telegram, WhatsApp, Discord, and X formats.
-  - `extractFromImageOrMessyText`: server-side multimodal call (Gemini Flash structured JSON output validated by Zod) for TradingView R:R box screenshots and free-form posts; graceful fallback when key is absent.
+  - `extractFromImageOrMessyText`: server-side multimodal call (Groq `meta-llama/llama-4-scout-17b-16e-instruct` structured JSON output) for TradingView R:R box screenshots and free-form posts; graceful fallback when key is absent.
 - **Done when:** Fixture suite of 20 real-world messy crypto signals (ranges, emojis, multi-TP, missing SL, CA-only vs full plan) parses accurately in `< 5 ms` for text.
 
 ### Phase TL-3 — `/lens/*` evaluation, journal & share API (`server`)
@@ -345,6 +345,6 @@ Every step ships with unit tests, `npx tsc --noEmit`, `npm run lint:check`, and 
 | ID | Question | Recommended default |
 |---|---|---|
 | `TL-Q1` | Default risk budget per trade when user hasn't set one? | `$10` (or `₹500` when currency is `₹`), changeable via 1-tap chips (`$5 / $10 / $25 / Custom`). |
-| `TL-Q2` | Vision model for screenshot parsing on `server/`? | Gemini 2.5 Flash via REST (`fetch`, zero heavy SDK) behind `GEMINI_API_KEY`; text regex works even without key. |
+| `TL-Q2` | Vision model for screenshot parsing on `server/`? | Groq Llama 4 Scout (`meta-llama/llama-4-scout-17b-16e-instruct`) via REST (`fetch`, zero heavy SDK) behind `GROQ_API_KEY`; text regex works even without key. |
 | `TL-Q3` | When `SOL`, `BTC`, `ETH`, or `JUP` is imported with `LONG` and *no* leverage mentioned, default venue? | Show a 1-tap `Phoenix Perp (1-tap TP/SL)` ⇄ `Spot (Jupiter)` toggle, defaulting to **Phoenix Perp `1x–3x Protect`** when TP+SL are both present (for true 1-signature atomic exits), or **Spot** if user is in Spot tab. |
 | `TL-Q4` | Expiry window for tracking "Skipped" setups and Shadow Plans? | `48 hours` for intraday setups; mark `expired` with mark-to-market change if neither TP nor SL hit in 48 h. |

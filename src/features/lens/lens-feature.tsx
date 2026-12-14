@@ -3,11 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Camera, ChevronLeft, History, Pencil, Share2 } from 'lucide-react-native'
 import { useState } from 'react'
-import { Alert, ScrollView, Share, Text, TextInput, View } from 'react-native'
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import {
-  createLensShare,
   evaluateLensSetup,
   fetchLensShare,
   parseLensSignal,
@@ -15,7 +14,9 @@ import {
 } from '@/features/lens/data-access/lens-api'
 import { LensCameraModal, LensEditModal } from '@/features/lens/ui/lens-edit-modal'
 import { LensPerpReceiptModal } from '@/features/lens/ui/lens-perp-receipt-modal'
+import { LensShareCardModal } from '@/features/lens/ui/lens-share-card'
 import { LensVerdictCard } from '@/features/lens/ui/lens-verdict-card'
+import { useIncomingSharedImage } from '@/features/lens/use-incoming-share'
 import { useLensExecute } from '@/features/lens/use-lens-execute'
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import { $perpMode } from '@/features/perps/perp-mode-store'
@@ -41,7 +42,7 @@ const RISK_CHIPS = [5, 10, 25, 50] as const
 export function LensFeature() {
   const router = useRouter()
   const execute = useLensExecute()
-  const params = useLocalSearchParams<{ id?: string; text?: string }>()
+  const params = useLocalSearchParams<{ id?: string; imageUri?: string; text?: string }>()
   const queryClient = useQueryClient()
   const session = useStore($session)
   const perpMode = useStore($perpMode)
@@ -59,10 +60,12 @@ export function LensFeature() {
   const [venuePref, setVenuePref] = useState<'auto' | LensVenue>('auto')
   const [editOpen, setEditOpen] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [actionBusy, setActionBusy] = useState<string | null>(null)
 
   const sharedId = typeof params.id === 'string' && params.id.trim() ? params.id.trim() : null
   const incomingText = typeof params.text === 'string' && params.text.trim() ? params.text.trim() : null
+  const incomingImageUri = typeof params.imageUri === 'string' && params.imageUri.trim() ? params.imageUri.trim() : null
 
   const sharedQuery = useQuery({
     enabled: sharedId !== null && draft === null && isBackendConfigured,
@@ -78,16 +81,24 @@ export function LensFeature() {
     retry: false,
   })
 
-  const activeDraft = draft ?? sharedQuery.data?.snapshot.draft ?? paramParseQuery.data?.draft ?? null
-  const activeWarnings = draft ? warnings : (paramParseQuery.data?.warnings ?? [])
+  const sharedImageQuery = useIncomingSharedImage(
+    incomingImageUri,
+    sharedId === null && incomingText === null && draft === null,
+  )
+
+  const activeDraft =
+    draft ?? sharedQuery.data?.snapshot.draft ?? paramParseQuery.data?.draft ?? sharedImageQuery.data?.draft ?? null
+  const activeWarnings = draft ? warnings : (paramParseQuery.data?.warnings ?? sharedImageQuery.data?.warnings ?? [])
   const activeParseError =
     parseError ??
     (sharedQuery.error instanceof ApiError
       ? sharedQuery.error.message
       : paramParseQuery.error instanceof ApiError
         ? paramParseQuery.error.message
-        : null)
-  const isBusyParsing = parsing || sharedQuery.isFetching || paramParseQuery.isFetching
+        : sharedImageQuery.error instanceof ApiError
+          ? sharedImageQuery.error.message
+          : null)
+  const isBusyParsing = parsing || sharedQuery.isFetching || paramParseQuery.isFetching || sharedImageQuery.isFetching
 
   async function runParse(body: { text?: string; imageBase64?: string; mimeType?: string }) {
     setParsing(true)
@@ -163,26 +174,6 @@ export function LensFeature() {
     }
   }
 
-  async function shareSetup() {
-    if (!activeDraft) return
-    try {
-      const snap = await createLensShare(activeDraft, session?.token)
-      const entryTxt =
-        activeDraft.entry === null
-          ? 'Market'
-          : Array.isArray(activeDraft.entry)
-            ? `$${activeDraft.entry[0]}–$${activeDraft.entry[1]}`
-            : `$${activeDraft.entry}`
-      const tpTxt = activeDraft.targets.map((t) => `$${t}`).join(' / ')
-      const slTxt = activeDraft.stopLoss !== null ? `$${activeDraft.stopLoss}` : 'None'
-      await Share.share({
-        message: `${snap.symbol} ${activeDraft.side.toUpperCase()} · Pulse Trade Lens\nEntry: ${entryTxt} | TP: ${tpTxt} | SL: ${slTxt}\nCheck live R:R in Pulse: ${snap.deepLink}`,
-      })
-    } catch (error) {
-      Alert.alert('Could not share', error instanceof ApiError ? error.message : 'Please try again.')
-    }
-  }
-
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.trade))
 
   const activeSizing =
@@ -200,10 +191,10 @@ export function LensFeature() {
         </AppPressable>
         <Text style={[text.headline, { color: colors.text }]}>Trade Lens</Text>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-          {activeDraft ? (
+          {ev ? (
             <AppPressable
               accessibilityLabel="Share setup"
-              onPress={() => void shareSetup()}
+              onPress={() => setShareOpen(true)}
               style={{ alignItems: 'center', height: 42, justifyContent: 'center', width: 42 }}
             >
               <Share2 color={colors.textMuted} size={19} />
@@ -608,6 +599,9 @@ export function LensFeature() {
         onConfirm={(q) => void execute.confirmPerp(q)}
         state={execute.receipt}
       />
+      {ev ? (
+        <LensShareCardModal ev={ev} onClose={() => setShareOpen(false)} token={session?.token} visible={shareOpen} />
+      ) : null}
     </Screen>
   )
 }

@@ -4,6 +4,7 @@ import { extractSourceTag, parseSignalText } from '../rules/lens-parse'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions'
 
 export class LensExtractError extends Error {
   constructor(
@@ -27,7 +28,7 @@ export interface ExtractOutput {
 }
 
 const EXTRACTION_PROMPT = `Extract the cryptocurrency trading setup from the provided message or chart screenshot (including TradingView green/red Long or Short Position risk-reward boxes).
-Return STRICT JSON matching this exact schema:
+Return ONLY a single JSON object matching this exact schema:
 {
   "symbolOrMint": string | null,
   "side": "long" | "short",
@@ -109,7 +110,7 @@ function sanitizeModelDraft(raw: unknown, fallbackText?: string): { draft: Setup
 }
 
 /**
- * Tier-1 deterministic parser first; Tier-2 Gemini Flash REST fallback only for screenshots or low-confidence prose.
+ * Tier-1 deterministic parser first; Tier-2 Groq Vision (Llama 4 Scout) fallback for screenshots or low-confidence text.
  */
 export async function extractSetup(input: ExtractInput): Promise<ExtractOutput> {
   const text = input.text?.trim() ?? ''
@@ -121,10 +122,10 @@ export async function extractSetup(input: ExtractInput): Promise<ExtractOutput> 
 
   if (text && !rawImage) {
     const parsed = parseSignalText(text)
-    if (parsed.draft && (parsed.draft.parseConfidence === 'high' || !env.geminiKey)) {
+    if (parsed.draft && (parsed.draft.parseConfidence === 'high' || !env.groqKey)) {
       return { draft: parsed.draft, method: 'deterministic', warnings: parsed.warnings }
     }
-    if (!env.geminiKey) {
+    if (!env.groqKey) {
       throw new LensExtractError(422, parsed.warnings[0] ?? 'Could not parse a trading setup from that text.')
     }
   }
@@ -141,32 +142,37 @@ export async function extractSetup(input: ExtractInput): Promise<ExtractOutput> 
     }
   }
 
-  if (!env.geminiKey) {
+  if (!env.groqKey) {
     throw new LensExtractError(
       503,
       'Screenshot reading is not enabled on this server yet — paste the signal text or enter levels manually.',
     )
   }
 
-  const parts: Record<string, unknown>[] = [{ text: EXTRACTION_PROMPT }]
-  if (text) parts.push({ text: `Signal text:\n${text.slice(0, 4000)}` })
-  if (rawImage) parts.push({ inlineData: { data: rawImage, mimeType } })
+  const content: Record<string, unknown>[] = [{ text: EXTRACTION_PROMPT, type: 'text' }]
+  if (text) content.push({ text: `Signal text:\n${text.slice(0, 4000)}`, type: 'text' })
+  if (rawImage) {
+    content.push({
+      image_url: { url: `data:${mimeType};base64,${rawImage}` },
+      type: 'image_url',
+    })
+  }
 
-  const response = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-    {
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
-      }),
-      headers: {
-        'content-type': 'application/json',
-        'x-goog-api-key': env.geminiKey,
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(20_000),
+  const response = await fetch(GROQ_ENDPOINT, {
+    body: JSON.stringify({
+      max_tokens: 512,
+      messages: [{ content, role: 'user' }],
+      model: env.groqModel,
+      response_format: { type: 'json_object' },
+      temperature: 0,
+    }),
+    headers: {
+      authorization: `Bearer ${env.groqKey}`,
+      'content-type': 'application/json',
     },
-  ).catch(() => null)
+    method: 'POST',
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null)
 
   if (!response || !response.ok) {
     if (text) {
@@ -177,16 +183,17 @@ export async function extractSetup(input: ExtractInput): Promise<ExtractOutput> 
   }
 
   const payload = (await response.json().catch(() => null)) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[]
+    choices?: { message?: { content?: string } }[]
   } | null
-  const jsonText = payload?.candidates?.[0]?.content?.parts?.[0]?.text
-  if (!jsonText) {
+  const rawContent = payload?.choices?.[0]?.message?.content?.trim()
+  if (!rawContent) {
     throw new LensExtractError(422, 'No trading setup was detected in that image.')
   }
 
+  const cleanedJson = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
   let parsedJson: unknown
   try {
-    parsedJson = JSON.parse(jsonText)
+    parsedJson = JSON.parse(cleanedJson)
   } catch {
     throw new LensExtractError(422, 'Could not read structured levels from that screenshot.')
   }
