@@ -1299,3 +1299,152 @@ export interface WatchResponse {
   maxActive: number
   updatedAt: number
 }
+
+/** Versus Sandbox (demo only): shapes relayed from the local harness. Test funds in a local VM, never mainnet. */
+export type VersusSymbol = 'SOL' | 'ETH' | 'BTC'
+export type VersusScenario = 'success' | 'low_depth' | 'guard_bound'
+
+export interface VersusLegQuote {
+  symbol: VersusSymbol
+  side: 'buy' | 'sell'
+  baseLots: number
+  units: number
+  expectedAvgPriceUsd: number
+  expectedNotionalUsd: number
+  limitPriceUsd: number
+  limitTicks: number
+  estimatedFeeUsd: number
+  subaccount: number
+}
+
+export interface VersusQuote {
+  quoteId: string
+  operation: 'open' | 'close'
+  longSymbol: VersusSymbol
+  shortSymbol: VersusSymbol
+  marginUsdPerLeg: number
+  leverage: number
+  legs: [VersusLegQuote, VersusLegQuote]
+  expectedRatio: number
+  ratioBound: number
+  ratioBoundE9: number
+  ratioRule: string
+  expectedResidualUsd: number
+  residualCapUsd: number
+  residualCapQuoteLots: number
+  slippageBps: number
+  expirySlot: number
+  expiresAtMs: number
+  stateVersion: number
+  simulatedComputeUnits: number
+  txBytes: number
+  feesNote: string
+  priceSource: string
+}
+
+export interface VersusLegFill {
+  leg: 'A' | 'B'
+  symbol: VersusSymbol
+  side: 'buy' | 'sell'
+  baseLots: number
+  quoteLots: number
+  units: number
+  avgPriceUsd: number
+  notionalUsd: number
+}
+
+export interface VersusLegSnapshot {
+  symbol: VersusSymbol
+  subaccount: number
+  traderAccount: string
+  baseLots: number
+  units: number
+  collateralUsd: number
+  unrealizedPnlUsd: number
+}
+
+export interface VersusReceipt {
+  runId: string
+  kind: 'open' | 'close'
+  sessionId: string
+  atMs: number
+  environment: 'sandbox'
+  localOnlyNote: string
+  gitSha: string
+  fixtureHash: string
+  guardProgram: string
+  guardSha256: string
+  scenario: VersusScenario
+  /** pass = Guard PASS and both legs committed; rejected = Guard refused after both legs; failed = venue or VM error. */
+  status: 'pass' | 'rejected' | 'failed'
+  errorCode: number | null
+  errorName: string | null
+  errorDetail: string | null
+  nonce: number
+  expirySlot: number
+  slot: number
+  signature: string
+  computeUnits: number
+  feeLamports: number
+  txBytes: number
+  intent: {
+    version: number
+    operation: 'open' | 'close'
+    longSymbol: VersusSymbol
+    shortSymbol: VersusSymbol
+    lotsA: number
+    lotsB: number
+    limitTicksA: number
+    limitTicksB: number
+    ratioBoundE9: number
+    residualCapQuoteLots: number
+  }
+  fills: VersusLegFill[]
+  executedRatio: number | null
+  executedResidualUsd: number | null
+  firstLegInvoked: boolean
+  secondLegInvoked: boolean
+  before: VersusLegSnapshot[]
+  after: VersusLegSnapshot[]
+  positionsUnchanged: boolean
+  collateralChangeUsd: number
+  /** Taker fees actually collected per leg in this transaction (from each orderbook's fee counter). */
+  takerFeesUsd: (number | null)[]
+  logs: string[]
+}
+
+export interface VersusOpenPair {
+  longSymbol: VersusSymbol
+  shortSymbol: VersusSymbol
+  lotsA: number
+  lotsB: number
+  marginUsdPerLeg: number
+  leverage: number
+  entryRatio: number
+  entryRunId: string
+}
+
+export interface VersusSession {
+  sessionId: string
+  environment: 'sandbox'
+  createdAtMs: number
+  prices: Record<VersusSymbol, number>
+  pricesControlled: boolean
+  priceSource: string
+  scenario: VersusScenario
+  scenarios: string[]
+  stateVersion: number
+  openPair: VersusOpenPair | null
+  live: VersusLegSnapshot[] | null
+  receipts: number
+  wallet: string
+  walletNote: string
+}
+
+export interface VersusEvidence {
+  environment: 'sandbox'
+  sessionId: string
+  fixtureHash: string
+  riseSdkCommit: string
+  receipts: VersusReceipt[]
+}

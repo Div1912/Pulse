@@ -32,6 +32,8 @@ import { startWatchEngine } from './services/watch-engine'
 import { startPerpShadowEngine } from './services/perp-shadow-engine'
 import { startLensWatcher } from './services/lens-watcher'
 import { tokens } from './routes/tokens'
+import { versusSandbox } from './routes/versus-sandbox'
+import { sandboxConfig } from './services/versus-sandbox'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
 import { startShadowEngine } from './services/shadow-engine'
@@ -65,6 +67,13 @@ app.route('/', predict)
 app.route('/', predictGlobal)
 app.route('/', predictPulse)
 app.route('/', trigger)
+
+// Versus Sandbox: demo processes only. Off unless VERSUS_SANDBOX_ENABLED=true; production never sets it.
+const sandbox = sandboxConfig()
+if (sandbox) {
+  app.route('/', versusSandbox(sandbox))
+  console.log(`Versus Sandbox: ON (demo only, local VM harness at ${sandbox.url}); no mainnet route`)
+}
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
 
