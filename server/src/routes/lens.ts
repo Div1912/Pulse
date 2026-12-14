@@ -19,6 +19,7 @@ import {
   evaluateSetupMath,
   type LensCandle,
   type SetupDraft,
+  type RiskSizePlan,
   sizeForRisk,
 } from '../rules/lens'
 import { baseSymbol } from '../rules/logos'
@@ -28,6 +29,8 @@ import { CATEGORIES } from '../rules/majors'
 import { liquidationPrice, planOrder } from '../rules/perps'
 import { applyBuy } from '../rules/practice'
 import { perpLogos, poolOhlcv, searchPools, tokenInfo, tokenPools } from '../services/coingecko/rest'
+import type { SpotCostRates } from '../rules/lens-costs'
+import { quoteSpotCosts } from '../services/lens-costs'
 import { extractSetup, LensExtractError } from '../services/lens-extract'
 import {
   addJournalEntry,
@@ -45,7 +48,6 @@ import { findUser } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-const SPOT_FEE_RATE = 0.001
 const perpBase = (sym: string) => baseSymbol(sym.replace(/[-/](?:perp|usd|usdc|usdt)$/i, ''))
 
 const KNOWN_SYMBOL_TO_MINT: Record<string, string> = {
@@ -288,46 +290,71 @@ async function runEvaluation(
     }
   }
 
-  const takerFeeRate = activeVenue === 'perp' && resolved.perp ? resolved.perp.takerFee : SPOT_FEE_RATE
-  const marketSizing = sizeForRisk({
-    callerLeverage: draft.callerLeverage,
-    entryUsed: priceUsd,
-    maintenancePct: resolved.perp?.maintenancePct ?? 50,
-    mode,
-    remainingDailyLossUsd,
-    riskBudgetUsd,
-    side: draft.side,
-    stopLoss: draft.stopLoss,
-    takerFeeRate,
-    target: math.activeTarget,
-    venue: activeVenue,
-    venueMaxLeverage: resolved.perp?.maxLeverage ?? 1,
+  const perpFeeRate = activeVenue === 'perp' && resolved.perp ? resolved.perp.takerFee : null
+  const sizeAt = (entryUsed: number, entryCostRate: number, exitCostRate: number): RiskSizePlan =>
+    sizeForRisk({
+      callerLeverage: draft.callerLeverage,
+      entryCostRate,
+      entryUsed,
+      exitCostRate,
+      maintenancePct: resolved.perp?.maintenancePct ?? 50,
+      mode,
+      remainingDailyLossUsd,
+      riskBudgetUsd,
+      side: draft.side,
+      stopLoss: draft.stopLoss,
+      target: math.activeTarget,
+      venue: activeVenue,
+      venueMaxLeverage: resolved.perp?.maxLeverage ?? 1,
+    })
+
+  // Spot costs come from real Jupiter quotes. They depend on the size and the size depends on them, so size once
+  // without costs, price that size, then size again with the quoted rates (the second size is slightly smaller, so the
+  // quoted rates are, if anything, a little pessimistic). Perps use Phoenix's published taker fee.
+  let spotRates: SpotCostRates | null = null
+  if (activeVenue === 'spot' && resolved.mint) {
+    const provisional = sizeAt(priceUsd, 0, 0)
+    if (provisional.ok && provisional.notionalUsd !== null) {
+      spotRates = await quoteSpotCosts(resolved.mint, priceUsd, provisional.notionalUsd)
+    }
+  }
+  const entryRate = perpFeeRate ?? spotRates?.entryRate ?? 0
+  const exitRate = perpFeeRate ?? spotRates?.exitRate ?? 0
+  const costsKnown = perpFeeRate !== null || spotRates !== null
+  const costSource =
+    perpFeeRate !== null ? ('phoenix_fee' as const) : spotRates !== null ? ('jupiter_quote' as const) : null
+  const costsNote =
+    perpFeeRate !== null
+      ? 'Phoenix taker fees only; price slippage is not included.'
+      : spotRates === null
+        ? 'Jupiter quote unavailable, so fees and price impact are not included.'
+        : null
+
+  /** A plan from `sizeAt`, tagged with where its costs came from. Without known costs the cost fields stay empty. */
+  const withCostMeta = (plan: RiskSizePlan, entryKind: 'known' | 'estimated') => ({
+    ...plan,
+    costSource,
+    costsNote,
+    entryCostKind: plan.ok && costsKnown ? entryKind : null,
+    ...(costsKnown ? {} : { entryCostUsd: null, exitCostUsd: null, netRR: null }),
   })
 
+  const marketSizing = withCostMeta(sizeAt(priceUsd, entryRate, exitRate), 'known')
   const limitSizing =
     math.entryRef !== null && lifecycle.canLimitAtOriginalEntry
-      ? sizeForRisk({
-          callerLeverage: draft.callerLeverage,
-          entryUsed: math.entryRef,
-          maintenancePct: resolved.perp?.maintenancePct ?? 50,
-          mode,
-          remainingDailyLossUsd,
-          riskBudgetUsd,
-          side: draft.side,
-          stopLoss: draft.stopLoss,
-          takerFeeRate,
-          target: math.activeTarget,
-          venue: activeVenue,
-          venueMaxLeverage: resolved.perp?.maxLeverage ?? 1,
-        })
+      ? withCostMeta(sizeAt(math.entryRef, entryRate, exitRate), 'estimated')
       : null
 
   const liqUsd = resolved.spot?.liquidityUsd ?? null
   const estNotional = marketSizing.notionalUsd
+  // The sell quote already includes price impact; use it when there is one. The liquidity-based figure is only the
+  // fallback, and it is shown, never added to the costs above.
   const estimatedExitSlippagePct =
-    activeVenue === 'spot' && liqUsd !== null && liqUsd > 0 && estNotional !== null && estNotional > 0
-      ? Number(((estNotional / (liqUsd / 2 + estNotional)) * 100).toFixed(2))
-      : null
+    spotRates !== null
+      ? Number((spotRates.exitRate * 100).toFixed(2))
+      : activeVenue === 'spot' && liqUsd !== null && liqUsd > 0 && estNotional !== null && estNotional > 0
+        ? Number(((estNotional / (liqUsd / 2 + estNotional)) * 100).toFixed(2))
+        : null
 
   const smartRow = resolved.mint ? (smartTokensNow().find((t) => t.mint === resolved.mint) ?? null) : null
   const smartHolders = smartRow?.smartHolders ?? null
@@ -539,6 +566,10 @@ lens.post('/lens/journal', async (c) => {
     createdAt: now,
     decision,
     draft: ev.draft,
+    estimatedCostsUsd:
+      sizingUsed.entryCostUsd !== null && sizingUsed.exitCostUsd !== null
+        ? Number((sizingUsed.entryCostUsd + sizingUsed.exitCostUsd).toFixed(2))
+        : null,
     id: randomUUID(),
     mint: ev.asset.mint,
     notified: false,

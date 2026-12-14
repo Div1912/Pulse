@@ -268,7 +268,12 @@ export interface RiskSizeInput {
   entryUsed: number
   stopLoss: number | null
   target: number | null
-  takerFeeRate: number
+  /** Perp taker fee (Phoenix). Spot passes quote-derived rates in `entryCostRate` / `exitCostRate` instead. */
+  takerFeeRate?: number
+  /** Cost of entering, as a share of notional. Defaults to `takerFeeRate`. */
+  entryCostRate?: number
+  /** Cost of exiting, as a share of notional. Defaults to `takerFeeRate`. */
+  exitCostRate?: number
   mode?: PerpMode
   callerLeverage?: number | null
   venueMaxLeverage?: number
@@ -290,15 +295,19 @@ export interface RiskSizePlan {
   leverageWarning: string | null
   expectedLossAtSlUsd: number | null
   expectedGainAtTpUsd: number | null
-  /** Round-trip taker fees (open + close) on this position, in USD. */
-  roundTripFeeUsd: number | null
-  /** Reward : risk after fees (gain at TP over loss at SL); the screen's gross R:R is before fees. */
+  /** Cost of entering this position, in USD (included in the loss at SL and deducted from the gain at TP). */
+  entryCostUsd: number | null
+  /** Cost of exiting this position, in USD (same treatment). */
+  exitCostUsd: number | null
+  /** Reward : risk after both costs (gain at TP over loss at SL); the screen's gross R:R is before costs. */
   netRR: number | null
 }
 
 const emptyPlan = (reason: string, effectiveRiskUsd = 0, cappedByDailyLimit = false): RiskSizePlan => ({
   cappedByDailyLimit,
   effectiveRiskUsd,
+  entryCostUsd: null,
+  exitCostUsd: null,
   expectedGainAtTpUsd: null,
   expectedLossAtSlUsd: null,
   leverageWarning: null,
@@ -309,7 +318,6 @@ const emptyPlan = (reason: string, effectiveRiskUsd = 0, cappedByDailyLimit = fa
   ok: false,
   quantity: null,
   reason,
-  roundTripFeeUsd: null,
   safeLeverage: null,
 })
 
@@ -320,7 +328,7 @@ function netRewardRisk(gain: number | null, loss: number): number | null {
 }
 
 /**
- * Risk-first position sizing: sizes notional so hitting `stopLoss` (including open + close taker fees) loses at most
+ * Risk-first position sizing: sizes notional so hitting `stopLoss` (including entry and exit costs) loses at most
  * `riskBudgetUsd`, while capping leverage so isolated liquidation never fires before `stopLoss`.
  */
 export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
@@ -353,16 +361,17 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
     input.remainingDailyLossUsd < input.riskBudgetUsd
   const effectiveRiskUsd = cappedByDailyLimit ? (input.remainingDailyLossUsd as number) : input.riskBudgetUsd
 
-  const feeRate = Math.max(0, input.takerFeeRate)
+  const entryRate = Math.max(0, input.entryCostRate ?? input.takerFeeRate ?? 0)
+  const exitRate = Math.max(0, input.exitCostRate ?? input.takerFeeRate ?? 0)
   const stopPct = Math.abs(input.entryUsed - input.stopLoss) / input.entryUsed
-  const unitLoss = stopPct + 2 * feeRate
+  const unitLoss = stopPct + entryRate + exitRate
   const rawNotional = effectiveRiskUsd / unitLoss
 
   const gainFor = (notional: number) => {
     if (input.target === null || !Number.isFinite(input.target) || input.target <= 0) return null
     const rewardPct = (long ? input.target - input.entryUsed : input.entryUsed - input.target) / input.entryUsed
     if (rewardPct <= 0) return 0
-    return Math.max(0, (rewardPct - 2 * feeRate) * notional)
+    return Math.max(0, (rewardPct - entryRate - exitRate) * notional)
   }
 
   if (input.venue === 'spot') {
@@ -372,6 +381,8 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
     return {
       cappedByDailyLimit,
       effectiveRiskUsd,
+      entryCostUsd: notionalUsd * entryRate,
+      exitCostUsd: notionalUsd * exitRate,
       expectedGainAtTpUsd: gainFor(notionalUsd),
       expectedLossAtSlUsd: notionalUsd * unitLoss,
       leverageWarning:
@@ -383,7 +394,6 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
       ok: true,
       quantity: notionalUsd / input.entryUsed,
       reason: null,
-      roundTripFeeUsd: notionalUsd * 2 * feeRate,
       safeLeverage: 1,
     }
   }
@@ -453,6 +463,8 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
   return {
     cappedByDailyLimit,
     effectiveRiskUsd,
+    entryCostUsd: notionalUsd * entryRate,
+    exitCostUsd: notionalUsd * exitRate,
     expectedGainAtTpUsd: gainFor(notionalUsd),
     expectedLossAtSlUsd: notionalUsd * unitLoss,
     leverageWarning,
@@ -463,7 +475,6 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
     ok: true,
     quantity: notionalUsd / input.entryUsed,
     reason: null,
-    roundTripFeeUsd: notionalUsd * 2 * feeRate,
     safeLeverage: chosenLev,
   }
 }

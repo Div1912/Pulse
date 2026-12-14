@@ -117,7 +117,7 @@ export function LensVerdictCard({ ev, header }: { ev: LensEvaluateResponse; head
               ) : null}
               {highSlippage ? (
                 <Text style={[text.caption, tabular, { color: colors.riskyFg }]}>
-                  {`~${onChain.estimatedExitSlippagePct!.toFixed(1)}% slippage at SL`}
+                  {`Est. exit cost ~${onChain.estimatedExitSlippagePct!.toFixed(1)}%`}
                 </Text>
               ) : null}
             </View>

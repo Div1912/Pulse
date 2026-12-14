@@ -1020,9 +1020,17 @@ export interface LensSizeView {
   leverageWarning: string | null
   expectedLossAtSlUsd: number | null
   expectedGainAtTpUsd: number | null
-  /** Open + close taker fees on this position. Slippage is not included. */
-  roundTripFeeUsd: number | null
-  /** Reward : risk after fees; math.currentRR / originalRR are the gross figures. */
+  /** Cost to enter this position (USD). Included in the loss at SL and deducted from the gain at TP. */
+  entryCostUsd: number | null
+  /** Cost to exit this position (USD). Same treatment. */
+  exitCostUsd: number | null
+  /** 'known': a buy quote for this size, or the venue's fee rate, for a trade made now. 'estimated': a resting limit that fills later. */
+  entryCostKind: 'known' | 'estimated' | null
+  /** Where the costs come from: Jupiter quotes (price impact and fees together) or Phoenix's taker fee rate (fees only, no slippage). */
+  costSource: 'jupiter_quote' | 'phoenix_fee' | null
+  /** Why costs are missing or partial, shown instead of a net figure. */
+  costsNote: string | null
+  /** Reward : risk after both costs; math.currentRR / originalRR are the gross figures. Null when costs are unknown. */
   netRR: number | null
 }
 
@@ -1060,6 +1068,8 @@ export interface LensShadowLeg {
   pnlUsd: number | null
   /** When the candle that hit TP or SL opened (ms). Absent on older entries. */
   atMs?: number | null
+  /** True when TP and SL were both crossed inside the same 1-minute candle: the order is unknown and SL is assumed. */
+  ambiguous?: boolean
 }
 
 /** What a tracked setup did since the user saw it (Skip & Track). Measured from the price at import. */
@@ -1069,8 +1079,12 @@ export interface LensTrackStats {
   /** Worst move against the trade, in % of the import price (a positive number). */
   maxAdversePct: number
   lastPriceUsd: number | null
-  /** What the sized position would have made or lost (before fees): now while watching, final once TP/SL/48h is reached. */
+  /** What the sized position would have made or lost from price alone (gross, before any cost): live while watching, final once TP/SL/48h is reached. */
   hypotheticalUsd: number | null
+  /** The same after the entry and exit costs estimated when the setup was saved. Null when no costs were known. */
+  hypotheticalNetUsd: number | null
+  /** 'estimated_net' when costs were known (the exit part is always an estimate); otherwise only the gross figure exists. */
+  pnlBasis: 'gross' | 'estimated_net'
   hypotheticalFinal: boolean
   updatedAt: number
 }
@@ -1100,6 +1114,19 @@ export interface LensJournalEntry {
   notified: boolean
   /** Live and final stats for the tracking window. Absent on entries saved before tracking existed. */
   track?: LensTrackStats | null
+  /** Entry + exit cost estimated when the setup was saved (USD). Null when costs were unknown. */
+  estimatedCostsUsd?: number | null
+  /** Progress of the 1-minute candle scan, so each tick only reads candles it has not seen. */
+  scan?: LensScanState | null
+}
+
+export interface LensScanState {
+  /** Open time (unix seconds) of the last closed 1-minute candle that has been checked. */
+  checkpointSec: number
+  /** Whether the caller's entry zone has been touched (a resting limit only starts counting once it is). */
+  callerActive: boolean
+  /** True when some of the window could not be fetched, so a hit may have been missed. */
+  partial: boolean
 }
 
 export interface LensCallerScore {

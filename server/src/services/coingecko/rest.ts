@@ -234,6 +234,17 @@ export function poolOhlcv(pool: string, timeframe: 'minute' | 'hour' | 'day', ag
   )
 }
 
+/**
+ * One page of 1-minute candles older than `beforeSec` (unix seconds). `limit` is at most 1000. Minutes without trades
+ * are not returned. Not cached: every call is a different window.
+ */
+export function poolMinuteCandlesBefore(pool: string, beforeSec: number, limit: number) {
+  const n = Math.max(1, Math.min(1000, Math.floor(limit)))
+  return cg<OhlcvResponse>(
+    `/onchain/networks/solana/pools/${pool}/ohlcv/minute?aggregate=1&limit=${n}&before_timestamp=${Math.floor(beforeSec)}&currency=usd`,
+  )
+}
+
 export interface WalletPnlResponse {
   data: {
     attributes: {

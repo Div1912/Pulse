@@ -26,12 +26,16 @@ type RowItem =
   | { kind: 'caller'; id: string; caller: LensCallerScore }
   | { kind: 'entry'; id: string; entry: LensJournalEntry }
 
-function legLabel(state: LensJournalEntry['arrivalPlan']['state'], pnlText: string | null): string {
-  if (state === 'pending') return 'Watching…'
-  if (state === 'not_triggered') return 'No fill'
-  if (state === 'tp') return pnlText ? `TP (${pnlText})` : 'Hit TP'
-  if (state === 'sl') return pnlText ? `SL (${pnlText})` : 'Hit SL'
-  return pnlText ? `48h (${pnlText})` : '48h end'
+function legLabel(leg: LensJournalEntry['arrivalPlan'], pnlText: string | null): string {
+  const gross = pnlText ? ` ${pnlText} gross` : ''
+  if (leg.state === 'pending') return 'Watching…'
+  if (leg.state === 'not_triggered') return 'No fill'
+  if (leg.state === 'tp') return pnlText ? `TP (${gross.trim()})` : 'Hit TP'
+  if (leg.state === 'sl') {
+    const label = leg.ambiguous ? 'SL assumed' : 'SL'
+    return pnlText ? `${label} (${gross.trim()})` : label
+  }
+  return pnlText ? `48h (${gross.trim()})` : '48h end'
 }
 
 /** What happened to a setup the user is not in: which level hit first, how far price ran, what it would have paid. */
@@ -56,23 +60,43 @@ function TrackBlock({
           ? { color: colors.textMuted, label: 'Watching · neither level hit yet' }
           : { color: colors.textMuted, label: 'Neither level hit in 48h' }
 
-  const hypo = track.hypotheticalUsd
-  const hypoColor = hypo === null ? colors.textMuted : hypo >= 0 ? colors.safeFg : colors.dangerFg
+  const net = track.hypotheticalNetUsd
+  const gross = track.hypotheticalUsd
+  // Lead with the estimated net figure when costs were known; the gross one stays visible next to it.
+  const lead = net !== null && track.pnlBasis === 'estimated_net' ? net : gross
+  const leadColor = lead === null ? colors.textMuted : lead >= 0 ? colors.safeFg : colors.dangerFg
+  const basis = net !== null && track.pnlBasis === 'estimated_net' ? 'est. after costs' : 'before costs'
   const who = entry.decision === 'skipped' ? "If you'd taken it" : 'Plan from import'
+  const ambiguous = leg.ambiguous === true
 
   return (
     <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
       <Text style={[text.caption, { color: status.color }]}>{status.label}</Text>
+      {ambiguous ? (
+        <Text style={[text.micro, { color: colors.riskyFg }]}>
+          Both levels were hit in the same 1-minute candle, so the order is unknown. Stop-loss is assumed.
+        </Text>
+      ) : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
           {`Best +${track.maxFavorablePct.toFixed(1)}% · Worst −${track.maxAdversePct.toFixed(1)}%`}
         </Text>
-        {hypo !== null ? (
-          <Text style={[text.micro, tabular, { color: hypoColor }]}>
-            {`${who}: ${formatSigned(hypo)}${track.hypotheticalFinal ? '' : ' so far'}`}
+        {lead !== null ? (
+          <Text style={[text.micro, tabular, { color: leadColor }]}>
+            {`${who}: ${formatSigned(lead)} ${basis}${track.hypotheticalFinal ? '' : ' so far'}`}
           </Text>
         ) : null}
       </View>
+      {basis === 'est. after costs' && gross !== null ? (
+        <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+          {`Before costs ${formatSigned(gross)}. The exit part of the costs is an estimate.`}
+        </Text>
+      ) : null}
+      {entry.scan?.partial ? (
+        <Text style={[text.micro, { color: colors.textFaint }]}>
+          Some minutes could not be loaded, so a brief touch of a level may be missing.
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -166,13 +190,13 @@ const JournalEntryCard = memo(function JournalEntryCard({
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[text.micro, { color: colors.textFaint }]}>Caller plan</Text>
           <Text style={[text.caption, tabular, { color: colors.text }]}>
-            {legLabel(entry.callerPlan.state, formatSigned(entry.callerPlan.pnlUsd))}
+            {legLabel(entry.callerPlan, formatSigned(entry.callerPlan.pnlUsd))}
           </Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[text.micro, { color: colors.textFaint }]}>At import</Text>
           <Text style={[text.caption, tabular, { color: colors.text }]}>
-            {legLabel(entry.arrivalPlan.state, formatSigned(entry.arrivalPlan.pnlUsd))}
+            {legLabel(entry.arrivalPlan, formatSigned(entry.arrivalPlan.pnlUsd))}
           </Text>
         </View>
         <View style={{ alignItems: 'flex-end', flex: 1, gap: 2 }}>
@@ -273,7 +297,7 @@ export function LensHistoryFeature() {
             journal.data ? (
               <GroupCard style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
                 <View style={{ gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved by skipping</Text>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved by skipping (est.)</Text>
                   <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
                     {money(journal.data.summary.skippedSavedUsd)}
                   </Text>

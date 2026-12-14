@@ -241,7 +241,7 @@ describe('sizeForRisk net reward:risk', () => {
     // gain (10% - 0.2%) over loss (5% + 0.2%), both on the same notional
     expect(plan.netRR).toBeCloseTo(0.098 / 0.052, 4)
     expect(plan.netRR!).toBeLessThan(2)
-    expect(plan.roundTripFeeUsd).toBeCloseTo(plan.notionalUsd! * 0.002, 6)
+    expect(plan.entryCostUsd! + plan.exitCostUsd!).toBeCloseTo(plan.notionalUsd! * 0.002, 6)
     expect(plan.expectedGainAtTpUsd! / plan.expectedLossAtSlUsd!).toBeCloseTo(plan.netRR!, 6)
   })
 
@@ -250,6 +250,41 @@ describe('sizeForRisk net reward:risk', () => {
     const refused = sizeForRisk({ ...base, stopLoss: null, venue: 'spot' })
     expect(refused.ok).toBe(false)
     expect(refused.netRR).toBeNull()
-    expect(refused.roundTripFeeUsd).toBeNull()
+    expect(refused.entryCostUsd).toBeNull()
+    expect(refused.exitCostUsd).toBeNull()
+  })
+})
+
+describe('sizeForRisk with separate entry and exit costs', () => {
+  const base = {
+    entryUsed: 100,
+    riskBudgetUsd: 10,
+    side: 'long' as const,
+    stopLoss: 95,
+    target: 110,
+    venue: 'spot' as const,
+  }
+
+  it('adds each cost once to the loss and subtracts it once from the gain', () => {
+    const plan = sizeForRisk({ ...base, entryCostRate: 0.004, exitCostRate: 0.012 })
+    // loss 5% + 0.4% + 1.2% = 6.6% of notional; gain 10% - 1.6% = 8.4%
+    expect(plan.notionalUsd).toBeCloseTo(10 / 0.066, 4)
+    expect(plan.expectedLossAtSlUsd).toBeCloseTo(10, 4)
+    expect(plan.expectedGainAtTpUsd).toBeCloseTo(plan.notionalUsd! * 0.084, 4)
+    expect(plan.entryCostUsd).toBeCloseTo(plan.notionalUsd! * 0.004, 6)
+    expect(plan.exitCostUsd).toBeCloseTo(plan.notionalUsd! * 0.012, 6)
+  })
+
+  it('treats missing costs as zero, so the net figure equals the gross one', () => {
+    const plan = sizeForRisk(base)
+    expect(plan.netRR).toBeCloseTo(2, 6)
+    expect(plan.entryCostUsd).toBe(0)
+    expect(plan.exitCostUsd).toBe(0)
+  })
+
+  it('falls back to the venue fee for a side with no own rate', () => {
+    const plan = sizeForRisk({ ...base, takerFeeRate: 0.001, exitCostRate: 0.01 })
+    expect(plan.entryCostUsd).toBeCloseTo(plan.notionalUsd! * 0.001, 6)
+    expect(plan.exitCostUsd).toBeCloseTo(plan.notionalUsd! * 0.01, 6)
   })
 })

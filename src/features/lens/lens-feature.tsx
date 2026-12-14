@@ -21,7 +21,7 @@ import { useLensExecute } from '@/features/lens/use-lens-execute'
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import { $perpMode } from '@/features/perps/perp-mode-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
-import type { LensDraftView, LensVenue } from '@/shared/api/types'
+import type { LensDraftView, LensSizeView, LensVenue } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
@@ -43,6 +43,25 @@ function exampleSignal(price: number | null) {
 }
 
 const RISK_CHIPS = [5, 10, 25, 50] as const
+
+/**
+ * One line that says what the net figure includes. Entry is "known" when it comes from a buy quote or the venue's fee
+ * for a trade made now, and "estimated" for a resting limit. Exit is always an estimate: it happens later.
+ */
+function costLine(sizing: LensSizeView, money: (n: number) => string): string {
+  if (sizing.costsNote !== null && sizing.netRR === null) return sizing.costsNote
+  if (sizing.entryCostUsd === null || sizing.exitCostUsd === null) return ''
+  const source = sizing.costSource === 'jupiter_quote' ? 'Jupiter quotes: fees and price impact' : 'Phoenix taker fees'
+  const entry = `${sizing.entryCostKind === 'estimated' ? 'Entry ~' : 'Entry '}${money(sizing.entryCostUsd)} (${
+    sizing.entryCostKind === 'estimated' ? 'estimated' : 'known'
+  })`
+  const exit = `Exit ~${money(sizing.exitCostUsd)} (estimated)`
+  const tail =
+    sizing.costSource === 'phoenix_fee'
+      ? 'Slippage is not included.'
+      : 'A real stop-loss fill on a thin pool can still be worse.'
+  return `${source}. ${entry} · ${exit}. ${tail}`
+}
 
 export function LensFeature() {
   const router = useRouter()
@@ -561,22 +580,14 @@ export function LensFeature() {
                           </Text>
                         </View>
                         <View style={{ alignItems: 'flex-end', gap: 1 }}>
-                          <Text style={[text.micro, { color: colors.textFaint }]}>
-                            {`Net of fees${
-                              activeSizing.roundTripFeeUsd !== null && activeSizing.roundTripFeeUsd >= 0.01
-                                ? ` (~${money(activeSizing.roundTripFeeUsd)})`
-                                : ''
-                            }`}
-                          </Text>
+                          <Text style={[text.micro, { color: colors.textFaint }]}>Net R:R after costs</Text>
                           <Text style={[text.bodyStrong, tabular, { color: netRRColor }]}>
                             {`${activeSizing.netRR.toFixed(2)}x`}
                           </Text>
                         </View>
                       </View>
                     ) : null}
-                    <Text style={[text.micro, { color: colors.textFaint }]}>
-                      Fees included. Slippage on thin pools can make a real stop-loss fill worse.
-                    </Text>
+                    <Text style={[text.micro, { color: colors.textFaint }]}>{costLine(activeSizing, money)}</Text>
                   </View>
                 ) : activeSizing?.reason ? (
                   <Text style={[text.caption, { color: colors.riskyFg }]}>{activeSizing.reason}</Text>

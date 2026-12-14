@@ -15,6 +15,7 @@ import {
 import { address, type Instruction } from '@solana/kit'
 
 import { env } from '../env'
+import { minuteWindows } from '../rules/lens-candles'
 import { fillFromLots, type PerpSide } from '../rules/perps'
 import { compileForWallet, requiredSigners, simulateUnsigned } from './transfer-build'
 
@@ -499,6 +500,32 @@ const CANDLE_SPECS = {
   '4h': { frame: '5m', n: 48, stepMs: 5 * 60_000 },
   '7d': { frame: '1h', n: 168, stepMs: 3_600_000 },
 } as const
+
+/** Phoenix returns at most 2,500 candles per call; stay under it. */
+const PHOENIX_MINUTE_WINDOW = 2_400
+
+/**
+ * 1-minute candles for [fromSec, toSec], oldest first, fetched in windows so a 48 h span (2,880 minutes) fits the
+ * per-call cap. Same shape as `perpCandles`: [unixSeconds, open, high, low, close, volume].
+ */
+export async function perpMinuteCandles(symbol: string, fromSec: number, toSec: number) {
+  const byTime = new Map<number, [number, number, number, number, number, number]>()
+  for (const [start, end] of minuteWindows(fromSec, toSec, PHOENIX_MINUTE_WINDOW)) {
+    const rows = await client.api.candles().getCandles(symbol, {
+      endTime: (end + 60) * 1000,
+      limit: 2_500,
+      startTime: start * 1000,
+      timeframe: '1m',
+    })
+    for (const r of rows) {
+      const t = r.time > 1e12 ? Math.floor(r.time / 1000) : r.time
+      if ([t, r.open, r.high, r.low, r.close].every((n) => Number.isFinite(n)) && r.close > 0) {
+        byTime.set(t, [t, r.open, r.high, r.low, r.close, r.volume ?? 0])
+      }
+    }
+  }
+  return [...byTime.values()].sort((a, b) => a[0] - b[0])
+}
 
 export const isCandleRange = (r: string): r is keyof typeof CANDLE_SPECS => r in CANDLE_SPECS
 

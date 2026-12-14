@@ -1,52 +1,68 @@
+import type { LensJournalEntry } from '../api-types'
 import type { LensCandle } from '../rules/lens'
-import { resolveLensEntry } from '../rules/lens-shadow'
+import { collectMinuteCandles } from '../rules/lens-candles'
+import { lensScanRange, resolveLensEntry } from '../rules/lens-shadow'
 import { pickMainPool } from '../rules/main-pool'
 import { addAlert, isEnabled, pushTokenOf } from './alert-store'
-import { poolOhlcv, tokenPools } from './coingecko/rest'
+import { poolMinuteCandlesBefore, tokenPools } from './coingecko/rest'
 import { allLensWallets, journalOf, updateJournalEntry } from './lens-store'
-import { perpCandles } from './phoenix'
+import { perpMinuteCandles } from './phoenix'
 import { sendPush } from './push'
 
 const INTERVAL_MS = 60_000
 const SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-/** Phoenix and CoinGecko candles reach back about 24 h at 15 min; a tracked setup lives for 48 h. */
-const FINE_WINDOW_MS = 22 * 3_600_000
+interface Loaded {
+  candles: LensCandle[]
+  /** False when the fetch could not reach back to the checkpoint (page cap or an upstream error). */
+  complete: boolean
+}
 
-async function loadCandlesFor(perpSymbol: string | null, mint: string | null, ageMs: number): Promise<LensCandle[]> {
-  const old = ageMs > FINE_WINDOW_MS
+/** 1-minute candles only, for the whole tracking window; no coarser fallback. */
+async function loadCandlesFor(
+  perpSymbol: string | null,
+  mint: string | null,
+  fromSec: number,
+  toSec: number,
+): Promise<Loaded> {
   if (perpSymbol) {
-    // Past a day, fall back to 1 h candles (7 d of them) so the whole 48 h window is still covered.
-    const c = await perpCandles(perpSymbol, old ? '7d' : '1d').catch(() => [])
-    if (c.length > 0) return c
-  }
-  if (mint) {
-    const pools = await tokenPools(mint).catch(() => null)
-    const main = pools ? pickMainPool(pools.value.data, mint) : null
-    if (main) {
-      const ohlcv = await poolOhlcv(
-        main.attributes.address,
-        old ? 'hour' : 'minute',
-        old ? 1 : 15,
-        old ? 72 : 96,
-      ).catch(() => null)
-      return ohlcv?.value.data.attributes.ohlcv_list ?? []
+    try {
+      const c = await perpMinuteCandles(perpSymbol, fromSec, toSec)
+      if (c.length > 0) return { candles: c, complete: true }
+    } catch {
+      // fall through to the spot pool, if the setup has one
     }
   }
-  return []
+  if (!mint) return { candles: [], complete: false }
+  try {
+    const pools = await tokenPools(mint)
+    const main = pickMainPool(pools.value.data, mint)
+    if (!main) return { candles: [], complete: false }
+    const pool = main.attributes.address
+    const res = await collectMinuteCandles(
+      async (beforeSec, limit) => (await poolMinuteCandlesBefore(pool, beforeSec, limit)).data.attributes.ohlcv_list,
+      fromSec,
+      toSec,
+    )
+    return { candles: res.candles, complete: res.complete }
+  } catch {
+    return { candles: [], complete: false }
+  }
 }
 
 export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   const wallets = allLensWallets()
   if (wallets.length === 0) return
 
-  const candleMemo = new Map<string, Promise<LensCandle[]>>()
-  const candlesOf = (perpSymbol: string | null, mint: string | null, ageMs: number) => {
-    const key = `${perpSymbol ?? ''}:${mint ?? ''}:${ageMs > FINE_WINDOW_MS ? 'old' : 'new'}`
-    let p = candleMemo.get(key)
+  // Entries of the same market with the same starting point share one fetch.
+  const memo = new Map<string, Promise<Loaded>>()
+  const candlesOf = (item: LensJournalEntry) => {
+    const { fromSec, toSec } = lensScanRange(item, nowMs)
+    const key = `${item.perpSymbol ?? ''}:${item.mint ?? ''}:${fromSec}:${toSec}`
+    let p = memo.get(key)
     if (!p) {
-      p = loadCandlesFor(perpSymbol, mint, ageMs)
-      candleMemo.set(key, p)
+      p = loadCandlesFor(item.perpSymbol, item.mint, fromSec, toSec)
+      memo.set(key, p)
     }
     return p
   }
@@ -54,8 +70,10 @@ export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   for (const wallet of wallets) {
     const open = journalOf(wallet).filter((e) => e.resolvedAt === null)
     for (const item of open) {
-      const candles = await candlesOf(item.perpSymbol, item.mint, nowMs - item.createdAt)
-      const res = resolveLensEntry(item, candles, nowMs)
+      const loaded = await candlesOf(item)
+      // A fetch that returned nothing at all is an upstream problem, not "no trades": leave the checkpoint where it is
+      // unless it is the normal empty case for a complete fetch.
+      const res = resolveLensEntry(item, loaded.candles, nowMs, { complete: loaded.complete })
       if (!res.changed) continue
 
       updateJournalEntry(wallet, item.id, () => res.entry)
