@@ -31,6 +31,7 @@ export const env = {
   coingeckoBase: plan === 'pro' ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3',
   coingeckoHeader: plan === 'pro' ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key',
   coingeckoKey: key,
+  geminiKey: process.env.GEMINI_API_KEY?.trim() || null,
   jwtSecret,
   jupiterKey: process.env.JUPITER_API_KEY ?? null,
   port: Number(process.env.PORT ?? 8787),

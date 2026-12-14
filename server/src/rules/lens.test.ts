@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  activeTargetOf,
+  classifyLifecycle,
+  evaluateSetupMath,
+  type LensCandle,
+  normalizeEntryBand,
+  type SetupDraft,
+  sizeForRisk,
+} from './lens'
+
+const baseDraft = (overrides: Partial<SetupDraft> = {}): SetupDraft => ({
+  activeTargetIndex: 0,
+  callerLeverage: null,
+  entry: 100,
+  parseConfidence: 'high',
+  side: 'long',
+  signalTimestampMs: 1_700_000_000_000,
+  sourceTag: '@alpha_caller',
+  stopLoss: 95,
+  symbolOrMint: 'SOL',
+  targets: [110],
+  ...overrides,
+})
+
+const candle = (tsSec: number, open: number, high: number, low: number, close: number): LensCandle => [
+  tsSec,
+  open,
+  high,
+  low,
+  close,
+  1000,
+]
+
+describe('evaluateSetupMath', () => {
+  it('computes 2.00x original R:R and 0.36x degraded R:R when SOL moves from $100 to $106', () => {
+    const math = evaluateSetupMath(baseDraft(), 106)
+    expect(math.validGeometry).toBe(true)
+    expect(math.originalRR).toBeCloseTo(2.0, 5)
+    // Reward left = 110 - 106 = 4; Risk now = 106 - 95 = 11 => 4 / 11 = 0.3636...
+    expect(math.currentRR).toBeCloseTo(4 / 11, 4)
+    expect(math.driftPct).toBeCloseTo(6, 5)
+    expect(math.driftTone).toBe('amber')
+  })
+
+  it('handles short setups symmetrically for R:R and late drift', () => {
+    const shortDraft = baseDraft({ entry: 100, side: 'short', stopLoss: 105, targets: [90] })
+    const math = evaluateSetupMath(shortDraft, 94)
+    expect(math.validGeometry).toBe(true)
+    expect(math.originalRR).toBeCloseTo(2.0, 5)
+    // Reward left = 94 - 90 = 4; Risk now = 105 - 94 = 11
+    expect(math.currentRR).toBeCloseTo(4 / 11, 4)
+    expect(math.driftPct).toBeCloseTo(6, 5)
+    expect(math.driftTone).toBe('amber')
+  })
+
+  it('normalizes reversed entry zones and uses midpoint for original R:R', () => {
+    expect(normalizeEntryBand([102, 98])).toEqual([98, 102])
+    const math = evaluateSetupMath(baseDraft({ entry: [102, 98] }), 100)
+    expect(math.entryRef).toBe(100)
+    expect(math.originalRR).toBeCloseTo(2.0, 5)
+  })
+
+  it('supports multi-target selection via activeTargetIndex', () => {
+    const d = baseDraft({ activeTargetIndex: 1, targets: [105, 115, 125] })
+    expect(activeTargetOf(d)).toBe(115)
+    const math = evaluateSetupMath(d, 100)
+    expect(math.originalRR).toBeCloseTo(3.0, 5)
+  })
+
+  it('rejects missing stop-loss or inverted levels', () => {
+    expect(evaluateSetupMath(baseDraft({ stopLoss: null }), 100).validGeometry).toBe(false)
+    expect(evaluateSetupMath(baseDraft({ stopLoss: 101 }), 100).geometryError).toContain('below entry')
+    expect(evaluateSetupMath(baseDraft({ side: 'short', stopLoss: 99, targets: [90] }), 100).geometryError).toContain(
+      'above entry',
+    )
+  })
+
+  it('supports CMP (null entry) setups without inventing original R:R', () => {
+    const math = evaluateSetupMath(baseDraft({ entry: null }), 100)
+    expect(math.validGeometry).toBe(true)
+    expect(math.originalRR).toBeNull()
+    expect(math.currentRR).toBeCloseTo(2.0, 5)
+  })
+})
+
+describe('classifyLifecycle', () => {
+  const t0 = 1_700_000_000
+
+  it('marks setup valid_entry when price is within the entry zone', () => {
+    const res = classifyLifecycle(baseDraft({ signalTimestampMs: t0 * 1000 }), 100.8, [], (t0 + 300) * 1000)
+    expect(res.status).toBe('valid_entry')
+    expect(res.canLimitAtOriginalEntry).toBe(false)
+  })
+
+  it('marks setup late_drifted and enables limit-at-entry when price ran toward TP', () => {
+    const res = classifyLifecycle(baseDraft({ signalTimestampMs: t0 * 1000 }), 106, [], (t0 + 300) * 1000)
+    expect(res.status).toBe('late_drifted')
+    expect(res.canLimitAtOriginalEntry).toBe(true)
+  })
+
+  it('detects already_played_out when TP was hit earlier and price retraced back to entry', () => {
+    const candles: LensCandle[] = [
+      candle(t0 + 60, 100, 101, 99.8, 100.5), // touches entry $100
+      candle(t0 + 120, 100.5, 111.2, 100.4, 108), // hits TP $110!
+      candle(t0 + 180, 108, 108, 100.1, 100.4), // retraces back near $100
+    ]
+    const res = classifyLifecycle(baseDraft({ signalTimestampMs: t0 * 1000 }), 100.4, candles, (t0 + 240) * 1000)
+    expect(res.status).toBe('already_played_out')
+    expect(res.playedOutHit).toBe('tp')
+  })
+
+  it('detects already_played_out when live price is already below SL or above TP', () => {
+    expect(classifyLifecycle(baseDraft(), 110.5, [], (t0 + 60) * 1000).playedOutHit).toBe('tp')
+    expect(classifyLifecycle(baseDraft(), 94.8, [], (t0 + 60) * 1000).playedOutHit).toBe('sl')
+  })
+
+  it('marks waiting_for_entry when price has not yet reached entry trigger', () => {
+    const res = classifyLifecycle(baseDraft({ entry: 100, stopLoss: 92 }), 97, [], (t0 + 60) * 1000)
+    expect(res.status).toBe('waiting_for_entry')
+    expect(res.canLimitAtOriginalEntry).toBe(true)
+  })
+})
+
+describe('sizeForRisk', () => {
+  it('sizes notional from risk budget including open+close fees so SL loss equals budget', () => {
+    const plan = sizeForRisk({
+      entryUsed: 100,
+      mode: 'smart',
+      riskBudgetUsd: 10,
+      side: 'long',
+      stopLoss: 95,
+      takerFeeRate: 0.0005,
+      target: 110,
+      venue: 'perp',
+      venueMaxLeverage: 20,
+    })
+    expect(plan.ok).toBe(true)
+    // 5% stop + 0.1% roundtrip fee = 5.1% => 10 / 0.051 = $196.078...
+    expect(plan.notionalUsd).toBeCloseTo(10 / 0.051, 2)
+    expect(plan.expectedLossAtSlUsd).toBeCloseTo(10, 4)
+  })
+
+  it('catches caller 20x liquidation collision on a 5% stop and caps leverage safely', () => {
+    // At 50% maintenance margin, 20x long from $100 liquidates at $97.50 — well ABOVE the $95 stop-loss!
+    const plan = sizeForRisk({
+      callerLeverage: 20,
+      entryUsed: 100,
+      maintenancePct: 50,
+      mode: 'pro',
+      riskBudgetUsd: 10,
+      side: 'long',
+      stopLoss: 95,
+      takerFeeRate: 0.0005,
+      target: 110,
+      venue: 'perp',
+      venueMaxLeverage: 20,
+    })
+    expect(plan.ok).toBe(true)
+    expect(plan.safeLeverage).toBeLessThanOrEqual(9) // 9x liq = 94.44 (0.56% below $95 SL)
+    expect(plan.liquidationUsd).toBeLessThan(95)
+    expect(plan.leverageWarning).toContain('liquidate before')
+  })
+
+  it('respects Protect mode 3x cap and remaining daily loss limit', () => {
+    const plan = sizeForRisk({
+      callerLeverage: 10,
+      entryUsed: 100,
+      mode: 'protect',
+      remainingDailyLossUsd: 6,
+      riskBudgetUsd: 15,
+      side: 'long',
+      stopLoss: 95,
+      takerFeeRate: 0.0005,
+      target: 110,
+      venue: 'perp',
+    })
+    expect(plan.ok).toBe(true)
+    expect(plan.cappedByDailyLimit).toBe(true)
+    expect(plan.effectiveRiskUsd).toBe(6)
+    expect(plan.safeLeverage).toBe(3)
+    expect(plan.leverageWarning).toContain('Protect mode caps leverage at 3x')
+  })
+
+  it('blocks sizing when daily loss limit is already exhausted or spot short is requested', () => {
+    expect(
+      sizeForRisk({
+        entryUsed: 100,
+        remainingDailyLossUsd: 0,
+        riskBudgetUsd: 10,
+        side: 'long',
+        stopLoss: 95,
+        takerFeeRate: 0.001,
+        target: 110,
+        venue: 'spot',
+      }).ok,
+    ).toBe(false)
+
+    expect(
+      sizeForRisk({
+        entryUsed: 100,
+        riskBudgetUsd: 10,
+        side: 'short',
+        stopLoss: 105,
+        takerFeeRate: 0.001,
+        target: 90,
+        venue: 'spot',
+      }).ok,
+    ).toBe(false)
+  })
+
+  it('caps spot notional at $1,000 v1 limit', () => {
+    const plan = sizeForRisk({
+      entryUsed: 100,
+      riskBudgetUsd: 50,
+      side: 'long',
+      stopLoss: 99, // 1% tight stop => raw ~$4,166 notional
+      takerFeeRate: 0.001,
+      target: 105,
+      venue: 'spot',
+    })
+    expect(plan.ok).toBe(true)
+    expect(plan.notionalUsd).toBe(1000)
+    expect(plan.safeLeverage).toBe(1)
+  })
+})

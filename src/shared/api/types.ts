@@ -956,3 +956,161 @@ export interface NewsResponse {
   items: NewsItem[]
   updatedAt: string
 }
+
+// ---- Trade Lens ----
+
+export type LensSide = 'long' | 'short'
+export type LensVenue = 'perp' | 'spot'
+export type LensLifecycleStatus =
+  'waiting_for_entry' | 'valid_entry' | 'late_drifted' | 'already_played_out' | 'incomplete'
+export type LensDecision = 'skipped' | 'practice' | 'limit' | 'executed'
+
+export interface LensDraftView {
+  rawText?: string
+  symbolOrMint: string
+  side: LensSide
+  entry: number | [number, number] | null
+  targets: number[]
+  activeTargetIndex: number
+  stopLoss: number | null
+  callerLeverage: number | null
+  signalTimestampMs: number | null
+  sourceTag: string | null
+  parseConfidence: 'high' | 'medium' | 'low'
+}
+
+export interface LensParseResponse {
+  draft: LensDraftView
+  method: 'deterministic' | 'vision'
+  warnings: string[]
+}
+
+export interface LensAssetInfo {
+  symbol: string
+  name: string
+  mint: string | null
+  perpSymbol: string | null
+  imageUrl: string | null
+  priceUsd: number
+  updatedAt: string
+  availableVenues: LensVenue[]
+  activeVenue: LensVenue
+}
+
+export interface LensOnChainTruth {
+  safetyLabel: SafetyLabel | null
+  safetyReason: string | null
+  liquidityUsd: number | null
+  estimatedExitSlippagePct: number | null
+  smartHolders: number | null
+  smartMoneyNote: string | null
+}
+
+export interface LensSizeView {
+  ok: boolean
+  reason: string | null
+  effectiveRiskUsd: number
+  cappedByDailyLimit: boolean
+  notionalUsd: number | null
+  quantity: number | null
+  marginUsd: number | null
+  safeLeverage: number | null
+  liquidationUsd: number | null
+  leverageWarning: string | null
+  expectedLossAtSlUsd: number | null
+  expectedGainAtTpUsd: number | null
+}
+
+export interface LensEvaluateResponse {
+  draft: LensDraftView
+  asset: LensAssetInfo
+  math: {
+    entryBand: [number, number] | null
+    entryRef: number | null
+    activeTarget: number | null
+    validGeometry: boolean
+    geometryError: string | null
+    originalRR: number | null
+    currentRR: number | null
+    driftPct: number | null
+    driftTone: 'green' | 'amber' | 'red' | null
+  }
+  lifecycle: {
+    status: LensLifecycleStatus
+    headline: string
+    reason: string
+    playedOutHit: 'tp' | 'sl' | null
+    playedOutAtMs: number | null
+    canLimitAtOriginalEntry: boolean
+  }
+  marketSizing: LensSizeView
+  limitSizing: LensSizeView | null
+  onChain: LensOnChainTruth
+}
+
+export interface LensShadowLeg {
+  state: 'pending' | 'tp' | 'sl' | 'expired' | 'not_triggered'
+  entryUsd: number | null
+  exitUsd: number | null
+  pnlUsd: number | null
+}
+
+export interface LensJournalEntry {
+  id: string
+  createdAt: number
+  resolvedAt: number | null
+  decision: LensDecision
+  venue: LensVenue
+  symbol: string
+  mint: string | null
+  perpSymbol: string | null
+  draft: LensDraftView
+  arrivalPriceUsd: number
+  originalRR: number | null
+  arrivalRR: number | null
+  wasLateAtImport: boolean
+  riskBudgetUsd: number
+  notionalUsd: number | null
+  txSignature: string | null
+  practiceId: string | null
+  callerPlan: LensShadowLeg
+  arrivalPlan: LensShadowLeg
+  userOutcomeNote: string | null
+  savedBySkipUsd: number | null
+  notified: boolean
+}
+
+export interface LensCallerScore {
+  sourceTag: string
+  importedCount: number
+  resolvedCount: number
+  lateSharePct: number
+  medianImportRR: number | null
+  /** Null until at least 5 setups from this caller have resolved. */
+  winPct: number | null
+}
+
+export interface LensJournalResponse {
+  entries: LensJournalEntry[]
+  callers: LensCallerScore[]
+  summary: {
+    totalImported: number
+    skippedSavedUsd: number
+    activeCount: number
+  }
+}
+
+export interface LensShareSnapshot {
+  id: string
+  createdAt: number
+  priceAtShareUsd: number
+  symbol: string
+  creatorHandle: string | null
+  draft: LensDraftView
+  deepLink: string
+}
+
+export interface LensShareDetailResponse {
+  snapshot: LensShareSnapshot
+  evaluation: LensEvaluateResponse
+}

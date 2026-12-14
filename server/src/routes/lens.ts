@@ -1,0 +1,628 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { Hono } from 'hono'
+
+import type {
+  LensDecision,
+  LensDraftView,
+  LensEvaluateResponse,
+  LensJournalEntry,
+  LensJournalResponse,
+  LensParseResponse,
+  LensShareDetailResponse,
+  LensShareSnapshot,
+  LensVenue,
+} from '../api-types'
+import { fail, upstreamDown } from '../http'
+import {
+  activeTargetOf,
+  classifyLifecycle,
+  evaluateSetupMath,
+  type LensCandle,
+  type SetupDraft,
+  sizeForRisk,
+} from '../rules/lens'
+import { baseSymbol } from '../rules/logos'
+import { realizedToday } from '../rules/loss-limit'
+import { pickMainPool } from '../rules/main-pool'
+import { CATEGORIES } from '../rules/majors'
+import { liquidationPrice, planOrder } from '../rules/perps'
+import { applyBuy } from '../rules/practice'
+import { perpLogos, poolOhlcv, searchPools, tokenInfo, tokenPools } from '../services/coingecko/rest'
+import { extractSetup, LensExtractError } from '../services/lens-extract'
+import {
+  addJournalEntry,
+  buildCallerScorecards,
+  findShareSnapshot,
+  journalOf,
+  saveShareSnapshot,
+} from '../services/lens-store'
+import { perpCandles, perpMarkets, type PerpMarket } from '../services/phoenix'
+import { bookOf, saveBook } from '../services/practice-store'
+import { smartTokensNow } from '../services/smart-money'
+import { assess, num } from '../services/token-safety'
+import { tradesOf } from '../services/trade-store'
+import { findUser } from '../services/user-store'
+import { walletFromRequest } from './auth'
+
+const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const SPOT_FEE_RATE = 0.001
+const perpBase = (sym: string) => baseSymbol(sym.replace(/[-/](?:perp|usd|usdc|usdt)$/i, ''))
+
+const KNOWN_SYMBOL_TO_MINT: Record<string, string> = {
+  BTC: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh',
+  ETH: '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs',
+  SKR: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+  SOL: 'So11111111111111111111111111111111111111112',
+  WBTC: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh',
+  WETH: '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs',
+}
+for (const cat of Object.values(CATEGORIES)) {
+  for (const [mint, sym] of cat.tokens) {
+    KNOWN_SYMBOL_TO_MINT[sym.toUpperCase()] = mint
+  }
+}
+
+function parseDraftBody(raw: unknown): SetupDraft | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  const sym = typeof o.symbolOrMint === 'string' ? o.symbolOrMint.trim().replace(/^\$/, '') : ''
+  if (!sym || sym.length > 64) return null
+  const side = o.side === 'short' ? 'short' : o.side === 'long' ? 'long' : null
+  if (!side) return null
+
+  const pos = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+  let entry: SetupDraft['entry'] = null
+  if (typeof o.entry === 'number') {
+    entry = pos(o.entry)
+  } else if (Array.isArray(o.entry) && o.entry.length === 2) {
+    const a = pos(o.entry[0])
+    const b = pos(o.entry[1])
+    if (a !== null && b !== null) entry = [Math.min(a, b), Math.max(a, b)]
+  }
+
+  const targets = Array.isArray(o.targets)
+    ? o.targets
+        .map(pos)
+        .filter((n): n is number => n !== null)
+        .slice(0, 6)
+    : []
+  const activeTargetIndex =
+    typeof o.activeTargetIndex === 'number' && Number.isInteger(o.activeTargetIndex) && o.activeTargetIndex >= 0
+      ? o.activeTargetIndex
+      : 0
+  const stopLoss = pos(o.stopLoss)
+  const lev = pos(o.callerLeverage)
+  const ts = pos(o.signalTimestampMs)
+  const sourceTag = typeof o.sourceTag === 'string' && o.sourceTag.trim() ? o.sourceTag.trim().slice(0, 36) : null
+  const conf = o.parseConfidence === 'high' || o.parseConfidence === 'medium' ? o.parseConfidence : 'low'
+
+  return {
+    activeTargetIndex,
+    callerLeverage: lev !== null && lev <= 125 ? Math.round(lev) : null,
+    entry,
+    parseConfidence: conf,
+    ...(typeof o.rawText === 'string' ? { rawText: o.rawText.slice(0, 4000) } : {}),
+    side,
+    signalTimestampMs: ts,
+    sourceTag,
+    stopLoss,
+    symbolOrMint: MINT_RE.test(sym) ? sym : sym.toUpperCase(),
+    targets,
+  }
+}
+
+interface ResolvedAsset {
+  symbol: string
+  name: string
+  mint: string | null
+  imageUrl: string | null
+  perp: PerpMarket | null
+  spot: {
+    priceUsd: number
+    poolAddress: string
+    liquidityUsd: number | null
+    safetyLabel: LensEvaluateResponse['onChain']['safetyLabel']
+    safetyReason: string | null
+    updatedAt: string
+  } | null
+}
+
+async function resolveAsset(symbolOrMint: string): Promise<ResolvedAsset | null> {
+  const isMint = MINT_RE.test(symbolOrMint)
+  const upper = symbolOrMint.toUpperCase()
+  const baseWanted = perpBase(symbolOrMint)
+
+  const markets = await perpMarkets().catch(() => [] as PerpMarket[])
+  let matchedPerp: PerpMarket | null = null
+  if (!isMint) {
+    matchedPerp = markets.find((m) => m.symbol.toUpperCase() === upper || perpBase(m.symbol) === baseWanted) ?? null
+  }
+
+  let candidateMint: string | null = isMint ? symbolOrMint : (KNOWN_SYMBOL_TO_MINT[upper] ?? null)
+  let searchedImage: string | null = null
+  let searchedName: string | null = null
+  let searchedSymbol: string | null = null
+
+  if (!candidateMint && !matchedPerp) {
+    const search = await searchPools(symbolOrMint).catch(() => null)
+    if (search) {
+      const tokenMap = new Map(
+        (search.value.included ?? []).filter((t) => t.type === 'token').map((t) => [t.id, t.attributes]),
+      )
+      const matching = search.value.data
+        .map((p) => ({ pool: p.attributes, token: tokenMap.get(p.relationships.base_token.data.id) }))
+        .filter((x) => x.token && x.token.symbol.toUpperCase() === upper)
+        .sort((a, b) => (num(b.pool.reserve_in_usd) ?? 0) - (num(a.pool.reserve_in_usd) ?? 0))[0]
+      const best =
+        matching ??
+        search.value.data
+          .map((p) => ({ pool: p.attributes, token: tokenMap.get(p.relationships.base_token.data.id) }))
+          .filter((x) => Boolean(x.token))
+          .sort((a, b) => (num(b.pool.reserve_in_usd) ?? 0) - (num(a.pool.reserve_in_usd) ?? 0))[0]
+      if (best?.token) {
+        candidateMint = best.token.address
+        searchedImage = best.token.image_url
+        searchedName = best.token.name
+        searchedSymbol = best.token.symbol
+      }
+    }
+  }
+
+  let spot: ResolvedAsset['spot'] = null
+  let spotSymbol: string | null = searchedSymbol
+  let spotName: string | null = searchedName
+  let spotImage: string | null = searchedImage
+
+  if (candidateMint) {
+    const pools = await tokenPools(candidateMint).catch(() => null)
+    const main = pools ? pickMainPool(pools.value.data, candidateMint) : null
+    if (main && pools) {
+      const price = num(main.attributes.base_token_price_usd)
+      if (price !== null && price > 0) {
+        const info = await tokenInfo(candidateMint).catch(() => null)
+        const { input, result } = assess({ info, mint: candidateMint, pool: main.attributes, poolFetchedAt: pools.at })
+        const attrs = info?.value.data.attributes
+        spotSymbol = attrs?.symbol ?? spotSymbol ?? main.attributes.name.split('/')[0]?.trim() ?? upper
+        spotName = attrs?.name ?? spotName ?? main.attributes.name
+        spotImage = attrs?.image_url ?? spotImage ?? null
+        spot = {
+          liquidityUsd: input.liquidityUsd,
+          poolAddress: main.attributes.address,
+          priceUsd: price,
+          safetyLabel: result.label,
+          safetyReason: result.reason,
+          updatedAt: new Date(pools.at).toISOString(),
+        }
+
+        if (!matchedPerp && spotSymbol) {
+          const symLower = perpBase(spotSymbol)
+          matchedPerp = markets.find((m) => perpBase(m.symbol) === symLower) ?? null
+        }
+      }
+    }
+  }
+
+  if (!matchedPerp && !spot) return null
+
+  let imageUrl = spotImage
+  if (!imageUrl && matchedPerp) {
+    const logos = await perpLogos([matchedPerp.symbol]).catch(() => ({}) as Record<string, string | null>)
+    imageUrl = logos[matchedPerp.symbol] ?? null
+  }
+
+  const symbol = (spotSymbol ?? (matchedPerp ? perpBase(matchedPerp.symbol).toUpperCase() : upper)).toUpperCase()
+  const name = spotName ?? matchedPerp?.name ?? symbol
+
+  return {
+    imageUrl,
+    mint: spot ? candidateMint : null,
+    name,
+    perp: matchedPerp && matchedPerp.markPrice > 0 ? matchedPerp : null,
+    spot,
+    symbol,
+  }
+}
+
+async function runEvaluation(
+  draft: SetupDraft,
+  riskBudgetUsd: number,
+  venuePref: 'auto' | LensVenue,
+  wallet: string | null,
+  mode: 'protect' | 'smart' | 'pro' = 'protect',
+): Promise<
+  { ok: true; value: LensEvaluateResponse } | { ok: false; status: 404 | 422; code: string; message: string }
+> {
+  const resolved = await resolveAsset(draft.symbolOrMint)
+  if (!resolved) {
+    return {
+      code: 'asset_not_found',
+      message: `No Solana pool or Phoenix perp market was found for "${draft.symbolOrMint}".`,
+      ok: false,
+      status: 404,
+    }
+  }
+
+  const availableVenues: LensVenue[] = []
+  if (resolved.perp) availableVenues.push('perp')
+  if (resolved.spot) availableVenues.push('spot')
+
+  let activeVenue: LensVenue
+  if (venuePref !== 'auto' && availableVenues.includes(venuePref)) {
+    activeVenue = venuePref
+  } else if (draft.side === 'short' || (draft.callerLeverage ?? 0) > 1) {
+    activeVenue = resolved.perp ? 'perp' : 'spot'
+  } else if (resolved.perp && draft.stopLoss !== null && draft.targets.length > 0) {
+    activeVenue = 'perp'
+  } else {
+    activeVenue = availableVenues[0]!
+  }
+
+  const priceUsd =
+    activeVenue === 'perp' && resolved.perp
+      ? resolved.perp.markPrice
+      : (resolved.spot?.priceUsd ?? resolved.perp!.markPrice)
+  const updatedAt =
+    activeVenue === 'perp' && resolved.perp
+      ? new Date().toISOString()
+      : (resolved.spot?.updatedAt ?? new Date().toISOString())
+
+  let candles: LensCandle[] = []
+  if (activeVenue === 'perp' && resolved.perp) {
+    candles = await perpCandles(resolved.perp.symbol, '4h').catch(() => [])
+  } else if (resolved.spot) {
+    const ohlcv = await poolOhlcv(resolved.spot.poolAddress, 'minute', 5, 48).catch(() => null)
+    candles = ohlcv?.value.data.attributes.ohlcv_list ?? []
+  }
+
+  const nowMs = Date.now()
+  const math = evaluateSetupMath(draft, priceUsd)
+  const lifecycle = classifyLifecycle(draft, priceUsd, candles, nowMs, math)
+
+  let remainingDailyLossUsd: number | null = null
+  if (wallet) {
+    const user = findUser(wallet)
+    if (user?.lossLimitUsd && user.lossLimitUsd > 0) {
+      const netToday = realizedToday(tradesOf(wallet), nowMs)
+      const lostToday = Math.max(0, -netToday)
+      remainingDailyLossUsd = Math.max(0, user.lossLimitUsd - lostToday)
+    }
+  }
+
+  const takerFeeRate = activeVenue === 'perp' && resolved.perp ? resolved.perp.takerFee : SPOT_FEE_RATE
+  const marketSizing = sizeForRisk({
+    callerLeverage: draft.callerLeverage,
+    entryUsed: priceUsd,
+    maintenancePct: resolved.perp?.maintenancePct ?? 50,
+    mode,
+    remainingDailyLossUsd,
+    riskBudgetUsd,
+    side: draft.side,
+    stopLoss: draft.stopLoss,
+    takerFeeRate,
+    target: math.activeTarget,
+    venue: activeVenue,
+    venueMaxLeverage: resolved.perp?.maxLeverage ?? 1,
+  })
+
+  const limitSizing =
+    math.entryRef !== null && lifecycle.canLimitAtOriginalEntry
+      ? sizeForRisk({
+          callerLeverage: draft.callerLeverage,
+          entryUsed: math.entryRef,
+          maintenancePct: resolved.perp?.maintenancePct ?? 50,
+          mode,
+          remainingDailyLossUsd,
+          riskBudgetUsd,
+          side: draft.side,
+          stopLoss: draft.stopLoss,
+          takerFeeRate,
+          target: math.activeTarget,
+          venue: activeVenue,
+          venueMaxLeverage: resolved.perp?.maxLeverage ?? 1,
+        })
+      : null
+
+  const liqUsd = resolved.spot?.liquidityUsd ?? null
+  const estNotional = marketSizing.notionalUsd
+  const estimatedExitSlippagePct =
+    activeVenue === 'spot' && liqUsd !== null && liqUsd > 0 && estNotional !== null && estNotional > 0
+      ? Number(((estNotional / (liqUsd / 2 + estNotional)) * 100).toFixed(2))
+      : null
+
+  const smartRow = resolved.mint ? (smartTokensNow().find((t) => t.mint === resolved.mint) ?? null) : null
+  const smartHolders = smartRow?.smartHolders ?? null
+  const smartMoneyNote =
+    smartHolders !== null && smartHolders > 0
+      ? `${smartHolders} ranked smart ${smartHolders === 1 ? 'wallet holds' : 'wallets hold'} ${resolved.symbol}`
+      : null
+
+  return {
+    ok: true,
+    value: {
+      asset: {
+        activeVenue,
+        availableVenues,
+        imageUrl: resolved.imageUrl,
+        mint: resolved.mint,
+        name: resolved.name,
+        perpSymbol: resolved.perp?.symbol ?? null,
+        priceUsd,
+        symbol: resolved.symbol,
+        updatedAt,
+      },
+      draft,
+      lifecycle,
+      limitSizing,
+      marketSizing,
+      math,
+      onChain: {
+        estimatedExitSlippagePct,
+        liquidityUsd: liqUsd,
+        safetyLabel: resolved.spot?.safetyLabel ?? null,
+        safetyReason: resolved.spot?.safetyReason ?? null,
+        smartHolders,
+        smartMoneyNote,
+      },
+    },
+  }
+}
+
+export const lens = new Hono()
+
+lens.post('/lens/parse', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    imageBase64?: unknown
+    mimeType?: unknown
+    text?: unknown
+  } | null
+  if (!body) return fail(c, 400, 'bad_json', 'Send a signal message or screenshot.')
+
+  try {
+    const out = await extractSetup({
+      imageBase64: typeof body.imageBase64 === 'string' ? body.imageBase64 : undefined,
+      mimeType: typeof body.mimeType === 'string' ? body.mimeType : undefined,
+      text: typeof body.text === 'string' ? body.text : undefined,
+    })
+    return c.json(out satisfies LensParseResponse)
+  } catch (error) {
+    if (error instanceof LensExtractError) {
+      return fail(c, error.status as 400 | 413 | 422 | 502 | 503, 'parse_failed', error.message)
+    }
+    console.error('lens parse failed', error)
+    return upstreamDown(c)
+  }
+})
+
+lens.post('/lens/evaluate', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    draft?: unknown
+    mode?: unknown
+    riskBudgetUsd?: unknown
+    venue?: unknown
+  } | null
+  const draft = parseDraftBody(body?.draft)
+  if (!draft) return fail(c, 400, 'bad_draft', 'Provide a valid trading setup to evaluate.')
+
+  const riskBudgetUsd =
+    typeof body?.riskBudgetUsd === 'number' && Number.isFinite(body.riskBudgetUsd) && body.riskBudgetUsd > 0
+      ? Math.min(body.riskBudgetUsd, 1_000)
+      : 10
+  const venuePref: 'auto' | LensVenue = body?.venue === 'perp' || body?.venue === 'spot' ? body.venue : 'auto'
+  const mode = body?.mode === 'smart' || body?.mode === 'pro' ? body.mode : 'protect'
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+
+  try {
+    const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet, mode)
+    if (!res.ok) return fail(c, res.status, res.code, res.message)
+    return c.json(res.value)
+  } catch (error) {
+    console.error('lens evaluate failed', error)
+    return upstreamDown(c)
+  }
+})
+
+lens.post('/lens/journal', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to save, practice, or track setups.')
+
+  const body = (await c.req.json().catch(() => null)) as {
+    decision?: unknown
+    draft?: unknown
+    mode?: unknown
+    openPractice?: unknown
+    riskBudgetUsd?: unknown
+    txSignature?: unknown
+    venue?: unknown
+  } | null
+
+  const draft = parseDraftBody(body?.draft)
+  const decision = body?.decision
+  if (
+    !draft ||
+    (decision !== 'skipped' && decision !== 'practice' && decision !== 'limit' && decision !== 'executed')
+  ) {
+    return fail(c, 400, 'bad_request', 'Include the setup draft and decision.')
+  }
+
+  const riskBudgetUsd =
+    typeof body?.riskBudgetUsd === 'number' && Number.isFinite(body.riskBudgetUsd) && body.riskBudgetUsd > 0
+      ? Math.min(body.riskBudgetUsd, 1_000)
+      : 10
+  const venuePref: 'auto' | LensVenue = body?.venue === 'perp' || body?.venue === 'spot' ? body.venue : 'auto'
+  const mode = body?.mode === 'smart' || body?.mode === 'pro' ? body.mode : 'protect'
+
+  const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet, mode)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+  const ev = res.value
+  const now = Date.now()
+  let practiceId: string | null = null
+
+  if (decision === 'practice' && body?.openPractice !== false) {
+    if (!ev.marketSizing.ok || !ev.marketSizing.notionalUsd || !ev.marketSizing.quantity) {
+      return fail(c, 422, 'cannot_size', ev.marketSizing.reason ?? 'Set a valid stop-loss to open a practice trade.')
+    }
+    const book = bookOf(wallet)
+    if (ev.asset.activeVenue === 'perp' && ev.asset.perpSymbol) {
+      const markets = await perpMarkets().catch(() => [] as PerpMarket[])
+      const market = markets.find((m) => m.symbol === ev.asset.perpSymbol)
+      if (!market) return fail(c, 404, 'no_market', 'Phoenix market is currently unavailable.')
+      const marginUsd = Math.floor((ev.marketSizing.marginUsd ?? 0) * 100) / 100
+      const leverage = ev.marketSizing.safeLeverage ?? 1
+      const plan = planOrder({
+        leverage,
+        marginUsd,
+        mark: market.markPrice,
+        mode,
+        side: draft.side,
+        stopLoss: draft.stopLoss,
+        takeProfit: activeTargetOf(draft),
+        takerFee: market.takerFee,
+        venueMaxLeverage: market.maxLeverage,
+      })
+      if (!plan.ok) return fail(c, 422, plan.code, plan.message)
+      if (book.cashUsd < marginUsd + plan.feeUsd) {
+        return fail(c, 409, 'low_practice_cash', `Practice cash left is $${book.cashUsd.toFixed(2)}.`)
+      }
+      practiceId = randomUUID()
+      saveBook(wallet, {
+        ...book,
+        cashUsd: book.cashUsd - marginUsd - plan.feeUsd,
+        perps: [
+          ...(book.perps ?? []),
+          {
+            entry: market.markPrice,
+            id: practiceId,
+            leverage,
+            liquidation: liquidationPrice(draft.side, market.markPrice, leverage, market.maintenancePct),
+            marginUsd,
+            openedAt: now,
+            side: draft.side,
+            size: plan.quantity,
+            stopLoss: draft.stopLoss,
+            symbol: market.symbol,
+            takeProfit: activeTargetOf(draft),
+          },
+        ],
+      })
+    } else if (ev.asset.mint) {
+      const usd = Math.min(ev.marketSizing.notionalUsd, book.cashUsd)
+      if (usd < 1) return fail(c, 409, 'low_practice_cash', `Practice cash left is $${book.cashUsd.toFixed(2)}.`)
+      const next = applyBuy(book, {
+        at: now,
+        mint: ev.asset.mint,
+        symbol: ev.asset.symbol,
+        tokens: usd / ev.asset.priceUsd,
+        usd,
+      })
+      if (!next) return fail(c, 409, 'low_practice_cash', 'Not enough practice cash for this setup.')
+      practiceId = `spot:${ev.asset.mint}:${now}`
+      saveBook(wallet, next)
+    }
+  }
+
+  const sizingUsed = decision === 'limit' && ev.limitSizing ? ev.limitSizing : ev.marketSizing
+  const entry: LensJournalEntry = {
+    arrivalPlan: {
+      entryUsd: ev.asset.priceUsd,
+      exitUsd: null,
+      pnlUsd: null,
+      state: 'pending',
+    },
+    arrivalPriceUsd: ev.asset.priceUsd,
+    arrivalRR: ev.math.currentRR,
+    callerPlan: {
+      entryUsd: ev.math.entryRef ?? ev.asset.priceUsd,
+      exitUsd: null,
+      pnlUsd: null,
+      state: 'pending',
+    },
+    createdAt: now,
+    decision,
+    draft: ev.draft,
+    id: randomUUID(),
+    mint: ev.asset.mint,
+    notified: false,
+    notionalUsd: sizingUsed.notionalUsd,
+    originalRR: ev.math.originalRR,
+    perpSymbol: ev.asset.perpSymbol,
+    practiceId,
+    resolvedAt: null,
+    riskBudgetUsd: sizingUsed.effectiveRiskUsd || riskBudgetUsd,
+    savedBySkipUsd: null,
+    symbol: ev.asset.symbol,
+    txSignature: typeof body?.txSignature === 'string' ? body.txSignature : null,
+    userOutcomeNote: null,
+    venue: ev.asset.activeVenue,
+    wasLateAtImport: ev.lifecycle.status === 'late_drifted' || ev.lifecycle.status === 'already_played_out',
+  }
+
+  addJournalEntry(wallet, entry)
+  return c.json({ entry, evaluation: ev })
+})
+
+lens.get('/lens/journal', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to view your Trade Lens journal.')
+
+  const entries = journalOf(wallet)
+  const callers = buildCallerScorecards(entries)
+  const skippedSavedUsd = entries.reduce(
+    (sum, e) => sum + (e.savedBySkipUsd && e.savedBySkipUsd > 0 ? e.savedBySkipUsd : 0),
+    0,
+  )
+  const activeCount = entries.filter((e) => e.resolvedAt === null).length
+
+  return c.json({
+    callers,
+    entries,
+    summary: {
+      activeCount,
+      skippedSavedUsd: Number(skippedSavedUsd.toFixed(2)),
+      totalImported: entries.length,
+    },
+  } satisfies LensJournalResponse)
+})
+
+lens.post('/lens/share', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { draft?: unknown } | null
+  const draft = parseDraftBody(body?.draft)
+  if (!draft) return fail(c, 400, 'bad_draft', 'Provide a valid trading setup to share.')
+
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  const user = wallet ? findUser(wallet) : null
+  const res = await runEvaluation(draft, 10, 'auto', wallet)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+
+  const id = randomBytes(6).toString('base64url')
+  const now = Date.now()
+  const sharedDraft: LensDraftView = {
+    ...draft,
+    signalTimestampMs: draft.signalTimestampMs ?? now,
+    sourceTag: draft.sourceTag ?? (user?.handle ? `@${user.handle}` : (user?.skrName ?? null)),
+  }
+  const snapshot: LensShareSnapshot = {
+    createdAt: now,
+    creatorHandle: user?.handle ? `@${user.handle}` : (user?.skrName ?? null),
+    deepLink: `pulse://lens?id=${encodeURIComponent(id)}`,
+    draft: sharedDraft,
+    id,
+    priceAtShareUsd: res.value.asset.priceUsd,
+    symbol: res.value.asset.symbol,
+  }
+  saveShareSnapshot(snapshot)
+  return c.json(snapshot)
+})
+
+lens.get('/lens/share/:id', async (c) => {
+  const snapshot = findShareSnapshot(c.req.param('id'))
+  if (!snapshot) return fail(c, 404, 'not_found', 'This shared Trade Lens link was not found or has expired.')
+
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  const res = await runEvaluation(snapshot.draft, 10, 'auto', wallet)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+
+  return c.json({
+    evaluation: res.value,
+    snapshot,
+  } satisfies LensShareDetailResponse)
+})

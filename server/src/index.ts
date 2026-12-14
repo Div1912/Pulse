@@ -25,6 +25,7 @@ import { handles } from './routes/handles'
 import { send } from './routes/send'
 import { history } from './routes/history'
 import { shadow } from './routes/shadow'
+import { lens } from './routes/lens'
 import { perps, startFundingAlerts } from './routes/perps'
 import { startPerpShadowEngine } from './services/perp-shadow-engine'
 import { tokens } from './routes/tokens'
@@ -50,6 +51,7 @@ app.route('/', handles)
 app.route('/', send)
 app.route('/', history)
 app.route('/', shadow)
+app.route('/', lens)
 app.route('/', perps)
 app.route('/', smart)
 app.route('/', alerts)
