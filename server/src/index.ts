@@ -28,6 +28,7 @@ import { shadow } from './routes/shadow'
 import { lens } from './routes/lens'
 import { perps, startFundingAlerts } from './routes/perps'
 import { startPerpShadowEngine } from './services/perp-shadow-engine'
+import { startLensWatcher } from './services/lens-watcher'
 import { tokens } from './routes/tokens'
 import { startAlertEngine } from './services/alert-engine'
 import { startPredictSettle } from './services/predict-settle'
@@ -74,6 +75,7 @@ startAlertEngine()
 startPredictSettle()
 startShadowEngine()
 startPerpShadowEngine()
+startLensWatcher()
 startFundingAlerts()
 startCreditWatch()
 if (startPulseCrank()) console.log('Pulse markets crank: on')

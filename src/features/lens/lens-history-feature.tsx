@@ -1,0 +1,265 @@
+import { useStore } from '@nanostores/react'
+import { FlashList } from '@shopify/flash-list'
+import { useQuery } from '@tanstack/react-query'
+import { useRouter } from 'expo-router'
+import { ChevronLeft } from 'lucide-react-native'
+import { memo } from 'react'
+import { Text, View } from 'react-native'
+
+import { $session } from '@/features/auth/session-store'
+import { fetchLensJournal } from '@/features/lens/data-access/lens-api'
+import { formatPerpPrice } from '@/features/perps/perp-format'
+import { isBackendConfigured } from '@/shared/api/client'
+import type { LensCallerScore, LensJournalEntry } from '@/shared/api/types'
+import { timeAgo } from '@/shared/format'
+import { ROUTES } from '@/shared/routes'
+import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { PrimaryButton } from '@/shared/ui/button'
+import { GroupCard } from '@/shared/ui/group-card'
+import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { Screen } from '@/shared/ui/screen'
+import { useMoney } from '@/shared/use-money'
+
+type RowItem =
+  | { kind: 'section'; id: string; title: string }
+  | { kind: 'caller'; id: string; caller: LensCallerScore }
+  | { kind: 'entry'; id: string; entry: LensJournalEntry }
+
+function legLabel(state: LensJournalEntry['arrivalPlan']['state'], pnlText: string | null): string {
+  if (state === 'pending') return 'Watching…'
+  if (state === 'not_triggered') return 'No fill'
+  if (state === 'tp') return pnlText ? `TP (${pnlText})` : 'Hit TP'
+  if (state === 'sl') return pnlText ? `SL (${pnlText})` : 'Hit SL'
+  return pnlText ? `48h (${pnlText})` : '48h end'
+}
+
+const CallerRow = memo(function CallerRow({
+  importedCount,
+  lateSharePct,
+  medianImportRR,
+  resolvedCount,
+  sourceTag,
+  winPct,
+}: LensCallerScore) {
+  return (
+    <GroupCard style={{ gap: 8, marginBottom: 10 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={[text.bodyStrong, { color: colors.text }]}>{sourceTag}</Text>
+        <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{`${importedCount} imported`}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Already late</Text>
+          <Text style={[text.caption, tabular, { color: lateSharePct >= 50 ? colors.riskyFg : colors.safeFg }]}>
+            {`${lateSharePct}%`}
+          </Text>
+        </View>
+        <View style={{ gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Median R:R at import</Text>
+          <Text style={[text.caption, tabular, { color: colors.text }]}>
+            {medianImportRR !== null ? `${medianImportRR.toFixed(2)}x` : '—'}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Caller win rate</Text>
+          <Text style={[text.caption, tabular, { color: winPct !== null ? colors.text : colors.textFaint }]}>
+            {winPct !== null ? `${winPct}%` : `${resolvedCount}/5 settled`}
+          </Text>
+        </View>
+      </View>
+    </GroupCard>
+  )
+})
+
+const JournalEntryCard = memo(function JournalEntryCard({
+  entry,
+  formatSigned,
+}: {
+  entry: LensJournalEntry
+  formatSigned: (n: number | null) => string | null
+}) {
+  const decisionBadge =
+    entry.decision === 'skipped'
+      ? { bg: colors.unknownBg, fg: colors.textMuted, label: 'Skipped' }
+      : entry.decision === 'practice'
+        ? { bg: colors.cyanTint, fg: colors.cyan, label: 'Practice' }
+        : entry.decision === 'limit'
+          ? { bg: colors.accentTint, fg: colors.safeFg, label: 'Limit @ Entry' }
+          : { bg: colors.safeBg, fg: colors.safeFg, label: 'Executed' }
+
+  return (
+    <GroupCard style={{ gap: 10, marginBottom: 10 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ gap: 2 }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>
+            {`${entry.symbol} · ${entry.draft.side.toUpperCase()}`}
+          </Text>
+          <Text style={[text.micro, { color: colors.textFaint }]}>
+            {`${timeAgo(new Date(entry.createdAt).toISOString())} · Arrival ${formatPerpPrice(entry.arrivalPriceUsd)}`}
+          </Text>
+        </View>
+        <View
+          style={{
+            backgroundColor: decisionBadge.bg,
+            borderRadius: radius.pill,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+          }}
+        >
+          <Text style={[text.micro, { color: decisionBadge.fg }]}>{decisionBadge.label}</Text>
+        </View>
+      </View>
+
+      <View
+        style={{
+          backgroundColor: colors.surface2,
+          borderRadius: radius.chip,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          padding: 10,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Caller plan</Text>
+          <Text style={[text.caption, tabular, { color: colors.text }]}>
+            {legLabel(entry.callerPlan.state, formatSigned(entry.callerPlan.pnlUsd))}
+          </Text>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>At import</Text>
+          <Text style={[text.caption, tabular, { color: colors.text }]}>
+            {legLabel(entry.arrivalPlan.state, formatSigned(entry.arrivalPlan.pnlUsd))}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', flex: 1, gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Import R:R</Text>
+          <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+            {entry.arrivalRR !== null ? `${entry.arrivalRR.toFixed(2)}x` : '—'}
+          </Text>
+        </View>
+      </View>
+
+      {entry.savedBySkipUsd !== null && entry.savedBySkipUsd > 0 ? (
+        <Text style={[text.caption, tabular, { color: colors.safeFg }]}>
+          {`Good skip · saved ~${formatSigned(entry.savedBySkipUsd)?.replace(/^\+/, '') ?? ''}`}
+        </Text>
+      ) : entry.userOutcomeNote ? (
+        <Text style={[text.micro, { color: colors.textMuted }]}>{entry.userOutcomeNote}</Text>
+      ) : null}
+    </GroupCard>
+  )
+})
+
+export function LensHistoryFeature() {
+  const router = useRouter()
+  const session = useStore($session)
+  const money = useMoney()
+  const signedIn = session !== null && !session.user.local && isBackendConfigured
+
+  const journal = useQuery({
+    enabled: signedIn,
+    queryFn: () => fetchLensJournal(session?.token ?? ''),
+    queryKey: ['lens-journal', session?.user.wallet],
+    refetchInterval: 30_000,
+  })
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.lens))
+
+  const formatSigned = (n: number | null) => {
+    if (n === null || !Number.isFinite(n)) return null
+    return `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`
+  }
+
+  const rows: RowItem[] = []
+  if (journal.data) {
+    if (journal.data.callers.length > 0) {
+      rows.push({ id: 'sec-callers', kind: 'section', title: 'Private caller scorecard' })
+      for (const c of journal.data.callers) {
+        rows.push({ caller: c, id: `caller-${c.sourceTag}`, kind: 'caller' })
+      }
+    }
+    rows.push({ id: 'sec-entries', kind: 'section', title: '3-way Shadow comparisons' })
+    for (const e of journal.data.entries) {
+      rows.push({ entry: e, id: e.id, kind: 'entry' })
+    }
+  }
+
+  return (
+    <Screen>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 52 }}>
+        <AppPressable
+          accessibilityLabel="Back"
+          onPress={close}
+          style={{ alignItems: 'center', height: 42, justifyContent: 'center', width: 42 }}
+        >
+          <ChevronLeft color={colors.text} size={24} />
+        </AppPressable>
+        <Text style={[text.headline, { color: colors.text }]}>Lens Journal</Text>
+        <View style={{ width: 42 }} />
+      </View>
+
+      {!signedIn ? (
+        <GroupCard style={{ gap: 10, marginTop: 12 }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Sign in to track Shadow setups & caller scores</Text>
+          <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
+        </GroupCard>
+      ) : journal.isPending ? (
+        <View style={{ alignItems: 'center', paddingVertical: 32 }}>
+          <PulseLoader color={colors.accent} />
+        </View>
+      ) : (
+        <FlashList
+          contentContainerStyle={{ paddingBottom: 32 }}
+          data={rows}
+          getItemType={(item) => item.kind}
+          keyExtractor={(item) => item.id}
+          ListEmptyComponent={
+            <GroupCard style={{ gap: 8, marginTop: 12 }}>
+              <Text style={[text.bodyStrong, { color: colors.text }]}>No imported setups yet</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                Import any trading signal in Trade Lens to track caller accuracy, arrival drift, and money saved by
+                skipping late setups.
+              </Text>
+              <PrimaryButton label="Open Trade Lens" onPress={() => router.push(ROUTES.lens)} />
+            </GroupCard>
+          }
+          ListHeaderComponent={
+            journal.data ? (
+              <GroupCard style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
+                <View style={{ gap: 2 }}>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved by skipping</Text>
+                  <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
+                    {money(journal.data.summary.skippedSavedUsd)}
+                  </Text>
+                </View>
+                <View style={{ gap: 2 }}>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Imported</Text>
+                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
+                    {journal.data.summary.totalImported}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Watching</Text>
+                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
+                    {journal.data.summary.activeCount}
+                  </Text>
+                </View>
+              </GroupCard>
+            ) : null
+          }
+          renderItem={({ item }) =>
+            item.kind === 'section' ? (
+              <Text style={[text.label, { color: colors.textMuted, marginBottom: 8, marginTop: 6 }]}>{item.title}</Text>
+            ) : item.kind === 'caller' ? (
+              <CallerRow {...item.caller} />
+            ) : (
+              <JournalEntryCard entry={item.entry} formatSigned={formatSigned} />
+            )
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+    </Screen>
+  )
+}

@@ -23,9 +23,16 @@ export function AlertRow({
   const followed = alert.type === 'followed_buy'
   const summary = alert.type === 'morning_summary'
   const perp = alert.type === 'perp_funding'
-  const orbColor = summary ? colors.cyan : followed ? colors.violet : perp ? colors.accent : colors.down
-  const orbTint = summary ? colors.cyanTint : followed ? colors.violetTint : perp ? colors.accentTint : colors.downTint
-  const Icon = summary ? Sparkles : followed ? Wallet : TrendingDown
+  const lens = alert.type === 'lens_outcome'
+  const orbColor = summary ? colors.cyan : followed ? colors.violet : perp || lens ? colors.accent : colors.down
+  const orbTint = summary
+    ? colors.cyanTint
+    : followed
+      ? colors.violetTint
+      : perp || lens
+        ? colors.accentTint
+        : colors.downTint
+  const Icon = summary || lens ? Sparkles : followed ? Wallet : TrendingDown
 
   return (
     <View
@@ -91,6 +98,8 @@ export function AlertRow({
       <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 52 }}>
         {summary ? (
           <ActionPill label="Open portfolio" onPress={onPress} />
+        ) : lens ? (
+          <ActionPill label="Open Trade Lens" onPress={onPress} primary />
         ) : perp ? (
           <ActionPill label="Open perps" onPress={onPress} primary />
         ) : followed ? (
