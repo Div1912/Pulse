@@ -74,9 +74,9 @@ export async function signInToPulse({
   const output = await signIn({
     ...(expectedAddress ? { address: expectedAddress } : {}),
     chainId: chain,
-    domain: 'pulse',
+    domain: 'github.com',
     statement: 'Sign in to Pulse',
-    uri: 'pulse://pulse',
+    uri: 'https://github.com/Div1912/Pulse',
     version: '1',
   })
   const address = output.account.address.toString()

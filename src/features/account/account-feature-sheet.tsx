@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { ArrowLeftRight, LogOut, ShieldAlert, X } from 'lucide-react-native'
+import { ArrowLeftRight, KeyRound, LogOut, ShieldAlert, ShieldCheck, X } from 'lucide-react-native'
 import { useCallback, useState, type ReactNode } from 'react'
 import { ScrollView, Share, Switch, Text, View } from 'react-native'
 
@@ -10,9 +10,11 @@ import { patchMe, saveHandle } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, displayName, patchUser, updatePrefs } from '@/features/auth/session-store'
 import { HandleField, type HandleState } from '@/features/handle/handle-field'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
-import { $walletKind, disconnectSeeker } from '@/features/wallet/seeker-connect'
+import { isLocalPulseWallet } from '@/features/swap/util/sign-order'
+import { ImportPhraseModal } from '@/features/wallet/pulse-wallet/import-phrase-modal'
+import { $walletKind, disconnectSeeker, setWalletKind } from '@/features/wallet/seeker-connect'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
-import { type Currency } from '@/shared/format'
+import { shortAddress, type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
@@ -38,10 +40,12 @@ const LIMITS: readonly Choice<number | null>[] = [
 export function AccountFeatureSheet() {
   const router = useRouter()
   const session = useStore($session)
+  const walletKind = useStore($walletKind)
   const prefs = useStore($prefs)
   const practiceOn = useStore($practiceOn)
   const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
   const [savingHandle, setSavingHandle] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const onHandle = useCallback((state: HandleState) => setHandle(state), [])
   const { disconnect } = useMobileWallet()
@@ -50,6 +54,7 @@ export function AccountFeatureSheet() {
   const user = session?.user
   const name = displayName(user)
   const synced = session && !session.user.local && isBackendConfigured
+  const inAppWallet = walletKind === 'pulse' || isLocalPulseWallet(user?.wallet ?? null)
 
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
 
@@ -164,12 +169,31 @@ export function AccountFeatureSheet() {
           <Text selectable style={[text.caption, { color: colors.textMuted }]}>
             {user?.wallet}
           </Text>
+          {inAppWallet ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+              <ShieldCheck color={colors.accent} size={15} />
+              <Text style={[text.micro, { color: colors.accent }]}>Pulse Wallet · 1-tap in-app signing active</Text>
+            </View>
+          ) : null}
           <TextButton
             label="Share address"
             onPress={() => void Share.share({ message: user?.wallet ?? '' })}
             style={{ alignSelf: 'flex-start' }}
           />
         </Card>
+
+        {user?.wallet && !inAppWallet ? (
+          <Card>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+              <KeyRound color={colors.accent} size={18} />
+              <Title>1-tap in-app signing</Title>
+            </View>
+            <Note>
+              {`Swaps currently open your external wallet app to sign. Import the 12-word recovery phrase for ${shortAddress(user.wallet)} to approve swaps and sends directly inside Pulse with zero popups.`}
+            </Note>
+            <PrimaryButton label="Enable in-app signing" onPress={() => setImportOpen(true)} />
+          </Card>
+        ) : null}
 
         {synced ? (
           <Card>
@@ -292,7 +316,7 @@ export function AccountFeatureSheet() {
           {synced ? <ToggleRow label="Trade with practice money" onChange={setPracticeOn} value={practiceOn} /> : null}
           <Note>
             {synced
-              ? 'Buys and sells use Jupiter’s real price but fill into a $1,000 practice book. Nothing is signed and no real money moves. Practice trades never count for real profit or leaderboards.'
+              ? 'Buys and sells use live market prices and fill into a $1,000 practice book. Nothing is signed and no real money moves. Practice trades never count for real profit or leaderboards.'
               : 'Practice mode needs a signed-in wallet and the Pulse server.'}
           </Note>
         </Card>
@@ -320,6 +344,24 @@ export function AccountFeatureSheet() {
         <PrimaryButton label="Sign out" onPress={confirmSignOut} />
       </ScrollView>
       <ConfirmModal onClose={() => setDialog(null)} state={dialog} />
+      <ImportPhraseModal
+        expectedAddress={user?.wallet ?? null}
+        onClose={() => setImportOpen(false)}
+        onImported={async () => {
+          setWalletKind('pulse')
+          await disconnect().catch(() => undefined)
+          setImportOpen(false)
+          setDialog({
+            body: 'Swaps and sends now sign directly inside Pulse with zero external wallet popups.',
+            confirmLabel: 'Nice',
+            eyebrow: 'Pulse Wallet',
+            Icon: ShieldCheck,
+            title: '1-tap in-app signing enabled',
+            tone: 'accent',
+          })
+        }}
+        visible={importOpen}
+      />
     </Screen>
   )
 }

@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -82,6 +82,7 @@ export function SendFeature() {
   }>()
   const session = useStore($session)
   const practiceOn = useStore($practiceOn)
+  const queryClient = useQueryClient()
   const { signTransactions } = useMobileWallet()
   const wallet = session?.user.wallet ?? null
   const portfolio = usePortfolio(wallet)
@@ -193,7 +194,11 @@ export function SendFeature() {
       setPhase({ kind: 'sending', quote })
       const result = await submitSend(session.token, { requestId: quote.requestId, signedTransaction: signed })
       if (attempt.current !== mine) return
-      if (result.status === 'success') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      if (result.status === 'success') {
+        void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+        void queryClient.refetchQueries({ queryKey: ['portfolio'] })
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      }
       setPhase({ kind: 'done', message: result.message, quote, signature: result.signature, status: result.status })
     } catch (e) {
       if (attempt.current !== mine) return

@@ -2,9 +2,9 @@ import { useStore } from '@nanostores/react'
 import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Redirect, useRouter } from 'expo-router'
-import { Plus, ShieldCheck, Wallet } from 'lucide-react-native'
+import { KeyRound, Plus, ShieldCheck, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { signInToPulse } from '@/features/auth/auth-flow'
 import { finishSignIn } from '@/features/auth/finish-sign-in'
@@ -12,6 +12,7 @@ import { afterSignIn } from '@/features/auth/next-step'
 import { $session } from '@/features/auth/session-store'
 import { $googleAccount, $googleToken } from '@/features/google/google-flow'
 import { clearDraft } from '@/features/onboarding/create-wallet-draft'
+import { ImportPhraseModal } from '@/features/wallet/pulse-wallet/import-phrase-modal'
 import { signInWithPulseWallet } from '@/features/wallet/pulse-wallet/sign-in'
 import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
 import { seekerAvailability, signInWithSeeker } from '@/features/wallet/seeker-connect'
@@ -27,14 +28,18 @@ import { Screen } from '@/shared/ui/screen'
 
 function Option({
   Icon,
+  badge,
   body,
   disabled,
+  featured,
   onPress,
   title,
 }: {
   Icon: typeof Wallet
+  badge?: string
   body: string
   disabled?: boolean
+  featured?: boolean
   onPress: () => void
   title: string
 }) {
@@ -46,7 +51,9 @@ function Option({
       style={{
         alignItems: 'center',
         backgroundColor: colors.surface,
+        borderColor: featured ? colors.accent : 'transparent',
         borderRadius: radius.card,
+        borderWidth: featured ? 1 : 0,
         flexDirection: 'row',
         gap: 14,
         padding: 16,
@@ -55,7 +62,7 @@ function Option({
       <View
         style={{
           alignItems: 'center',
-          backgroundColor: colors.surface2,
+          backgroundColor: featured ? colors.accentTint : colors.surface2,
           borderRadius: 22,
           height: 44,
           justifyContent: 'center',
@@ -64,8 +71,22 @@ function Option({
       >
         <Icon color={colors.accent} size={22} strokeWidth={1.75} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[text.bodyStrong, { color: colors.text }]}>{title}</Text>
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>{title}</Text>
+          {badge ? (
+            <View
+              style={{
+                backgroundColor: colors.accentTint,
+                borderRadius: radius.pill,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+              }}
+            >
+              <Text style={[text.micro, { color: colors.accent }]}>{badge}</Text>
+            </View>
+          ) : null}
+        </View>
         <Text style={[text.caption, { color: colors.textMuted }]}>{body}</Text>
       </View>
     </AppPressable>
@@ -84,6 +105,7 @@ export function OnboardingFeatureConnect() {
   const account = useStore($googleAccount)
   const token = useStore($googleToken)
   const [busy, setBusy] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [seeker, setSeeker] = useState(false)
 
@@ -153,7 +175,7 @@ export function OnboardingFeatureConnect() {
         <BackButton onPress={goBackToAuth} />
       </View>
 
-      <View style={{ flex: 1, gap: 24, paddingTop: 16 }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, gap: 24, paddingTop: 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ gap: 8 }}>
           <Text style={{ color: colors.text, fontFamily: fonts.serif, fontSize: 38, lineHeight: 42 }}>
             {returning ? (account.handle ? `Welcome back, ${account.handle}` : 'Welcome back') : 'Set up your wallet'}
@@ -166,7 +188,7 @@ export function OnboardingFeatureConnect() {
                 {' to continue.'}
               </>
             ) : (
-              'Your keys stay with you. Pulse never holds your funds.'
+              'Your keys stay on your phone. Pulse Wallet lets you trade in 1 tap with zero external app popups.'
             )}
           </Text>
         </View>
@@ -175,44 +197,76 @@ export function OnboardingFeatureConnect() {
           {returning ? (
             isReturningPulseWalletOnPhone ? (
               <Option
-                body={`Unlock ${shortAddress(expected)} on this device`}
+                badge="1-tap in-app"
+                body={`Unlock ${shortAddress(expected)} on this device · no wallet popups`}
                 disabled={busy}
+                featured
                 Icon={ShieldCheck}
                 onPress={() => void onPulseWallet()}
-                title="Continue with your Pulse wallet"
+                title="Continue with your Pulse Wallet"
               />
             ) : (
-              <Option
-                body={`Phantom, Solflare, Seeker · ${shortAddress(expected)}`}
-                disabled={busy}
-                Icon={Wallet}
-                onPress={() => void onConnectExternal()}
-                title="Verify linked wallet"
-              />
+              <>
+                <Option
+                  badge="No popups"
+                  body={`Import recovery phrase for ${shortAddress(expected)} to approve trades inside Pulse`}
+                  disabled={busy || googleNeedsReauth}
+                  featured
+                  Icon={KeyRound}
+                  onPress={() => setImportOpen(true)}
+                  title="Import recovery phrase"
+                />
+                <Option
+                  body={`Phantom, Jupiter, Solflare, Seeker · ${shortAddress(expected)}`}
+                  disabled={busy}
+                  Icon={Wallet}
+                  onPress={() => void onConnectExternal()}
+                  title="Verify in external wallet"
+                />
+              </>
             )
           ) : (
             <>
               <Option
-                body="12-word recovery phrase stored on this device"
+                badge="Recommended"
+                body="Instant 1-tap trading inside Pulse · no wallet popups. 12-word phrase stored on this device."
                 disabled={busy || googleNeedsReauth}
+                featured
                 Icon={Plus}
                 onPress={() => {
                   clearDraft()
                   router.push(ROUTES.createWallet)
                 }}
-                title="Create new wallet"
+                title="Create Pulse Wallet"
               />
               <Option
-                body="Phantom, Solflare, Seeker and other Solana wallets"
+                body="Bring your Phantom, Jupiter, or Solflare 12-word phrase for 1-tap in-app signing"
+                disabled={busy || googleNeedsReauth}
+                Icon={KeyRound}
+                onPress={() => setImportOpen(true)}
+                title="Import recovery phrase"
+              />
+              <Option
+                body="Approve each trade in Phantom, Jupiter, Solflare, or Seeker"
                 disabled={busy || googleNeedsReauth}
                 Icon={Wallet}
                 onPress={() => void onConnectExternal()}
-                title="Connect existing wallet"
+                title="Connect external wallet"
               />
             </>
           )}
         </View>
-      </View>
+      </ScrollView>
+
+      <ImportPhraseModal
+        expectedAddress={expected}
+        onClose={() => setImportOpen(false)}
+        onImported={async () => {
+          setImportOpen(false)
+          await onPulseWallet()
+        }}
+        visible={importOpen}
+      />
 
       {message ? <Text style={[text.body, { color: colors.dangerFg, marginBottom: 12 }]}>{message}</Text> : null}
       {seeker && !isReturningPulseWalletOnPhone ? (
