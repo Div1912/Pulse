@@ -60,8 +60,9 @@ function TrackBlock({
           ? { color: colors.textMuted, label: 'Watching · neither level hit yet' }
           : { color: colors.textMuted, label: 'Neither level hit in 48h' }
 
-  const net = track.hypotheticalNetUsd
-  const gross = track.hypotheticalUsd
+  // Entries tracked before costs were recorded have no net figure at all (undefined, not null).
+  const net = track.hypotheticalNetUsd ?? null
+  const gross = track.hypotheticalUsd ?? null
   // Lead with the estimated net figure when costs were known; the gross one stays visible next to it.
   const lead = net !== null && track.pnlBasis === 'estimated_net' ? net : gross
   const leadColor = lead === null ? colors.textMuted : lead >= 0 ? colors.safeFg : colors.dangerFg
@@ -79,7 +80,7 @@ function TrackBlock({
       ) : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
-          {`Best +${track.maxFavorablePct.toFixed(1)}% · Worst −${track.maxAdversePct.toFixed(1)}%`}
+          {`Best +${(track.maxFavorablePct ?? 0).toFixed(1)}% · Worst −${(track.maxAdversePct ?? 0).toFixed(1)}%`}
         </Text>
         {lead !== null ? (
           <Text style={[text.micro, tabular, { color: leadColor }]}>
@@ -299,7 +300,7 @@ export function LensHistoryFeature() {
                 <View style={{ gap: 2 }}>
                   <Text style={[text.micro, { color: colors.textMuted }]}>Saved by skipping (est.)</Text>
                   <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
-                    {money(journal.data.summary.skippedSavedUsd)}
+                    {money(journal.data.summary.skippedSavedUsd ?? 0)}
                   </Text>
                 </View>
                 <View style={{ gap: 2 }}>
