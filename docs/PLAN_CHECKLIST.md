@@ -211,3 +211,11 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - [x] 🧪 Restore on a new phone: Continue with Google, passphrase, wallet is back and signed in. A different wallet never silently replaces a saved one.
 - [ ] ⛔ Not built: an on-chain smart-contract wallet (Anchor program, multisig or social recovery). It needs a Rust toolchain, a deploy and an audit; the in-app wallet above ships first.
 - [ ] ⏳ Not tested on a phone yet: the new onboarding order, Google round trip through the browser and the pulse://auth-callback return, restore on a second phone, signing a real swap with the Pulse wallet. No screen-capture block on the phrase screen yet.
+
+## Extra: Versus Sandbox and Atomic Spread Guard (15 Dec)
+
+- [x] 🧪 Spread Guard program (`programs/spread-guard`): one `execute_pair` instruction places both Phoenix legs by typed CPI and checks exact lots, signed position deltas, flat-after-close, per-leg worst price, executed price-ratio bound and entry dollar-gap cap; any failure reverts both legs. Replay blocked by a receipt PDA. 11 unit tests. Local VM only, not audited, not deployed.
+- [x] 🧪 Sandbox harness (`sandbox/phoenix-harness`): real deployed Phoenix programs (hash-locked) + the Guard in LiteSVM behind a loopback API; 11 acceptance tests pass (success, second leg fails, Guard rejects, 17 tamper cases, signers, duplicate intent, isolation). Evidence in `sandbox/evidence/`.
+- [x] 🧪 Demo-only server relay `/versus/sandbox/*` (off unless `VERSUS_SANDBOX_ENABLED=true`, fails closed with 503); 8 tests.
+- [x] 🧪 Versus screen (Perps → Versus) in internal demo builds only, with the TEST FUNDS · LOCAL VM banner, one demo approval and a receipt viewer. Not run on a phone yet.
+- [ ] ⏳ Not done: Seeker device run and recording; mainnet capability spike; audit; Versus Live (stays off). See docs/VERSUS.md.
