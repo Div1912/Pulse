@@ -91,12 +91,14 @@ export async function sendFcm(args: {
   if (!acc) return 'not_configured'
   try {
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${acc.project_id}/messages:send`, {
-      // Data-only on purpose: expo-notifications then builds the notification itself, with the action buttons of
-      // `categoryId` (Sell half / Sell all, Buy $20) and `body` as the tap data. A `notification` payload would be shown
-      // by Android directly, without buttons and without the tap data.
+      // Action notifications (with `categoryId`) stay data-only so expo-notifications builds the buttons locally.
+      // Plain alerts (test push, onboarding confirmation, morning summary, Trade Lens outcome) include a `notification`
+      // block on the `alerts` channel so Android shows them reliably in both foreground and background.
       body: JSON.stringify({
         message: {
-          android: { priority: 'HIGH' },
+          android: args.categoryId
+            ? { priority: 'HIGH' }
+            : { notification: { channel_id: 'alerts' }, priority: 'HIGH' },
           data: {
             body: JSON.stringify(args.data ?? {}),
             channelId: 'alerts',
@@ -104,6 +106,7 @@ export async function sendFcm(args: {
             title: args.title,
             ...(args.categoryId ? { categoryId: args.categoryId } : {}),
           },
+          ...(args.categoryId ? {} : { notification: { body: args.body, title: args.title } }),
           token: args.token,
         },
       }),

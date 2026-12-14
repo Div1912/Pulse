@@ -76,8 +76,17 @@ describe('sendPush via Firebase', () => {
       data: { body: '{"mint":"M"}', categoryId: 'held_drop', channelId: 'alerts', message: 'b', title: 't' },
       token: FCM_TOKEN,
     })
-    // No `notification` payload, or Android would show it without the action buttons.
+    // No `notification` payload for action alerts, or Android would show it without the action buttons.
     expect(message).not.toHaveProperty('notification')
+
+    const [, plainInit] = fetchMock.mock.calls[2] as [string, { body: string }]
+    const plainMessage = (JSON.parse(plainInit.body) as { message: Record<string, unknown> }).message
+    expect(plainMessage).toEqual({
+      android: { notification: { channel_id: 'alerts' }, priority: 'HIGH' },
+      data: { body: '{}', channelId: 'alerts', message: 'b2', title: 't2' },
+      notification: { body: 'b2', title: 't2' },
+      token: FCM_TOKEN,
+    })
     expect(forget).not.toHaveBeenCalled()
   })
 

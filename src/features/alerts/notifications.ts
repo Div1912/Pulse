@@ -1,5 +1,7 @@
 import {
+  addNotificationReceivedListener,
   addNotificationResponseReceivedListener,
+  scheduleNotificationAsync,
   setNotificationCategoryAsync,
   setNotificationHandler,
 } from 'expo-notifications'
@@ -34,6 +36,24 @@ export function useNotificationTap() {
       { buttonTitle: 'Buy $20', identifier: BUY_20, options: { opensAppToForeground: true } },
     ]).catch(() => undefined)
 
+    // expo-notifications drops data-only FCM pushes (`remoteMessage.notification == null`) while the app is open.
+    // Re-present them on the `alerts` channel so foreground banners and the shade always show.
+    const received = addNotificationReceivedListener((notification) => {
+      const { content, trigger } = notification.request
+      if (!trigger || !('type' in trigger) || trigger.type !== 'push') return
+      if (trigger.remoteMessage?.notification != null) return
+      void scheduleNotificationAsync({
+        content: {
+          body: content.body ?? undefined,
+          categoryIdentifier: content.categoryIdentifier ?? undefined,
+          data: content.data,
+          sound: true,
+          title: content.title ?? undefined,
+        },
+        trigger: { channelId: 'alerts' },
+      }).catch(() => undefined)
+    })
+
     const subscription = addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as
         { mint?: unknown; route?: unknown; screen?: unknown; symbol?: unknown } | undefined
@@ -48,6 +68,9 @@ export function useNotificationTap() {
       else if (action === SELL_ALL) router.push(ROUTES.sell(data.mint, symbol, 100))
       else router.push(ROUTES.token(data.mint))
     })
-    return () => subscription.remove()
+    return () => {
+      received.remove()
+      subscription.remove()
+    }
   }, [router])
 }
