@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking'
 import { useGlobalSearchParams, useRouter } from 'expo-router'
 import { atom } from 'nanostores'
 import { useEffect, useRef } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 
 import { finishSignIn } from '@/features/auth/finish-sign-in'
 import { googleSession } from '@/features/google/google-api'
@@ -21,6 +21,7 @@ import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
 import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
 import { colors, text } from '@/shared/tokens'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 /** What went wrong in the last Google sign-in, shown by the screen the person lands on. */
@@ -133,7 +134,7 @@ export function OnboardingFeatureAuthCallback() {
   return (
     <Screen>
       <View style={{ alignItems: 'center', flex: 1, gap: 14, justifyContent: 'center' }}>
-        <ActivityIndicator color={colors.accent} size="large" />
+        <PulseLoader color={colors.accent} size="large" />
         <Text style={[text.body, { color: colors.textMuted }]}>Signing you in…</Text>
       </View>
     </Screen>

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { ArrowDown, ArrowUp } from 'lucide-react-native'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
+import { Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { usePredict, useCountdown, usePredictCandles } from '@/features/predict/data-access/use-predict'
@@ -19,6 +19,7 @@ import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GLASS_EDGE, glass, GlassFill } from '@/shared/ui/glass'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 const TIMEFRAMES: readonly Choice<PredictTf>[] = [
@@ -113,7 +114,9 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
         </View>
 
         {state.isPending ? (
-          <ActivityIndicator color={colors.accent} />
+          <View style={{ alignItems: 'center', paddingVertical: 16 }}>
+            <PulseLoader color={colors.accent} />
+          </View>
         ) : state.isError || !data ? (
           <View style={{ alignItems: 'center', gap: 8 }}>
             <Text style={[text.bodyStrong, { color: colors.text }]}>{"Couldn't load this token"}</Text>

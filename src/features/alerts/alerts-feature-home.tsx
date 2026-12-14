@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
 import { BellRing, ShieldCheck } from 'lucide-react-native'
-import { ActivityIndicator, Alert, Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
 import { AlertRow } from '@/features/alerts/ui/alerts-ui-row'
@@ -11,6 +11,8 @@ import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { glass, GlassSurface } from '@/shared/ui/glass'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
 
 /** T5 Alerts inbox: frosted notification cards with glowing status indicators. */
@@ -83,7 +85,7 @@ export function AlertsFeatureHome() {
         </Centered>
       ) : query.isPending ? (
         <Centered>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </Centered>
       ) : query.isError || !data ? (
         <Centered>
@@ -121,44 +123,45 @@ export function AlertsFeatureHome() {
           </GlassSurface>
         </View>
       ) : (
-        <FlashList
-          contentContainerStyle={{ paddingBottom: 112, paddingTop: 6 }}
-          data={data.alerts}
-          keyExtractor={(item) => item.id}
-          ListEmptyComponent={
-            <GlassSurface radius={24} style={{ gap: 6, marginTop: 24, padding: 24 }}>
-              <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>All clear this week</Text>
-              <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-                We monitor your holdings every minute and surface unusual drops, liquidity pulls, or smart-wallet buys
-                here.
+        <PulseRefresh onRefresh={() => void query.refetch()} refreshing={query.isRefetching}>
+          <FlashList
+            contentContainerStyle={{ paddingBottom: 112, paddingTop: 6 }}
+            data={data.alerts}
+            keyExtractor={(item) => item.id}
+            ListEmptyComponent={
+              <GlassSurface radius={24} style={{ gap: 6, marginTop: 24, padding: 24 }}>
+                <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>All clear this week</Text>
+                <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+                  We monitor your holdings every minute and surface unusual drops, liquidity pulls, or smart-wallet buys
+                  here.
+                </Text>
+              </GlassSurface>
+            }
+            ListFooterComponent={
+              <Text style={[text.micro, { color: colors.textFaint, paddingTop: 14, textAlign: 'center' }]}>
+                Data by CoinGecko
               </Text>
-            </GlassSurface>
-          }
-          ListFooterComponent={
-            <Text style={[text.micro, { color: colors.textFaint, paddingTop: 14, textAlign: 'center' }]}>
-              Data by CoinGecko
-            </Text>
-          }
-          onRefresh={() => void query.refetch()}
-          refreshing={query.isRefetching}
-          renderItem={({ item }) => (
-            <AlertRow
-              alert={item}
-              onBuy={() => router.push(ROUTES.review(item.mint, item.symbol, 20))}
-              onPress={() =>
-                router.push(
-                  item.type === 'morning_summary'
-                    ? ROUTES.portfolio
-                    : item.type === 'perp_funding'
-                      ? ROUTES.perps
-                      : ROUTES.token(item.mint),
-                )
-              }
-              onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}
-            />
-          )}
-          showsVerticalScrollIndicator={false}
-        />
+            }
+            renderItem={({ item }) => (
+              <AlertRow
+                alert={item}
+                onBuy={() => router.push(ROUTES.review(item.mint, item.symbol, 20))}
+                onPress={() =>
+                  router.push(
+                    item.type === 'morning_summary'
+                      ? ROUTES.portfolio
+                      : item.type === 'perp_funding'
+                        ? ROUTES.perps
+                        : ROUTES.token(item.mint),
+                  )
+                }
+                onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}
+              />
+            )}
+            renderScrollComponent={renderPulseRefreshScroll}
+            showsVerticalScrollIndicator={false}
+          />
+        </PulseRefresh>
       )}
     </Screen>
   )

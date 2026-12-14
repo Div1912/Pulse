@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { AlertTriangle, Check, ChevronDown, ScanLine, X } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Linking, ScrollView, Text, TextInput, View } from 'react-native'
+import { Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
@@ -24,6 +24,7 @@ import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { Avatar } from '@/shared/ui/avatar'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
@@ -383,7 +384,7 @@ export function SendFeature() {
             ]}
             value={to}
           />
-          {target && lookup.isFetching ? <ActivityIndicator color={colors.textMuted} /> : null}
+          {target && lookup.isFetching ? <PulseLoader color={colors.textMuted} size="small" /> : null}
           {resolvedName && lookup.data ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
               <Avatar name={lookup.data.handle} size={32} />

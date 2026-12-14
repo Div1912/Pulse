@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { ChevronRight } from 'lucide-react-native'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
@@ -13,6 +13,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -91,7 +92,9 @@ export function PredictFeatureHub() {
 
         <Section title="Hot to call">
           {feed.isPending ? (
-            <ActivityIndicator color={colors.accent} />
+            <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+              <PulseLoader color={colors.accent} />
+            </View>
           ) : hot.length === 0 ? (
             <Text style={[text.body, { color: colors.textMuted }]}>
               {feed.isError ? "Couldn't load tokens right now." : 'No trending token has enough liquidity right now.'}
@@ -113,7 +116,9 @@ export function PredictFeatureHub() {
           {!wallet ? (
             <Text style={[text.body, { color: colors.textMuted }]}>Your results will show up here.</Text>
           ) : me.isPending ? (
-            <ActivityIndicator color={colors.accent} />
+            <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+              <PulseLoader color={colors.accent} />
+            </View>
           ) : (stats?.recent.length ?? 0) === 0 ? (
             <Text style={[text.body, { color: colors.textMuted }]}>
               No calls yet. Pick a token above and call the next candle.

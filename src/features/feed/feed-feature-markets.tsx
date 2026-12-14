@@ -3,7 +3,7 @@ import { useStore } from '@nanostores/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Compass, Flame, Search, TrendingDown, TrendingUp, X } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Text, TextInput, View } from 'react-native'
+import { Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
@@ -21,6 +21,8 @@ import { TextButton } from '@/shared/ui/button'
 import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -164,7 +166,7 @@ export function FeedFeatureMarkets() {
       <View style={{ flex: 1 }}>
         {(searching ? search.waiting && cards.length === 0 : feed.isPending) ? (
           <Centered>
-            <ActivityIndicator color={colors.accent} />
+            <PulseLoader color={colors.accent} />
           </Centered>
         ) : !searching && feed.isError && cards.length === 0 ? (
           <Centered>
@@ -190,60 +192,63 @@ export function FeedFeatureMarkets() {
             </Text>
           </Centered>
         ) : (
-          <FlashList
-            contentContainerStyle={{ paddingBottom: 112, paddingTop: 4 }}
-            data={cards}
-            keyExtractor={(card) => card.mint}
-            ListHeaderComponent={
-              <View style={{ gap: 10, paddingBottom: 8 }}>
-                {!searching && tab === 'smart' ? (
-                  <TextButton
-                    label="See the wallets, ranked by profit"
-                    onPress={() => router.push(ROUTES.smartMoney)}
-                    style={{ alignSelf: 'flex-start' }}
-                  />
-                ) : null}
-                {movers ? (
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <MoverCard badgeLabel="1H LEADER" card={movers.gainer} kind="gainer" onPress={openToken} />
-                    <MoverCard
-                      badgeLabel={(movers.loser.change1hPct ?? 0) < 0 ? '1H DIP' : 'RUNNER-UP'}
-                      card={movers.loser}
-                      kind={(movers.loser.change1hPct ?? 0) < 0 ? 'loser' : 'gainer'}
-                      onPress={openToken}
+          <PulseRefresh onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching}>
+            <FlashList
+              contentContainerStyle={{ paddingBottom: 112, paddingTop: 4 }}
+              data={cards}
+              keyExtractor={(card) => card.mint}
+              ListHeaderComponent={
+                <View style={{ gap: 10, paddingBottom: 8 }}>
+                  {!searching && tab === 'smart' ? (
+                    <TextButton
+                      label="See the wallets, ranked by profit"
+                      onPress={() => router.push(ROUTES.smartMoney)}
+                      style={{ alignSelf: 'flex-start' }}
                     />
+                  ) : null}
+                  {movers ? (
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <MoverCard badgeLabel="1H LEADER" card={movers.gainer} kind="gainer" onPress={openToken} />
+                      <MoverCard
+                        badgeLabel={(movers.loser.change1hPct ?? 0) < 0 ? '1H DIP' : 'RUNNER-UP'}
+                        card={movers.loser}
+                        kind={(movers.loser.change1hPct ?? 0) < 0 ? 'loser' : 'gainer'}
+                        onPress={openToken}
+                      />
+                    </View>
+                  ) : null}
+                  <View
+                    style={{
+                      alignItems: 'center',
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 4,
+                    }}
+                  >
+                    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                      <Flame color={colors.violet} size={13} />
+                      <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>
+                        {searching ? 'SEARCH RESULTS' : 'LIVE TOKENS'}
+                      </Text>
+                    </View>
+                    <Text style={[text.micro, { color: colors.textFaint, letterSpacing: 0.6 }]}>PRICE · 1H MOVE</Text>
                   </View>
-                ) : null}
-                <View
-                  style={{
-                    alignItems: 'center',
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    paddingHorizontal: 4,
-                  }}
-                >
-                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                    <Flame color={colors.violet} size={13} />
-                    <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>
-                      {searching ? 'SEARCH RESULTS' : 'LIVE TOKENS'}
-                    </Text>
-                  </View>
-                  <Text style={[text.micro, { color: colors.textFaint, letterSpacing: 0.6 }]}>PRICE · 1H MOVE</Text>
                 </View>
-              </View>
-            }
-            ListFooterComponent={
-              <Text style={[text.micro, { color: colors.textFaint, paddingTop: 12, textAlign: 'center' }]}>
-                Data by CoinGecko
-                {updated ? ` · updated ${updated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
-              </Text>
-            }
-            keyboardShouldPersistTaps="handled"
-            onRefresh={() => void feed.refetch()}
-            refreshing={feed.isRefetching}
-            renderItem={({ index, item }) => <FeedRow card={item} index={index} onPress={openToken} />}
-            showsVerticalScrollIndicator={false}
-          />
+              }
+              ListFooterComponent={
+                <Text style={[text.micro, { color: colors.textFaint, paddingTop: 12, textAlign: 'center' }]}>
+                  Data by CoinGecko
+                  {updated
+                    ? ` · updated ${updated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : ''}
+                </Text>
+              }
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ index, item }) => <FeedRow card={item} index={index} onPress={openToken} />}
+              renderScrollComponent={renderPulseRefreshScroll}
+              showsVerticalScrollIndicator={false}
+            />
+          </PulseRefresh>
         )}
       </View>
     </Screen>

@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, fonts, TAB_BAR_HEIGHT } from '@/shared/tokens'
+import { ButtonFrostCap, FrostSnowfall } from '@/shared/ui/frost-snow'
 import { glass, GlassCluster, GlassFill, hasNativeLiquidGlass, Sheen } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
@@ -11,9 +12,11 @@ import { AppPressable } from '@/shared/ui/pressable'
  * scale transform never overwrites the angle), keeping parallel inner seams and upright text/icons.
  */
 export function FloatingActions({
+  frost = false,
   primary,
   secondary,
 }: {
+  frost?: boolean
   primary: { icon?: React.ReactNode; label: string; onPress: () => void }
   secondary: { icon?: React.ReactNode; label: string; onPress: () => void }
 }) {
@@ -33,6 +36,7 @@ export function FloatingActions({
         right: 10,
       }}
     >
+      {frost ? <FrostSnowfall /> : null}
       <AppPressable
         accessibilityLabel={secondary.label}
         onPress={secondary.onPress}
@@ -77,6 +81,7 @@ export function FloatingActions({
             <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 15.5 }}>{secondary.label}</Text>
           </View>
         </View>
+        {frost ? <ButtonFrostCap holly side="left" /> : null}
       </AppPressable>
 
       <AppPressable
@@ -111,6 +116,7 @@ export function FloatingActions({
             <Text style={{ color: colors.accentInk, fontFamily: fonts.bold, fontSize: 15.5 }}>{primary.label}</Text>
           </View>
         </View>
+        {frost ? <ButtonFrostCap side="right" /> : null}
       </AppPressable>
     </GlassCluster>
   )

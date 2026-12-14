@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Linking, Text, TextInput, View } from 'react-native'
+import { Alert, FlatList, Linking, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
@@ -31,6 +31,7 @@ import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
@@ -247,8 +248,8 @@ export function PerpsFeature() {
           ))}
         </GroupCard>
       ) : account.isPending ? (
-        <GroupCard>
-          <ActivityIndicator color={colors.accent} />
+        <GroupCard style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }}>
+          <PulseLoader color={colors.accent} />
         </GroupCard>
       ) : account.isError ? (
         <GroupCard style={{ gap: 6 }}>
@@ -440,7 +441,9 @@ export function PerpsFeature() {
         keyExtractor={(m) => m.symbol}
         ListEmptyComponent={
           markets.isPending ? (
-            <ActivityIndicator color={colors.accent} />
+            <View style={{ alignItems: 'center', paddingVertical: 24 }}>
+              <PulseLoader color={colors.accent} />
+            </View>
           ) : (
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
               {markets.error instanceof ApiError ? markets.error.message : 'No Phoenix markets right now.'}

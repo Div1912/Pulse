@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { api, ApiError } from '@/shared/api/client'
 import type { ExploreItem, ExploreResponse } from '@/shared/api/types'
@@ -24,6 +24,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, fonts, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 const ICON: Record<ExploreItem['id'], LucideIcon> = {
@@ -68,7 +69,7 @@ export function ExploreFeature() {
       </View>
       {query.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </View>
       ) : query.isError ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>

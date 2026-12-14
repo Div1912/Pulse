@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
+import { Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFollows, useSmartMoney } from '@/features/smart/data-access/use-smart-money'
@@ -13,6 +13,7 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 /** T3 content, shared by the Smart Money tab and Discover's "Smart money" tab (D-22). */
@@ -39,7 +40,7 @@ export function SmartMoneyContent() {
   if (smart.isPending) {
     return (
       <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
-        <ActivityIndicator color={colors.accent} />
+        <PulseLoader color={colors.accent} />
         <Text style={[text.caption, { color: colors.textMuted }]}>Finding top wallets…</Text>
       </View>
     )

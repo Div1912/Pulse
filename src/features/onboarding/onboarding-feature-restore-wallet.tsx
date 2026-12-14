@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { Redirect, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 
 import { finishSignIn } from '@/features/auth/finish-sign-in'
 import { afterSignIn } from '@/features/auth/next-step'
@@ -19,6 +19,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 /** Back on a new phone: Google finds the saved wallet, the passphrase opens it, and it is signed in right here. */
@@ -91,7 +92,7 @@ export function OnboardingFeatureRestoreWallet() {
       </View>
       <View style={{ flex: 1, gap: 20, paddingTop: 16 }}>
         <Text style={[text.titleXl, { color: colors.text }]}>Restore your wallet</Text>
-        {!found && !message ? <ActivityIndicator color={colors.accent} /> : null}
+        {!found && !message ? <PulseLoader color={colors.accent} /> : null}
         {found && !found.hasBackup ? (
           <View style={{ gap: 16 }}>
             <Text style={[text.body, { color: colors.textMuted, fontSize: 16, lineHeight: 22 }]}>

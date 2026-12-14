@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { useChart, useToken } from '@/features/token/data-access/use-token'
 import { TokenBuy } from '@/features/token/ui/token-ui-buy'
@@ -17,6 +17,7 @@ import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
 import { GlassSurface } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -63,7 +64,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
 
       {token.isPending ? (
         <Centered>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </Centered>
       ) : token.isError || !token.data ? (
         <Centered>

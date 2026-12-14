@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
-import { ActivityIndicator, FlatList, Linking, RefreshControl, Text, View } from 'react-native'
+import { FlatList, Linking, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { api, ApiError } from '@/shared/api/client'
@@ -12,6 +12,8 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
 import { useMoney } from '@/shared/use-money'
 
@@ -149,7 +151,7 @@ export function ShadowFeature() {
         </View>
       ) : query.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </View>
       ) : query.isError ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
@@ -160,45 +162,41 @@ export function ShadowFeature() {
           <TextButton label="Try again" onPress={() => void query.refetch()} />
         </View>
       ) : (
-        <FlatList
-          contentContainerStyle={{ paddingBottom: 24 }}
-          data={data?.reports ?? []}
-          keyExtractor={(r) => r.id}
-          ListEmptyComponent={
-            <Text style={[text.body, { color: colors.textMuted, paddingTop: 24, textAlign: 'center' }]}>
-              Make a buy or sell in Pulse. About 17 minutes later its Shadow report shows up here.
-            </Text>
-          }
-          ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }}>
-              <Text style={[text.body, { color: colors.textMuted }]}>
-                After each real swap, Pulse estimates the same trade two other ways from Jupiter quotes and CoinGecko
-                candles. These are estimates, not fills: a quote is not a trade, and a candle passing a price does not
-                prove an order there would have filled. Nothing extra is traded.
+        <PulseRefresh onRefresh={() => void query.refetch()} refreshing={query.isRefetching}>
+          <FlatList
+            contentContainerStyle={{ paddingBottom: 24 }}
+            data={data?.reports ?? []}
+            keyExtractor={(r) => r.id}
+            ListEmptyComponent={
+              <Text style={[text.body, { color: colors.textMuted, paddingTop: 24, textAlign: 'center' }]}>
+                Make a buy or sell in Pulse. About 17 minutes later its Shadow report shows up here.
               </Text>
-              {advice ? (
-                <GroupCard style={{ gap: 6 }}>
-                  <Text style={[text.label, { color: colors.text }]}>Your pattern</Text>
-                  <Text style={[text.body, { color: colors.text }]}>{advice}</Text>
-                  {data?.limitFillPct !== null && data?.limitFillPct !== undefined ? (
-                    <Text style={[text.caption, { color: colors.textMuted }]}>
-                      {`The price traded through the limit on ${Math.round(data.limitFillPct)}% of your trades (a fill was possible, not confirmed).`}
-                    </Text>
-                  ) : null}
-                </GroupCard>
-              ) : null}
-            </View>
-          }
-          refreshControl={
-            <RefreshControl
-              onRefresh={() => void query.refetch()}
-              refreshing={query.isRefetching}
-              tintColor={colors.accent}
-            />
-          }
-          renderItem={({ item }) => <ReportCard r={item} />}
-          showsVerticalScrollIndicator={false}
-        />
+            }
+            ListHeaderComponent={
+              <View style={{ gap: 12, marginBottom: 12 }}>
+                <Text style={[text.body, { color: colors.textMuted }]}>
+                  After each real swap, Pulse estimates the same trade two other ways from Jupiter quotes and CoinGecko
+                  candles. These are estimates, not fills: a quote is not a trade, and a candle passing a price does not
+                  prove an order there would have filled. Nothing extra is traded.
+                </Text>
+                {advice ? (
+                  <GroupCard style={{ gap: 6 }}>
+                    <Text style={[text.label, { color: colors.text }]}>Your pattern</Text>
+                    <Text style={[text.body, { color: colors.text }]}>{advice}</Text>
+                    {data?.limitFillPct !== null && data?.limitFillPct !== undefined ? (
+                      <Text style={[text.caption, { color: colors.textMuted }]}>
+                        {`The price traded through the limit on ${Math.round(data.limitFillPct)}% of your trades (a fill was possible, not confirmed).`}
+                      </Text>
+                    ) : null}
+                  </GroupCard>
+                ) : null}
+              </View>
+            }
+            renderItem={({ item }) => <ReportCard r={item} />}
+            renderScrollComponent={renderPulseRefreshScroll}
+            showsVerticalScrollIndicator={false}
+          />
+        </PulseRefresh>
       )}
       <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
         Prices by Jupiter and CoinGecko. Past trades only; not a promise of savings.

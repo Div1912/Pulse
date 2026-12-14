@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
-import { ActivityIndicator, FlatList, Linking, RefreshControl, Text, View } from 'react-native'
+import { FlatList, Linking, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { formatPerpPrice } from '@/features/perps/perp-format'
@@ -14,6 +14,8 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { TextButton } from '@/shared/ui/button'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
 import { useMoney } from '@/shared/use-money'
 
@@ -113,54 +115,52 @@ export function PerpShadowFeature() {
         </AppPressable>
       </View>
       {query.isPending ? (
-        <ActivityIndicator color={colors.accent} />
+        <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+          <PulseLoader color={colors.accent} />
+        </View>
       ) : query.isError ? (
         <Text style={[text.body, { color: colors.textMuted }]}>
           {query.error instanceof ApiError ? query.error.message : 'Couldn’t load Shadow Trade.'}
         </Text>
       ) : (
-        <FlatList
-          data={d?.reports ?? []}
-          keyExtractor={(r) => r.id}
-          ListEmptyComponent={
-            <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-              Place a perp market order. Its report fills in over the next 6 minutes.
-            </Text>
-          }
-          ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>
-                Each order against three other ways to fill it, on Phoenix’s recorded book and trades.
+        <PulseRefresh onRefresh={() => void query.refetch()} refreshing={query.isRefetching}>
+          <FlatList
+            data={d?.reports ?? []}
+            keyExtractor={(r) => r.id}
+            ListEmptyComponent={
+              <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
+                Place a perp market order. Its report fills in over the next 6 minutes.
               </Text>
-              {d ? (
-                <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 6, padding: 16 }}>
-                  <Text style={[text.label, { color: colors.text }]}>Your pattern</Text>
-                  <Text style={[text.body, { color: colors.text }]}>
-                    {d.method && d.medianSavingUsd !== null && d.rangeUsd
-                      ? `${METHOD[d.method]} would have saved a median ${usd(d.medianSavingUsd)} per trade over your ${d.verified} verified trades (90% range ${usd(d.rangeUsd[0])} to ${usd(d.rangeUsd[1])}). Past trades only; not a promise.`
-                      : d.verified < d.needed
-                        ? `${d.verified} of ${d.needed} verified trades. Advice starts at ${d.needed}.`
-                        : (d.reason ?? 'No clear winner yet.')}
-                  </Text>
-                  {d.makerFullPct !== null ? (
-                    <Text style={[text.caption, { color: colors.textMuted }]}>
-                      {`Maker-first would have filled in full on ${Math.round(d.makerFullPct)}% of these trades.`}
+            }
+            ListHeaderComponent={
+              <View style={{ gap: 12, marginBottom: 12 }}>
+                <Text style={[text.caption, { color: colors.textMuted }]}>
+                  Each order against three other ways to fill it, on Phoenix’s recorded book and trades.
+                </Text>
+                {d ? (
+                  <View style={{ backgroundColor: colors.surface, borderRadius: radius.group, gap: 6, padding: 16 }}>
+                    <Text style={[text.label, { color: colors.text }]}>Your pattern</Text>
+                    <Text style={[text.body, { color: colors.text }]}>
+                      {d.method && d.medianSavingUsd !== null && d.rangeUsd
+                        ? `${METHOD[d.method]} would have saved a median ${usd(d.medianSavingUsd)} per trade over your ${d.verified} verified trades (90% range ${usd(d.rangeUsd[0])} to ${usd(d.rangeUsd[1])}). Past trades only; not a promise.`
+                        : d.verified < d.needed
+                          ? `${d.verified} of ${d.needed} verified trades. Advice starts at ${d.needed}.`
+                          : (d.reason ?? 'No clear winner yet.')}
                     </Text>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          }
-          refreshControl={
-            <RefreshControl
-              onRefresh={() => void query.refetch()}
-              refreshing={query.isRefetching}
-              tintColor={colors.accent}
-            />
-          }
-          renderItem={({ item }) => <ReportCard r={item} />}
-          showsVerticalScrollIndicator={false}
-        />
+                    {d.makerFullPct !== null ? (
+                      <Text style={[text.caption, { color: colors.textMuted }]}>
+                        {`Maker-first would have filled in full on ${Math.round(d.makerFullPct)}% of these trades.`}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            }
+            renderItem={({ item }) => <ReportCard r={item} />}
+            renderScrollComponent={renderPulseRefreshScroll}
+            showsVerticalScrollIndicator={false}
+          />
+        </PulseRefresh>
       )}
     </Screen>
   )

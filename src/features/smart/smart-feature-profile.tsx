@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
+import { Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFollows, useWalletProfile } from '@/features/smart/data-access/use-smart-money'
@@ -14,6 +14,7 @@ import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
@@ -72,7 +73,7 @@ export function SmartFeatureProfile({ address }: { address: string }) {
 
       {profile.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
           <Text style={[text.caption, { color: colors.textMuted }]}>Loading wallet…</Text>
         </View>
       ) : profile.isError || !data ? (

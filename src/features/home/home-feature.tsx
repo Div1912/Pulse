@@ -36,6 +36,7 @@ import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { RibbonWave } from '@/shared/ui/ribbon-wave'
 import { Screen } from '@/shared/ui/screen'
 import { SparkMini } from '@/shared/ui/spark-mini'
@@ -209,6 +210,7 @@ export function HomeFeature() {
     <Screen
       floating={
         <FloatingActions
+          frost
           primary={{
             icon: <Send color={colors.accentInk} size={17} strokeWidth={2.1} />,
             label: 'Send',
@@ -248,7 +250,8 @@ export function HomeFeature() {
                   Trade Solana with clarity
                 </Text>
                 <Text style={[text.body, { color: colors.textMuted }]}>
-                  Sign up or sign in to set up your wallet for live holdings, risk checks and instant exits. Pulse never holds your keys.
+                  Sign up or sign in to set up your wallet for live holdings, risk checks and instant exits. Pulse never
+                  holds your keys.
                 </Text>
                 <View style={{ gap: 8, paddingTop: 4 }}>
                   <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
@@ -435,10 +438,14 @@ export function HomeFeature() {
                     symbol={c.symbol}
                   />
                 ))
-            ) : (
+            ) : feed.isError ? (
               <Text style={[text.body, { color: colors.textMuted, paddingVertical: 20, textAlign: 'center' }]}>
-                {feed.isError ? 'Could not load tokens.' : 'Loading…'}
+                Could not load tokens.
               </Text>
+            ) : (
+              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                <PulseLoader color={colors.accent} />
+              </View>
             )}
             <View style={{ paddingTop: 6 }}>
               <TextButton

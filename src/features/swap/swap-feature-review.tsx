@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import { Check, ChevronDown, X } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { createJupiterOrder } from '@/features/exits/data-access/jupiter-orders'
@@ -24,6 +24,7 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 type Phase =
@@ -365,7 +366,7 @@ export function SwapFeatureReview(props: ReviewProps) {
         </Centered>
       ) : order.isFetching && !data ? (
         <Centered>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
           <Text style={[text.body, { color: colors.textMuted }]}>Getting the best price…</Text>
         </Centered>
       ) : order.isError || !data ? (

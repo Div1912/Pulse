@@ -12,7 +12,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { ActivityIndicator, Linking, RefreshControl, SectionList, Text, View } from 'react-native'
+import { Linking, SectionList, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { api, ApiError } from '@/shared/api/client'
@@ -22,6 +22,8 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
+import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
 import { useMoney } from '@/shared/use-money'
 
@@ -93,7 +95,7 @@ export function HistoryFeature() {
         </View>
       ) : query.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </View>
       ) : query.isError ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
@@ -104,96 +106,92 @@ export function HistoryFeature() {
           <TextButton label="Try again" onPress={() => void query.refetch()} />
         </View>
       ) : (
-        <SectionList
-          contentContainerStyle={{ paddingBottom: 24 }}
-          keyExtractor={(i) => i.id}
-          ListEmptyComponent={
-            <Text style={[text.body, { color: colors.textMuted, paddingTop: 40, textAlign: 'center' }]}>
-              Nothing yet. Swaps, sends and payments show up here.
-            </Text>
-          }
-          ListFooterComponent={
-            <View style={{ gap: 6, paddingTop: 16 }}>
-              {query.data.chainMissing ? (
-                <Text style={[text.caption, { color: colors.riskyFg, textAlign: 'center' }]}>
-                  Other wallet activity could not be read right now.
-                </Text>
-              ) : null}
-              <TextButton label="Shadow Swap: what your trades cost" onPress={() => router.push(ROUTES.shadow)} />
-              {session ? (
-                <TextButton
-                  label="See everything on Solscan"
-                  onPress={() => void Linking.openURL(`https://solscan.io/account/${session.user.wallet}`)}
-                />
-              ) : null}
-            </View>
-          }
-          refreshControl={
-            <RefreshControl
-              onRefresh={() => void query.refetch()}
-              refreshing={query.isRefetching}
-              tintColor={colors.accent}
-            />
-          }
-          renderItem={({ item }) => {
-            const Icon = item.ok ? ICON[item.kind] : CircleAlert
-            const incoming = item.kind === 'received' || item.kind === 'sell'
-            return (
-              <AppPressable
-                accessibilityLabel={item.title}
-                disabled={!item.signature}
-                onPress={() => item.signature && void Linking.openURL(`https://solscan.io/tx/${item.signature}`)}
-                style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 64, paddingVertical: 8 }}
-              >
-                <View
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: item.ok ? colors.surface2 : colors.dangerBg,
-                    borderRadius: 22,
-                    height: 44,
-                    justifyContent: 'center',
-                    width: 44,
-                  }}
-                >
-                  <Icon color={item.ok ? colors.text : colors.dangerFg} size={20} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
-                    {item.title}
-                  </Text>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>
-                    {new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    {item.signature ? ` · ${shortAddress(item.signature, 4, 4)}` : ''}
-                  </Text>
-                </View>
-                {item.usd !== null ? (
-                  <Text style={[text.bodyStrong, tabular, { color: incoming ? colors.up : colors.text }]}>
-                    {incoming ? '+' : '−'}
-                    {money(Math.abs(item.usd))}
+        <PulseRefresh onRefresh={() => void query.refetch()} refreshing={query.isRefetching}>
+          <SectionList
+            contentContainerStyle={{ paddingBottom: 24 }}
+            keyExtractor={(i) => i.id}
+            ListEmptyComponent={
+              <Text style={[text.body, { color: colors.textMuted, paddingTop: 40, textAlign: 'center' }]}>
+                Nothing yet. Swaps, sends and payments show up here.
+              </Text>
+            }
+            ListFooterComponent={
+              <View style={{ gap: 6, paddingTop: 16 }}>
+                {query.data.chainMissing ? (
+                  <Text style={[text.caption, { color: colors.riskyFg, textAlign: 'center' }]}>
+                    Other wallet activity could not be read right now.
                   </Text>
                 ) : null}
-              </AppPressable>
-            )
-          }}
-          renderSectionHeader={({ section }) => (
-            <View style={{ backgroundColor: colors.bg, paddingBottom: 4, paddingTop: 14 }}>
-              <View
-                style={{
-                  alignSelf: 'flex-start',
-                  backgroundColor: colors.surface,
-                  borderRadius: radius.pill,
-                  paddingHorizontal: 12,
-                  paddingVertical: 4,
-                }}
-              >
-                <Text style={[text.label, { color: colors.textMuted }]}>{section.title}</Text>
+                <TextButton label="Shadow Swap: what your trades cost" onPress={() => router.push(ROUTES.shadow)} />
+                {session ? (
+                  <TextButton
+                    label="See everything on Solscan"
+                    onPress={() => void Linking.openURL(`https://solscan.io/account/${session.user.wallet}`)}
+                  />
+                ) : null}
               </View>
-            </View>
-          )}
-          sections={sections(query.data.items)}
-          showsVerticalScrollIndicator={false}
-          stickySectionHeadersEnabled
-        />
+            }
+            renderItem={({ item }) => {
+              const Icon = item.ok ? ICON[item.kind] : CircleAlert
+              const incoming = item.kind === 'received' || item.kind === 'sell'
+              return (
+                <AppPressable
+                  accessibilityLabel={item.title}
+                  disabled={!item.signature}
+                  onPress={() => item.signature && void Linking.openURL(`https://solscan.io/tx/${item.signature}`)}
+                  style={{ alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 64, paddingVertical: 8 }}
+                >
+                  <View
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: item.ok ? colors.surface2 : colors.dangerBg,
+                      borderRadius: 22,
+                      height: 44,
+                      justifyContent: 'center',
+                      width: 44,
+                    }}
+                  >
+                    <Icon color={item.ok ? colors.text : colors.dangerFg} size={20} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
+                      {item.title}
+                    </Text>
+                    <Text style={[text.caption, { color: colors.textMuted }]}>
+                      {new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {item.signature ? ` · ${shortAddress(item.signature, 4, 4)}` : ''}
+                    </Text>
+                  </View>
+                  {item.usd !== null ? (
+                    <Text style={[text.bodyStrong, tabular, { color: incoming ? colors.up : colors.text }]}>
+                      {incoming ? '+' : '−'}
+                      {money(Math.abs(item.usd))}
+                    </Text>
+                  ) : null}
+                </AppPressable>
+              )
+            }}
+            renderSectionHeader={({ section }) => (
+              <View style={{ backgroundColor: colors.bg, paddingBottom: 4, paddingTop: 14 }}>
+                <View
+                  style={{
+                    alignSelf: 'flex-start',
+                    backgroundColor: colors.surface,
+                    borderRadius: radius.pill,
+                    paddingHorizontal: 12,
+                    paddingVertical: 4,
+                  }}
+                >
+                  <Text style={[text.label, { color: colors.textMuted }]}>{section.title}</Text>
+                </View>
+              </View>
+            )}
+            renderScrollComponent={renderPulseRefreshScroll}
+            sections={sections(query.data.items)}
+            showsVerticalScrollIndicator={false}
+            stickySectionHeadersEnabled
+          />
+        </PulseRefresh>
       )}
     </Screen>
   )

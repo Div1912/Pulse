@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 
 import { useLeaderboard } from '@/features/predict/data-access/use-predict'
 import { ApiError } from '@/shared/api/client'
@@ -12,6 +12,7 @@ import { colors, radius, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' })
@@ -41,7 +42,7 @@ export function PredictFeatureLeaderboard() {
 
       {board.isPending ? (
         <Centered>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </Centered>
       ) : board.isError || !data ? (
         <Centered>

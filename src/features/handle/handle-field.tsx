@@ -2,11 +2,12 @@ import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text, TextInput, View } from 'react-native'
+import { Text, TextInput, View } from 'react-native'
 
 import { checkHandle } from '@/features/auth/auth-api'
 import { $session } from '@/features/auth/session-store'
 import { colors, fonts, radius, text } from '@/shared/tokens'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 
 /** "Zack@Pulse " → "zack" (same rule as the server). */
 export const normalizeHandle = (input: string) =>
@@ -84,7 +85,7 @@ export function HandleField({ current, onState }: { current?: string | null; onS
         />
         <Text style={{ color: colors.textMuted, fontFamily: fonts.semibold, fontSize: 18 }}>@pulse</Text>
         <View style={{ alignItems: 'flex-end', width: 28 }}>
-          {status === 'checking' ? <ActivityIndicator color={colors.textMuted} size="small" /> : null}
+          {status === 'checking' ? <PulseLoader color={colors.textMuted} size="small" /> : null}
           {status === 'ok' || status === 'same' ? <Check color={colors.accent} size={20} /> : null}
         </View>
       </View>

@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { X } from 'lucide-react-native'
 import * as Sharing from 'expo-sharing'
 import { type ComponentRef, useRef, useState } from 'react'
-import { ActivityIndicator, Share, Switch, Text, View } from 'react-native'
+import { Share, Switch, Text, View } from 'react-native'
 import { captureRef } from 'react-native-view-shot'
 
 import { $session } from '@/features/auth/session-store'
@@ -15,6 +15,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { useMoney } from '@/shared/use-money'
 
@@ -105,7 +106,7 @@ export function ShareFeatureCard() {
         <Message title="Connect your wallet" body="Your card is built from your own holdings and calls." />
       ) : portfolio.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <PulseLoader color={colors.accent} />
         </View>
       ) : portfolio.isError || !data ? (
         <Message

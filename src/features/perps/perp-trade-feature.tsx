@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronLeft } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Alert, Linking, ScrollView, Text, TextInput, View } from 'react-native'
+import { Alert, Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { $perpMode } from '@/features/perps/perp-mode-store'
@@ -31,6 +31,7 @@ import { TokenChart } from '@/features/token/ui/token-ui-chart'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
@@ -213,7 +214,7 @@ export function PerpTradeFeature() {
         {Header}
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
           {markets.isPending ? (
-            <ActivityIndicator color={colors.accent} />
+            <PulseLoader color={colors.accent} />
           ) : (
             <Text style={[text.body, { color: colors.textMuted }]}>Phoenix does not list this market right now.</Text>
           )}

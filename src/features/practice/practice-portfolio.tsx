@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
+import { Alert, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { resetPractice } from '@/features/practice/practice-api'
@@ -13,6 +13,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { SecondaryButton, TextButton } from '@/shared/ui/button'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatUsd(n)}`
 
@@ -37,7 +38,7 @@ export function PracticePortfolio() {
   if (book.isPending) {
     return (
       <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-        <ActivityIndicator color={colors.accent} />
+        <PulseLoader color={colors.accent} />
       </View>
     )
   }

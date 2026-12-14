@@ -1,10 +1,11 @@
 import type { GlassStyle } from 'expo-glass-effect'
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Text, type ColorValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Text, type ColorValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 
 import { colors, radius, text } from '@/shared/tokens'
 import { glass, GlassFill, hasNativeLiquidGlass } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 
 export type GlassButtonVariant = 'primary' | 'secondary' | 'ghost' | 'icon' | 'pill'
 
@@ -162,7 +163,7 @@ export function GlassButton({
         tintColor={tintColor ?? token.iosTint}
       />
       {loading ? (
-        <ActivityIndicator color={token.textColor} />
+        <PulseLoader color={token.textColor} size="small" />
       ) : children ? (
         children
       ) : (
