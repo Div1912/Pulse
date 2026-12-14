@@ -63,6 +63,7 @@ import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { SparkMini } from '@/shared/ui/spark-mini'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
+import { VideoHeaderBg } from '@/shared/ui/video-header-bg'
 import { useMoney } from '@/shared/use-money'
 
 const PROMO_KEY = 'pulse.practicePromoDismissed'
@@ -358,6 +359,7 @@ export function HomeFeature() {
       }
       tabbed
     >
+      <VideoHeaderBg accentColor={colors.accent} focalY={0.34} heightOffset={240} idPrefix="home" />
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
       <Animated.ScrollView

@@ -1,10 +1,12 @@
 import { useStore } from '@nanostores/react'
 import { Redirect, useRouter } from 'expo-router'
-import { useRef } from 'react'
-import { Text, useWindowDimensions, View, type FlatList } from 'react-native'
+import { ArrowRight, Compass, Wallet } from 'lucide-react-native'
+import { useRef, useState } from 'react'
+import { StyleSheet, Text, useWindowDimensions, View, type FlatList } from 'react-native'
 import Animated, {
   Extrapolation,
   interpolate,
+  interpolateColor,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -13,11 +15,15 @@ import Animated, {
 
 import { afterSignIn } from '@/features/auth/next-step'
 import { $session, updatePrefs } from '@/features/auth/session-store'
-import { CandlesVisual, KeysVisual, VisualFade, type VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
+import { openGoogleSignIn } from '@/features/google/google-flow'
 import { ClipOneVisual, ClipTwoVisual } from '@/features/onboarding/ui/onboarding-ui-video'
+import { CandlesVisual, KeysVisual, VisualFade, type VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
+import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, text } from '@/shared/tokens'
-import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { colors, fonts, radius, text } from '@/shared/tokens'
+import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
+import { GlassButton } from '@/shared/ui/glass-button'
+import { GoogleMark } from '@/shared/ui/google-mark'
 import { PulseMark } from '@/shared/ui/pulse-mark'
 import { Screen } from '@/shared/ui/screen'
 
@@ -70,7 +76,7 @@ function SlideView({
     return {
       opacity: interpolate(scrollX.value, input, [0, 1, 0], Extrapolation.CLAMP),
       transform: [
-        { translateX: interpolate(scrollX.value, input, [width * 0.3, 0, -width * 0.3], Extrapolation.CLAMP) },
+        { translateX: interpolate(scrollX.value, input, [width * 0.25, 0, -width * 0.25], Extrapolation.CLAMP) },
         { scale: interpolate(scrollX.value, input, [0.92, 1, 0.92], Extrapolation.CLAMP) },
       ],
     }
@@ -80,35 +86,70 @@ function SlideView({
     return {
       opacity: interpolate(scrollX.value, input, [0, 1, 0], Extrapolation.CLAMP),
       transform: [
-        { translateX: interpolate(scrollX.value, input, [width * 0.12, 0, -width * 0.12], Extrapolation.CLAMP) },
+        { translateX: interpolate(scrollX.value, input, [width * 0.1, 0, -width * 0.1], Extrapolation.CLAMP) },
       ],
     }
   })
 
   return (
-    <View style={{ width }}>
-      <Animated.View style={[{ height: visualHeight, width }, visualStyle]}>
+    <View style={{ flex: 1, justifyContent: 'space-between', width }}>
+      <Animated.View style={[{ height: visualHeight, justifyContent: 'center', width }, visualStyle]}>
         <slide.Visual height={visualHeight} width={width} />
         <VisualFade width={width} />
       </Animated.View>
-      <Animated.View style={[{ gap: 10, paddingHorizontal: 20 }, textStyle]}>
-        <Text style={{ color: colors.text, fontFamily: fonts.serif, fontSize: 40, lineHeight: 44 }}>{slide.title}</Text>
-        <Text style={[text.bodyStrong, { color: colors.textMuted, fontFamily: fonts.regular }]}>{slide.body}</Text>
+      <Animated.View
+        style={[
+          {
+            alignItems: 'center',
+            gap: 8,
+            paddingBottom: 14,
+            paddingHorizontal: 28,
+          },
+          textStyle,
+        ]}
+      >
+        <Text
+          style={{
+            color: colors.text,
+            fontFamily: fonts.bold,
+            fontSize: 29,
+            letterSpacing: -0.6,
+            lineHeight: 34,
+            textAlign: 'center',
+          }}
+        >
+          {slide.title}
+        </Text>
+        <Text
+          style={{
+            color: colors.textMuted,
+            fontFamily: fonts.regular,
+            fontSize: 14.5,
+            lineHeight: 21,
+            maxWidth: 332,
+            textAlign: 'center',
+          }}
+        >
+          {slide.body}
+        </Text>
       </Animated.View>
     </View>
   )
 }
 
-function Bar({ index, scrollX, width }: { index: number; scrollX: SharedValue<number>; width: number }) {
-  const fill = useAnimatedStyle(() => {
+function StepDot({ index, scrollX, width }: { index: number; scrollX: SharedValue<number>; width: number }) {
+  const pillStyle = useAnimatedStyle(() => {
     const input = [(index - 1) * width, index * width, (index + 1) * width]
-    return { opacity: interpolate(scrollX.value, input, [0, 1, 0], Extrapolation.CLAMP) }
+    return {
+      backgroundColor: interpolateColor(scrollX.value, input, [
+        'rgba(255,255,255,0.22)',
+        '#F5F5F7',
+        'rgba(255,255,255,0.22)',
+      ]),
+      width: interpolate(scrollX.value, input, [6, 24, 6], Extrapolation.CLAMP),
+    }
   })
-  return (
-    <View style={{ backgroundColor: colors.surface3, borderRadius: 2, flex: 1, height: 4, overflow: 'hidden' }}>
-      <Animated.View style={[{ backgroundColor: colors.accent, flex: 1 }, fill]} />
-    </View>
-  )
+  return <Animated.View style={[{ borderRadius: 3, height: 6 }, pillStyle]} />
 }
 
 export function OnboardingFeatureWelcome() {
@@ -117,7 +158,9 @@ export function OnboardingFeatureWelcome() {
   const { height, width } = useWindowDimensions()
   const listRef = useRef<FlatList<Slide>>(null)
   const scrollX = useSharedValue(0)
-  const visualHeight = Math.round(Math.min(380, Math.max(270, height * 0.42)))
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [googleMessage, setGoogleMessage] = useState<string | null>(null)
+  const visualHeight = Math.round(Math.min(480, Math.max(320, height * 0.52)))
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -132,6 +175,26 @@ export function OnboardingFeatureWelcome() {
     router.push(ROUTES.start)
   }
 
+  function connectWallet() {
+    updatePrefs({ onboardingDone: true })
+    router.push(ROUTES.connect)
+  }
+
+  async function onGoogle() {
+    setGoogleMessage(null)
+    updatePrefs({ onboardingDone: true })
+    setGoogleBusy(true)
+    try {
+      await openGoogleSignIn('signin')
+    } catch (error) {
+      setGoogleMessage(
+        error instanceof ApiError ? error.message : "Couldn't open Google sign-in. Check your connection.",
+      )
+    } finally {
+      setGoogleBusy(false)
+    }
+  }
+
   function lookAround() {
     updatePrefs({ guest: true, onboardingDone: true })
     router.replace(ROUTES.discover)
@@ -139,13 +202,27 @@ export function OnboardingFeatureWelcome() {
 
   return (
     <Screen glowOnTop style={{ paddingHorizontal: 0 }}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, height: 20, paddingHorizontal: 20 }}>
-        {slides.map((slide, i) => (
-          <Bar index={i} key={slide.id} scrollX={scrollX} width={width} />
-        ))}
-      </View>
-      <View style={{ alignItems: 'center', flexDirection: 'row', height: 48, paddingHorizontal: 20 }}>
-        <PulseMark size={32} />
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          height: 44,
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+        }}
+      >
+        <PulseMark size={24} />
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { alignItems: 'center', flexDirection: 'row', gap: 6, justifyContent: 'center' },
+          ]}
+        >
+          {slides.map((slide, i) => (
+            <StepDot index={i} key={slide.id} scrollX={scrollX} width={width} />
+          ))}
+        </View>
       </View>
 
       <AnimatedFlatList
@@ -165,10 +242,69 @@ export function OnboardingFeatureWelcome() {
         style={{ flex: 1 }}
       />
 
-      <View style={{ height: 156, paddingHorizontal: 20 }}>
-        <PrimaryButton label="Get started" onPress={getStarted} />
-        <TextButton label="Look around first" onPress={lookAround} style={{ marginTop: 4 }} />
-        <Text style={[text.caption, { color: colors.textFaint, marginTop: 4, textAlign: 'center' }]}>
+      <View style={{ paddingBottom: 4, paddingHorizontal: 20, paddingTop: 4 }}>
+        {googleMessage ? (
+          <Text style={[text.caption, { color: colors.dangerFg, marginBottom: 8, textAlign: 'center' }]}>
+            {googleMessage}
+          </Text>
+        ) : null}
+
+        <PrimaryButton
+          icon={<ArrowRight color={colors.accentInk} size={18} strokeWidth={2.4} />}
+          label="Get started"
+          onPress={getStarted}
+          style={{ borderRadius: radius.pill }}
+        />
+
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, marginVertical: 11 }}>
+          <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
+          <Text style={[text.micro, { color: colors.textFaint, fontFamily: fonts.bold, letterSpacing: 1 }]}>OR</Text>
+          <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
+        </View>
+
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <GlassButton
+            accessibilityLabel="Continue with Google"
+            icon={<GoogleMark size={20} />}
+            loading={googleBusy}
+            onPress={() => void onGoogle()}
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              borderColor: 'rgba(255,255,255,0.14)',
+              borderRadius: 25,
+              height: 50,
+              width: 50,
+            }}
+            variant="icon"
+          />
+          <GlassButton
+            accessibilityLabel="Connect existing wallet"
+            icon={<Wallet color={colors.text} size={19} strokeWidth={1.9} />}
+            onPress={connectWallet}
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              borderColor: 'rgba(255,255,255,0.14)',
+              borderRadius: 25,
+              height: 50,
+              width: 50,
+            }}
+            variant="icon"
+          />
+          <SecondaryButton
+            icon={<Compass color={colors.text} size={17} strokeWidth={2} />}
+            label="Look around first"
+            onPress={lookAround}
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              borderColor: 'rgba(255,255,255,0.14)',
+              borderRadius: radius.pill,
+              height: 50,
+            }}
+            wrapperStyle={{ flex: 1 }}
+          />
+        </View>
+
+        <Text style={[text.caption, { color: colors.textFaint, marginTop: 12, textAlign: 'center' }]}>
           Pulse never holds your keys or funds. Not financial advice.
         </Text>
       </View>
