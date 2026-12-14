@@ -16,6 +16,7 @@ import { useNotificationTap } from '@/features/alerts/notifications'
 import { usePushTokenSync } from '@/features/alerts/use-push-sync'
 import { useBoot } from '@/features/auth/use-boot'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { useWatchSync } from '@/features/watch/use-watch'
 import { BRAND_SPLASH_MS, BrandSplash } from '@/shared/ui/brand-splash'
 import { colors } from '@/shared/tokens'
 
@@ -47,6 +48,7 @@ function RootStack() {
   const ready = useBoot(true)
   useNotificationTap()
   usePushTokenSync()
+  useWatchSync()
   const [minDone, setMinDone] = useState(false)
   const [splashGone, setSplashGone] = useState(false)
   const onExited = useCallback(() => setSplashGone(true), [])

@@ -169,7 +169,7 @@ perps.get('/perps/markets', async (c) => {
   }
 })
 
-async function accountFor(wallet: string, mode: PerpMode): Promise<PerpAccountResponse> {
+export async function accountFor(wallet: string, mode: PerpMode): Promise<PerpAccountResponse> {
   const [state, markets, usdcRaw] = await Promise.all([
     traderState(wallet),
     perpMarkets(),

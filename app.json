@@ -78,7 +78,8 @@
           "recordAudioAndroid": false
         }
       ],
-      "./plugins/with-lens-share-intent"
+      "./plugins/with-lens-share-intent",
+      "./plugins/with-trade-watch"
     ],
     "scheme": "pulse",
     "slug": "pulse",

@@ -9,6 +9,7 @@ import { Text, View } from 'react-native'
 import { $session } from '@/features/auth/session-store'
 import { fetchLensJournal } from '@/features/lens/data-access/lens-api'
 import { formatPerpPrice } from '@/features/perps/perp-format'
+import { WatchTogglePill } from '@/features/watch/watch-button'
 import { isBackendConfigured } from '@/shared/api/client'
 import type { LensCallerScore, LensJournalEntry } from '@/shared/api/types'
 import { timeAgo } from '@/shared/format'
@@ -209,6 +210,12 @@ const JournalEntryCard = memo(function JournalEntryCard({
       </View>
 
       <TrackBlock entry={entry} formatSigned={formatSigned} />
+
+      {entry.resolvedAt === null ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <WatchTogglePill kind="lens_track" targetId={entry.id} />
+        </View>
+      ) : null}
 
       {entry.savedBySkipUsd !== null && entry.savedBySkipUsd > 0 ? (
         <Text style={[text.caption, tabular, { color: colors.safeFg }]}>

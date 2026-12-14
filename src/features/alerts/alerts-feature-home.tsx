@@ -62,9 +62,12 @@ export function AlertsFeatureHome() {
             </View>
           ) : null}
         </View>
-        {data?.enabled && data.unread > 0 ? (
-          <TextButton label="Mark all read" onPress={() => readAll.mutate()} />
-        ) : null}
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <TextButton label="Trade Watch" onPress={() => router.push(ROUTES.watch)} />
+          {data?.enabled && data.unread > 0 ? (
+            <TextButton label="Mark all read" onPress={() => readAll.mutate()} />
+          ) : null}
+        </View>
       </View>
 
       {!signedIn ? (

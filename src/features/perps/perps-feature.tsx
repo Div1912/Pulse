@@ -21,6 +21,7 @@ import {
 } from '@/features/perps/perps-api'
 import { liveMark, usePhoenixLive, type LiveMark } from '@/features/perps/phoenix-live'
 import { usePerpTx } from '@/features/perps/use-perp-tx'
+import { WatchTogglePill } from '@/features/watch/watch-button'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn } from '@/features/practice/practice-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
@@ -170,11 +171,14 @@ export function PerpsFeature() {
                   {`Funding ${p.fundingUsd >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.fundingUsd))}${p.fundingGap ? ' · some hours had no rate' : ''}`}
                 </Text>
               ) : null}
-              <TextButton
-                label="Close"
-                onPress={() => void closePaper(p.id)}
-                style={{ alignItems: 'flex-start', height: 36 }}
-              />
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <TextButton
+                  label="Close"
+                  onPress={() => void closePaper(p.id)}
+                  style={{ alignItems: 'flex-start', height: 36 }}
+                />
+                <WatchTogglePill kind="practice_perp" targetId={p.id} />
+              </View>
             </View>
           ))}
           {(paper.data?.closed ?? []).slice(0, 3).map((c) => (
@@ -304,11 +308,14 @@ export function PerpsFeature() {
                   {`Funding ${p.funding.against ? 'costs' : 'pays'} about ${money(Math.abs(p.funding.dailyUsd))} a day · over your alert line`}
                 </Text>
               ) : null}
-              <TextButton
-                label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close position'}
-                onPress={() => void tx.run(`Close ${p.symbol}`, (t) => buildClose(t, p.symbol, p.subaccountIndex))}
-                style={{ alignItems: 'flex-start', height: 36 }}
-              />
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <TextButton
+                  label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close position'}
+                  onPress={() => void tx.run(`Close ${p.symbol}`, (t) => buildClose(t, p.symbol, p.subaccountIndex))}
+                  style={{ alignItems: 'flex-start', height: 36 }}
+                />
+                <WatchTogglePill kind="perp" targetId={`${p.symbol}:${p.subaccountIndex}`} />
+              </View>
             </View>
           ))}
         </GroupCard>

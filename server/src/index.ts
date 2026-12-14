@@ -27,6 +27,8 @@ import { history } from './routes/history'
 import { shadow } from './routes/shadow'
 import { lens } from './routes/lens'
 import { perps, startFundingAlerts } from './routes/perps'
+import { watch } from './routes/watch'
+import { startWatchEngine } from './services/watch-engine'
 import { startPerpShadowEngine } from './services/perp-shadow-engine'
 import { startLensWatcher } from './services/lens-watcher'
 import { tokens } from './routes/tokens'
@@ -54,6 +56,7 @@ app.route('/', history)
 app.route('/', shadow)
 app.route('/', lens)
 app.route('/', perps)
+app.route('/', watch)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', fx)
@@ -77,6 +80,7 @@ startShadowEngine()
 startPerpShadowEngine()
 startLensWatcher()
 startFundingAlerts()
+startWatchEngine()
 startCreditWatch()
 if (startPulseCrank()) console.log('Pulse markets crank: on')
 

@@ -1,5 +1,6 @@
 import {
   AndroidImportance,
+  AndroidNotificationVisibility,
   getPermissionsAsync,
   requestPermissionsAsync,
   setNotificationChannelAsync,
@@ -11,10 +12,18 @@ export type AlertPermission = 'denied' | 'granted'
 export async function ensureAlertChannel(): Promise<void> {
   if (Platform.OS !== 'android') return
   // Android 13+ shows the permission prompt and rings high-priority alerts only when the channel exists.
-  await setNotificationChannelAsync('alerts', {
-    importance: AndroidImportance.HIGH,
-    name: 'Alerts',
-  })
+  await Promise.all([
+    setNotificationChannelAsync('alerts', {
+      importance: AndroidImportance.HIGH,
+      name: 'Alerts',
+    }),
+    setNotificationChannelAsync('trade_watch', {
+      importance: AndroidImportance.HIGH,
+      lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
+      name: 'Pulse Trade Watch',
+      showBadge: false,
+    }),
+  ])
 }
 
 export async function hasAlertPermission(): Promise<boolean> {

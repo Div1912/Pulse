@@ -1228,3 +1228,73 @@ export interface LensShareDetailResponse {
   snapshot: LensShareSnapshot
   evaluation: LensEvaluateResponse
 }
+
+export type WatchTargetKind = 'perp' | 'practice_perp' | 'spot' | 'practice_spot' | 'lens_track'
+export type WatchDurationMin = 15 | 60 | 240
+export type WatchStatus = 'active' | 'stopped' | 'expired' | 'closed'
+export type WatchUrgency = 'normal' | 'warning' | 'critical' | 'resolved'
+
+export interface WatchTarget {
+  kind: WatchTargetKind
+  targetId: string
+  symbol: string
+  mint: string | null
+  perpSymbol: string | null
+  side: 'long' | 'short' | 'spot'
+  entryPrice: number | null
+  quantity: number | null
+  marginUsd: number | null
+  leverage: number | null
+  stopLoss: number | null
+  takeProfit: number | null
+  liquidationPrice: number | null
+  trailPct?: number | null
+  fundingPaidUsd?: number | null
+  fundingDailyUsd?: number | null
+  fundingAlert?: boolean
+  subtitle?: string | null
+}
+
+export interface WatchSnapshot {
+  markPrice: number | null
+  pnlUsd: number | null
+  pnlPct: number | null
+  slDistancePct: number | null
+  tpDistancePct: number | null
+  liqDistancePct: number | null
+  nearSl: boolean
+  nearTp: boolean
+  nearLiq: boolean
+  fundingWarning: string | null
+  progressPct: number
+  urgency: WatchUrgency
+  title: string
+  body: string
+  shortBadge: string
+  evaluatedAt: number
+}
+
+export interface WatchSession {
+  id: string
+  target: WatchTarget
+  durationMin: WatchDurationMin
+  startedAt: number
+  expiresAt: number
+  status: WatchStatus
+  snapshot: WatchSnapshot
+}
+
+export interface WatchCandidate {
+  target: WatchTarget
+  snapshot: WatchSnapshot
+  activeWatchId: string | null
+}
+
+export interface WatchResponse {
+  active: WatchSession[]
+  recent: WatchSession[]
+  candidates: WatchCandidate[]
+  durationsMin: WatchDurationMin[]
+  maxActive: number
+  updatedAt: number
+}

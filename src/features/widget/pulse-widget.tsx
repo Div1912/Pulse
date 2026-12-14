@@ -40,8 +40,26 @@ export function PulseWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
         <TextWidget style={{ color: MUTED, fontSize: 12 }} text={snapshot ? time(snapshot.at) : ''} />
       </FlexWidget>
       <TextWidget style={{ color, fontSize: 30, fontWeight: '700' }} text={snapshot?.today ?? 'Open Pulse to load'} />
-      {snapshot?.detail ? <TextWidget style={{ color: MUTED, fontSize: 13 }} text={snapshot.detail} /> : null}
-      {snapshot?.mover ? <TextWidget style={{ color: TEXT, fontSize: 13 }} text={snapshot.mover} /> : null}
+      {snapshot?.watch ? (
+        <FlexWidget
+          style={{
+            backgroundColor: '#1B1F26',
+            borderRadius: 12,
+            flexDirection: 'column',
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            width: 'match_parent',
+          }}
+        >
+          <TextWidget style={{ color: ACCENT, fontSize: 11, fontWeight: '700' }} text={snapshot.watch.headline} />
+          <TextWidget style={{ color: TEXT, fontSize: 12 }} text={snapshot.watch.detail} />
+        </FlexWidget>
+      ) : (
+        <>
+          {snapshot?.detail ? <TextWidget style={{ color: MUTED, fontSize: 13 }} text={snapshot.detail} /> : null}
+          {snapshot?.mover ? <TextWidget style={{ color: TEXT, fontSize: 13 }} text={snapshot.mover} /> : null}
+        </>
+      )}
       <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent' }}>
         <TextWidget
           style={{ color: MUTED, fontSize: 12 }}

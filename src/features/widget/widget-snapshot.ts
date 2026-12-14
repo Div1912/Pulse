@@ -15,6 +15,8 @@ export interface WidgetSnapshot {
   mover: string | null
   streak: number
   alerts: number
+  /** Fallback strip for the active Trade Watch session when OS Live Updates are unavailable or off. */
+  watch?: { detail: string; headline: string; status: string } | null
   /** ms epoch of the data. */
   at: number
 }

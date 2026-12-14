@@ -57,5 +57,6 @@ export const ROUTES = {
   signIn: '/sign-in' as Href,
   start: '/start' as Href,
   token: (mint: string) => `/token/${mint}` as Href,
+  watch: '/watch' as Href,
   welcome: '/welcome' as Href,
 }

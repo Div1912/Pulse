@@ -83,28 +83,32 @@ async function accessToken(acc: ServiceAccount): Promise<string> {
 export async function sendFcm(args: {
   body: string
   categoryId?: string
+  channelId?: string
   data?: Record<string, string>
+  tag?: string
   title: string
   token: string
 }): Promise<FcmResult> {
   const acc = loadAccount()
   if (!acc) return 'not_configured'
+  const channel = args.channelId ?? 'alerts'
   try {
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${acc.project_id}/messages:send`, {
       // Action notifications (with `categoryId`) stay data-only so expo-notifications builds the buttons locally.
-      // Plain alerts (test push, onboarding confirmation, morning summary, Trade Lens outcome) include a `notification`
-      // block on the `alerts` channel so Android shows them reliably in both foreground and background.
+      // Plain alerts (test push, onboarding confirmation, morning summary, Trade Lens outcome, Trade Watch) include
+      // a `notification` block on their channel so Android shows/updates them reliably in both foreground & background.
       body: JSON.stringify({
         message: {
           android: args.categoryId
             ? { priority: 'HIGH' }
-            : { notification: { channel_id: 'alerts' }, priority: 'HIGH' },
+            : { notification: { channel_id: channel, ...(args.tag ? { tag: args.tag } : {}) }, priority: 'HIGH' },
           data: {
             body: JSON.stringify(args.data ?? {}),
-            channelId: 'alerts',
+            channelId: channel,
             message: args.body,
             title: args.title,
             ...(args.categoryId ? { categoryId: args.categoryId } : {}),
+            ...(args.tag ? { tag: args.tag } : {}),
           },
           ...(args.categoryId ? {} : { notification: { body: args.body, title: args.title } }),
           token: args.token,

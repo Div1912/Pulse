@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   addNotificationReceivedListener,
   addNotificationResponseReceivedListener,
@@ -5,9 +6,12 @@ import {
   setNotificationCategoryAsync,
   setNotificationHandler,
 } from 'expo-notifications'
-import { useRouter } from 'expo-router'
+import { useRouter, type Href } from 'expo-router'
 import { useEffect } from 'react'
 
+import { $session } from '@/features/auth/session-store'
+import { dismissWatchNotification } from '@/features/watch/lock-screen-watch'
+import { stopWatch } from '@/features/watch/watch-api'
 import { ROUTES } from '@/shared/routes'
 
 // Show alerts as banners even while the app is open.
@@ -19,10 +23,13 @@ setNotificationHandler({
 const SELL_HALF = 'sell_half'
 const SELL_ALL = 'sell_all'
 const BUY_20 = 'buy_20'
+const WATCH_OPEN = 'watch_open'
+const WATCH_STOP = 'watch_stop'
 
 /** Tapping an alert opens that token; its Sell half / Sell all buttons open the sell screen with that share. */
 export function useNotificationTap() {
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     // Android needs the app in front to sign, so both buttons open the app (PRODUCT §8.3).
@@ -36,33 +43,64 @@ export function useNotificationTap() {
       { buttonTitle: 'Buy $20', identifier: BUY_20, options: { opensAppToForeground: true } },
     ]).catch(() => undefined)
 
+    // Trade Watch ongoing notification: review/close the position or stop this monitoring window.
+    void setNotificationCategoryAsync('trade_watch', [
+      { buttonTitle: 'Review / Close', identifier: WATCH_OPEN, options: { opensAppToForeground: true } },
+      { buttonTitle: 'Stop watch', identifier: WATCH_STOP, options: { opensAppToForeground: true } },
+    ]).catch(() => undefined)
+
     // expo-notifications drops data-only FCM pushes (`remoteMessage.notification == null`) while the app is open.
     // Re-present them on the `alerts` channel so foreground banners and the shade always show.
     const received = addNotificationReceivedListener((notification) => {
       const { content, trigger } = notification.request
       if (!trigger || !('type' in trigger) || trigger.type !== 'push') return
       if (trigger.remoteMessage?.notification != null) return
+      const payload = content.data as { type?: unknown } | undefined
+      const isWatch = payload?.type === 'trade_watch'
       void scheduleNotificationAsync({
         content: {
           body: content.body ?? undefined,
-          categoryIdentifier: content.categoryIdentifier ?? undefined,
+          categoryIdentifier: isWatch ? 'trade_watch' : (content.categoryIdentifier ?? undefined),
           data: content.data,
-          sound: true,
+          sound: !isWatch,
           title: content.title ?? undefined,
         },
-        trigger: { channelId: 'alerts' },
+        trigger: { channelId: isWatch ? 'trade_watch' : 'alerts' },
       }).catch(() => undefined)
     })
 
     const subscription = addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as
-        { mint?: unknown; route?: unknown; screen?: unknown; symbol?: unknown } | undefined
+        | { mint?: unknown; route?: unknown; screen?: unknown; symbol?: unknown; type?: unknown; watchId?: unknown }
+        | undefined
+      const action = response.actionIdentifier
+
+      if (action === WATCH_STOP && typeof data?.watchId === 'string') {
+        const token = $session.get()?.token
+        void dismissWatchNotification(data.watchId)
+        if (token) {
+          void stopWatch(token, data.watchId)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['watch'] }))
+            .catch(() => undefined)
+        }
+        return
+      }
+
+      if (data?.type === 'trade_watch' || action === WATCH_OPEN) {
+        if (typeof data?.route === 'string' && data.route.startsWith('/')) return router.push(data.route as Href)
+        if (data?.screen === 'perps') return router.push(ROUTES.perps)
+        if (data?.screen === 'perp' && typeof data.symbol === 'string') return router.push(ROUTES.perp(data.symbol))
+        if (data?.screen === 'lens_history') return router.push(ROUTES.lensHistory)
+        if (data?.screen === 'portfolio') return router.push(ROUTES.portfolio)
+        if (typeof data?.mint === 'string') return router.push(ROUTES.token(data.mint))
+        return router.push(ROUTES.watch)
+      }
+
       // The morning summary has no token: it opens the portfolio.
       if (data?.screen === 'portfolio') return router.push(ROUTES.portfolio)
       if (data?.screen === 'lens_history' || data?.route === '/lens/history') return router.push(ROUTES.lensHistory)
       if (typeof data?.mint !== 'string') return
       const symbol = typeof data.symbol === 'string' ? data.symbol : ''
-      const action = response.actionIdentifier
       if (action === SELL_HALF) router.push(ROUTES.sell(data.mint, symbol, 50))
       else if (action === BUY_20) router.push(ROUTES.review(data.mint, symbol, 20))
       else if (action === SELL_ALL) router.push(ROUTES.sell(data.mint, symbol, 100))
@@ -72,5 +110,5 @@ export function useNotificationTap() {
       received.remove()
       subscription.remove()
     }
-  }, [router])
+  }, [queryClient, router])
 }

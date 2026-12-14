@@ -19,7 +19,9 @@ export const isPushToken = (token: unknown): token is string => isExpoPushToken(
 export async function sendPush(args: {
   body: string
   categoryId?: string
+  channelId?: string
   data?: Record<string, string>
+  tag?: string
   title: string
   to: string
 }) {
@@ -32,7 +34,7 @@ export async function sendPush(args: {
     const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' }
     if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`
     const response = await fetch(EXPO_ENDPOINT, {
-      body: JSON.stringify({ ...args, channelId: 'alerts', priority: 'high', sound: 'default' }),
+      body: JSON.stringify({ ...args, channelId: args.channelId ?? 'alerts', priority: 'high', sound: 'default' }),
       headers,
       method: 'POST',
       signal: AbortSignal.timeout(10_000),

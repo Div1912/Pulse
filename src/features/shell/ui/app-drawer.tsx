@@ -10,6 +10,7 @@ import {
   FlaskConical,
   Ghost,
   History as HistoryIcon,
+  Lock,
   QrCode,
   ScanLine,
   Search,
@@ -400,6 +401,7 @@ export function AppDrawer({ blurTarget }: { blurTarget?: RefObject<ComponentRef<
                   />
                   <DrawerRow Icon={HistoryIcon} label="History" onPress={() => go(ROUTES.history)} />
                   <DrawerRow badge="Private" Icon={Ghost} label="Shadow Swap" onPress={() => go(ROUTES.shadow)} />
+                  <DrawerRow badge="Live" Icon={Lock} label="Trade Watch" onPress={() => go(ROUTES.watch)} />
                   <DrawerRow Icon={Bell} label="Notifications" onPress={() => go(ROUTES.alerts)} />
                 </GroupCard>
               </>
