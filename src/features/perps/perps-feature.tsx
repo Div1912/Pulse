@@ -203,8 +203,8 @@ export function PerpsFeature() {
         <GroupCard style={{ gap: 10 }}>
           <Text style={[text.bodyStrong, { color: colors.text }]}>Turn on perps trading</Text>
           <Text style={[text.caption, { color: colors.textMuted }]}>
-            One-time setup, right here in Pulse: your wallet signs once and pays only the network fee. No other app
-            needed. Perps run on Phoenix, on Solana.
+            One-time setup, right here in Pulse: needs about 0.02 SOL for Solana account rent and network fee. No other
+            app needed. Perps run on Phoenix, on Solana.
           </Text>
           <PrimaryButton
             label="Turn on perps"

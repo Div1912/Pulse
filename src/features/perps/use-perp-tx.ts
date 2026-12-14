@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Alert } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
+import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { sendRegister, submitPerp } from '@/features/perps/perps-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel } from '@/features/wallet/util/wallet-errors'
@@ -34,9 +35,23 @@ export function usePerpTx() {
       const signed = await signOrderTransaction(tx.transaction, signTransactions)
       const body = { requestId: tx.requestId, signedTransaction: signed }
       const result = opts.register ? await sendRegister(session.token, body) : await submitPerp(session.token, body)
-      if (result.status === 'success') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      else Alert.alert(result.status === 'failed' ? 'It did not go through' : 'Not confirmed yet', result.message ?? '')
+      if (result.status === 'success') {
+        notifyLocalTransaction({
+          body: opts.register
+            ? 'Your Phoenix perps account is ready for trading.'
+            : 'Confirmed on Solana · tap to view in Perps.',
+          id: result.signature,
+          mint: 'PERPS',
+          screen: 'perps',
+          symbol: 'PERPS',
+          title: opts.register ? 'Perps trading enabled' : `${label} confirmed`,
+        })
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      } else
+        Alert.alert(result.status === 'failed' ? 'It did not go through' : 'Not confirmed yet', result.message ?? '')
       void queryClient.invalidateQueries({ queryKey: ['perp-account'] })
+      void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
       return result
     } catch (error) {
       if (isWalletCancel(error)) return null

@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { Linking, Modal, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
+import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { useExits } from '@/features/exits/data-access/use-exits'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { practiceFill, practiceOrder } from '@/features/practice/practice-api'
@@ -181,9 +182,21 @@ export function SwapFeatureReview(props: ReviewProps) {
       setPhase({ kind: 'sending' })
       const result = await executeSwap({ requestId: data.requestId, signedTransaction: signed })
       if (result.status === 'success') {
-        // Refresh portfolio immediately so newly swapped tokens appear in Pulse right away.
+        // Refresh portfolio & alerts immediately and fire a crisp confirmation notification.
         void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
         void queryClient.refetchQueries({ queryKey: ['portfolio'] })
+        void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+        notifyLocalTransaction({
+          body:
+            side === 'buy'
+              ? `Bought ${formatTokenAmount(data.receiveAmount)} ${recSym} (${formatUsd(data.amountUsd)}) · updated in Pulse Portfolio`
+              : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol} for ${formatTokenAmount(data.receiveAmount)} ${recSym}`,
+          id: result.signature,
+          mint,
+          screen: 'portfolio',
+          symbol: side === 'buy' ? recSym : symbol,
+          title: side === 'buy' ? `Bought ${recSym}` : `Sold ${symbol}`,
+        })
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         let exitsSet: string | null = null
         if (withExits) {

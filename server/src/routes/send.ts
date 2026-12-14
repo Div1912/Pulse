@@ -24,6 +24,7 @@ import {
   type MintInfo,
 } from '../services/transfer-build'
 import { logTransfer, recipientsOf } from '../services/transfer-store'
+import { notifyTransaction } from '../services/tx-notify'
 import { findUser, walletOfHandle } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
@@ -219,6 +220,30 @@ send.post('/send/submit', async (c) => {
         to: quote.to,
         usd: quote.amountUsd,
       })
+      const usdText = quote.amountUsd !== null && quote.amountUsd > 0 ? ` ($${quote.amountUsd.toFixed(2)})` : ''
+      const toLabel = quote.toHandle ? `${quote.toHandle}@pulse` : `${quote.to.slice(0, 4)}…${quote.to.slice(-4)}`
+      const fromHandle = findUser(from)?.handle
+      const fromLabel = fromHandle ? `${fromHandle}@pulse` : `${from.slice(0, 4)}…${from.slice(-4)}`
+      notifyTransaction({
+        caption: `Sent to ${toLabel}${usdText} · confirmed on Solana`,
+        mint: quote.mint,
+        screen: 'portfolio',
+        signature,
+        symbol: quote.symbol,
+        title: `Sent ${quote.amount} ${quote.symbol}`,
+        wallet: from,
+      })
+      if (findUser(quote.to)) {
+        notifyTransaction({
+          caption: `From ${fromLabel}${usdText} · now in your Pulse Portfolio`,
+          mint: quote.mint,
+          screen: 'portfolio',
+          signature,
+          symbol: quote.symbol,
+          title: `Received ${quote.amount} ${quote.symbol}`,
+          wallet: quote.to,
+        })
+      }
     }
     return c.json({
       message:

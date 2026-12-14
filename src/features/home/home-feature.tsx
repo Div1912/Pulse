@@ -1,5 +1,6 @@
 import { Image } from 'expo-image'
 import { useStore } from '@nanostores/react'
+import { useQuery } from '@tanstack/react-query'
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
   ArrowLeftRight,
@@ -29,6 +30,8 @@ import Animated, {
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useNews } from '@/features/home/use-news'
+import { formatPerpPrice, signedPct } from '@/features/perps/perp-format'
+import { fetchPerpMarkets } from '@/features/perps/perps-api'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
@@ -67,6 +70,7 @@ import { VideoHeaderBg } from '@/shared/ui/video-header-bg'
 import { useMoney } from '@/shared/use-money'
 
 const PROMO_KEY = 'pulse.practicePromoDismissed'
+const POPULAR_PERP_ORDER = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'SUI', 'HYPE', 'NVDA'] as const
 
 /** Horizontal rounded action card (first card highlighted in Pulse accent, others dark frosted). */
 function ActionCard({
@@ -283,6 +287,20 @@ export function HomeFeature() {
   const portfolio = usePortfolio(wallet)
   const topFeed = useFeed('top')
   const trendFeed = useFeed('trending')
+  const perpsQuery = useQuery({
+    enabled: isBackendConfigured,
+    queryFn: fetchPerpMarkets,
+    queryKey: ['perp-markets'],
+    staleTime: 20_000,
+  })
+  const popularPerps = (() => {
+    const all = perpsQuery.data?.markets ?? []
+    const rank = (sym: string) => {
+      const idx = POPULAR_PERP_ORDER.indexOf(sym.toUpperCase() as (typeof POPULAR_PERP_ORDER)[number])
+      return idx === -1 ? 999 : idx
+    }
+    return [...all].sort((a, b) => rank(a.symbol) - rank(b.symbol) || b.volume24hUsd - a.volume24hUsd).slice(0, 6)
+  })()
   const money = useMoney()
   const [list, setList] = useState<'holdings' | 'top' | 'trending'>('top')
   const [newsTab, setNewsTab] = useState<NewsTab>('all')
@@ -589,6 +607,38 @@ export function HomeFeature() {
                 label="Explore all tokens"
                 onPress={() => router.push(shown === 'holdings' ? ROUTES.portfolio : ROUTES.markets)}
               />
+            </View>
+          </GroupCard>
+        </View>
+
+        <View style={{ gap: 6 }}>
+          <SectionHeading href={ROUTES.perps} title="Popular Perps" />
+          <GroupCard style={{ gap: 4 }}>
+            {popularPerps.length > 0 ? (
+              popularPerps.map((m, i) => (
+                <Line
+                  imageUrl={m.imageUrl}
+                  index={i + 20}
+                  key={m.symbol}
+                  onPress={() => router.push(ROUTES.perp(m.symbol))}
+                  pct={m.change24hPct}
+                  right={formatPerpPrice(m.markPrice)}
+                  rightSub={signedPct(m.change24hPct)}
+                  sub={`Perp · up to ${m.maxLeverage}x`}
+                  symbol={m.symbol}
+                />
+              ))
+            ) : perpsQuery.isError ? (
+              <Text style={[text.body, { color: colors.textMuted, paddingVertical: 18, textAlign: 'center' }]}>
+                Could not load perps right now.
+              </Text>
+            ) : (
+              <View style={{ alignItems: 'center', paddingVertical: 18 }}>
+                <PulseLoader color={colors.accent} />
+              </View>
+            )}
+            <View style={{ paddingTop: 6 }}>
+              <TextButton label="Explore all perps" onPress={() => router.push(ROUTES.perps)} />
             </View>
           </GroupCard>
         </View>

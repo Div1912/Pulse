@@ -26,6 +26,44 @@ const BUY_20 = 'buy_20'
 const WATCH_OPEN = 'watch_open'
 const WATCH_STOP = 'watch_stop'
 
+const seenTxNotifs = new Set<string>()
+
+/**
+ * Fires an immediate local Android banner notification when a transaction completes (swap, send, or perp),
+ * and remembers its signature so a matching foreground FCM push does not duplicate the banner.
+ */
+export function notifyLocalTransaction(args: {
+  body: string
+  id?: string | null
+  mint?: string
+  screen: 'portfolio' | 'perps' | 'history'
+  symbol?: string
+  title: string
+}) {
+  const key = args.id ?? `${args.title}:${args.body}`
+  if (seenTxNotifs.has(key)) return
+  seenTxNotifs.add(key)
+  if (seenTxNotifs.size > 100) {
+    const oldest = seenTxNotifs.values().next().value
+    if (oldest) seenTxNotifs.delete(oldest)
+  }
+  void scheduleNotificationAsync({
+    content: {
+      body: args.body,
+      data: {
+        ...(args.mint ? { mint: args.mint } : {}),
+        screen: args.screen,
+        ...(args.symbol ? { symbol: args.symbol } : {}),
+        ...(args.id ? { txSig: args.id } : {}),
+        type: 'transaction',
+      },
+      sound: true,
+      title: args.title,
+    },
+    trigger: { channelId: 'alerts' },
+  }).catch(() => undefined)
+}
+
 /** Tapping an alert opens that token; its Sell half / Sell all buttons open the sell screen with that share. */
 export function useNotificationTap() {
   const router = useRouter()
@@ -55,7 +93,8 @@ export function useNotificationTap() {
       const { content, trigger } = notification.request
       if (!trigger || !('type' in trigger) || trigger.type !== 'push') return
       if (trigger.remoteMessage?.notification != null) return
-      const payload = content.data as { type?: unknown } | undefined
+      const payload = content.data as { txSig?: unknown; type?: unknown } | undefined
+      if (typeof payload?.txSig === 'string' && seenTxNotifs.has(payload.txSig)) return
       const isWatch = payload?.type === 'trade_watch'
       void scheduleNotificationAsync({
         content: {
@@ -96,8 +135,10 @@ export function useNotificationTap() {
         return router.push(ROUTES.watch)
       }
 
-      // The morning summary has no token: it opens the portfolio.
+      // The morning summary and transaction notifications open their target screen directly.
       if (data?.screen === 'portfolio') return router.push(ROUTES.portfolio)
+      if (data?.screen === 'perps') return router.push(ROUTES.perps)
+      if (data?.screen === 'history') return router.push(ROUTES.history)
       if (data?.screen === 'lens_history' || data?.route === '/lens/history') return router.push(ROUTES.lensHistory)
       if (typeof data?.mint !== 'string') return
       const symbol = typeof data.symbol === 'string' ? data.symbol : ''

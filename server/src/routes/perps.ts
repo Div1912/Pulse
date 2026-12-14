@@ -63,7 +63,8 @@ import {
   type PerpMarket,
 } from '../services/phoenix'
 import { sendPush } from '../services/push'
-import { tokenBalanceRaw } from '../services/solana-rpc'
+import { solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
+import { notifyTransaction } from '../services/tx-notify'
 import { tradesOf } from '../services/trade-store'
 import { sendSigned } from '../services/transfer-build'
 import { findUser } from '../services/user-store'
@@ -72,6 +73,8 @@ import { walletFromRequest } from './auth'
 export const perps = new Hono()
 
 const LIFETIME_MS = 60_000
+/** Phoenix RegisterTrader creates a trader PDA (~14.13M lamports rent) plus tx fee & wallet rent-exempt minimum. */
+const MIN_REGISTER_LAMPORTS = 16_000_000n
 
 interface Pending {
   at: number
@@ -118,9 +121,26 @@ const priceOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
 function phoenixDown(c: Parameters<typeof upstreamDown>[0], error: unknown) {
   if (error instanceof PhoenixInputError) return fail(c, 422, 'bad_order', error.message)
   console.error('phoenix failed', error)
-  const text = error instanceof Error ? error.message : ''
+  const errObj = error as { body?: { error?: string; message?: string }; code?: string; message?: string } | null
+  const text = [errObj?.message, errObj?.code, errObj?.body?.error, errObj?.body?.message].filter(Boolean).join(' ')
   if (/region|restricted|not available/i.test(text)) {
     return fail(c, 403, 'region', 'Phoenix is not available in your region.')
+  }
+  if (/Custom\(1\)|insufficient|Attempt to debit/i.test(text)) {
+    return fail(
+      c,
+      409,
+      'low_sol',
+      'Not enough SOL for the one-time Phoenix account rent (~0.02 SOL) and network fee. Add a little SOL and try again.',
+    )
+  }
+  if (/transaction_simulation_failed/i.test(text)) {
+    return fail(
+      c,
+      422,
+      'bad_order',
+      'Phoenix rejected this transaction during simulation. Check your SOL/USDC balance and try again.',
+    )
   }
   return upstreamDown(c)
 }
@@ -224,6 +244,15 @@ perps.post('/perps/register/build', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
   try {
+    const sol = await solBalanceLamports(wallet).catch(() => null)
+    if (sol !== null && sol < MIN_REGISTER_LAMPORTS) {
+      return fail(
+        c,
+        409,
+        'low_sol',
+        `Opening your Phoenix perps account needs about 0.02 SOL (one-time Solana account rent + fee). Your wallet has ${(Number(sol) / 1e9).toFixed(4)} SOL — add a little SOL and try again.`,
+      )
+    }
     const transaction = await buildRegister(wallet)
     return c.json({
       requestId: remember(randomUUID(), { title: 'Opened a Phoenix perps account', usd: null, wallet }),
@@ -244,7 +273,18 @@ perps.post('/perps/register/send', async (c) => {
     const landed = await waitForConfirmation(signature)
     // Reconcile: the account must now exist on Phoenix.
     const registered = landed ? (await traderState(wallet).catch(() => null))?.snapshot.subaccounts.length : 0
-    if (landed) logPerp({ at: Date.now(), signature, title: 'Opened a Phoenix perps account', usd: null, wallet })
+    if (landed) {
+      logPerp({ at: Date.now(), signature, title: 'Opened a Phoenix perps account', usd: null, wallet })
+      notifyTransaction({
+        caption: 'Your Phoenix perps account is ready for trading.',
+        mint: 'PERPS',
+        screen: 'perps',
+        signature,
+        symbol: 'PERPS',
+        title: 'Perps trading enabled',
+        wallet,
+      })
+    }
     return c.json({
       message:
         landed === false
@@ -692,6 +732,15 @@ perps.post('/perps/submit', async (c) => {
         reconciled = after !== null && Math.abs(after - entry.freeBefore - entry.freeDelta) < 0.05
       }
       logPerp({ at: Date.now(), signature, title: entry.title, usd: entry.usd, wallet })
+      notifyTransaction({
+        caption: 'Confirmed on Solana · tap to view your Phoenix perps account.',
+        mint: 'PERPS',
+        screen: 'perps',
+        signature,
+        symbol: 'PERPS',
+        title: entry.title,
+        wallet,
+      })
     }
     return c.json({
       message:

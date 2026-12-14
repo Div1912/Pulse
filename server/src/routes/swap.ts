@@ -13,6 +13,7 @@ import { lossLimitReached } from '../rules/loss-limit'
 import { limitPriceFor } from '../rules/shadow'
 import { startShadow } from '../services/shadow-engine'
 import { logTrade, tradesOf } from '../services/trade-store'
+import { notifyTransaction } from '../services/tx-notify'
 import { findUser } from '../services/user-store'
 import { num } from '../services/token-safety'
 
@@ -549,6 +550,17 @@ swap.post('/swap/execute', async (c) => {
         symbol: order.symbol,
         tokens: order.tokens,
         usd: order.usd,
+        wallet: order.taker,
+      })
+      const qty = order.tokens.toLocaleString('en-US', { maximumFractionDigits: 6 })
+      const usdText = Number.isFinite(order.usd) && order.usd > 0 ? ` ($${order.usd.toFixed(2)})` : ''
+      notifyTransaction({
+        caption: `${order.side === 'buy' ? 'Bought' : 'Sold'} ${qty} ${order.symbol}${usdText} · updated in Pulse Portfolio`,
+        mint: order.mint,
+        screen: 'portfolio',
+        signature: result.signature ?? null,
+        symbol: order.symbol,
+        title: `${order.side === 'buy' ? 'Bought' : 'Sold'} ${order.symbol}`,
         wallet: order.taker,
       })
       if (order.shadow) {

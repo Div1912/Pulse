@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
+import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { $practiceOn } from '@/features/practice/practice-store'
 import { recipientKind } from '@/features/send/recipient'
@@ -197,6 +198,15 @@ export function SendFeature() {
       if (result.status === 'success') {
         void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
         void queryClient.refetchQueries({ queryKey: ['portfolio'] })
+        void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+        notifyLocalTransaction({
+          body: `To ${quote.toHandle ? `${quote.toHandle}@pulse` : shortAddress(quote.to)} · confirmed on Solana`,
+          id: result.signature,
+          mint: quote.mint,
+          screen: 'portfolio',
+          symbol: quote.symbol,
+          title: `Sent ${quote.amount} ${quote.symbol}`,
+        })
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       }
       setPhase({ kind: 'done', message: result.message, quote, signature: result.signature, status: result.status })

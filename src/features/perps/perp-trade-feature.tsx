@@ -7,6 +7,7 @@ import { ChevronLeft } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Alert, Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
+import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { $session } from '@/features/auth/session-store'
 import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
 import { liveMark, usePhoenixLive } from '@/features/perps/phoenix-live'
@@ -321,8 +322,19 @@ export function PerpTradeFeature() {
       }
       const signed = await signOrderTransaction(quote.transaction, signTransactions)
       const result = await submitPerp(session.token, { requestId: quote.requestId, signedTransaction: signed })
-      if (result.status === 'success') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      if (result.status === 'success') {
+        notifyLocalTransaction({
+          body: `${quote.side === 'long' ? 'Long' : 'Short'} ${quote.symbol} ${quote.leverage}x with $${quote.marginUsd.toFixed(2)} margin`,
+          id: result.signature,
+          mint: 'PERPS',
+          screen: 'perps',
+          symbol: quote.symbol,
+          title: `${quote.side === 'long' ? 'Long' : 'Short'} ${quote.symbol} confirmed`,
+        })
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      }
       void queryClient.invalidateQueries({ queryKey: ['perp-account'] })
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
       setPhase({
         kind: 'done',
         message: result.message,

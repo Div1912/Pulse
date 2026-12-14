@@ -197,11 +197,15 @@ export function AlertsFeatureHome() {
                     router.push(
                       item.type === 'morning_summary'
                         ? ROUTES.portfolio
-                        : item.type === 'lens_outcome'
-                          ? ROUTES.lensHistory
-                          : item.type === 'perp_funding'
+                        : item.type === 'transaction'
+                          ? item.mint === 'PERPS'
                             ? ROUTES.perps
-                            : ROUTES.token(item.mint),
+                            : ROUTES.portfolio
+                          : item.type === 'lens_outcome'
+                            ? ROUTES.lensHistory
+                            : item.type === 'perp_funding'
+                              ? ROUTES.perps
+                              : ROUTES.token(item.mint),
                     )
                   }
                   onSell={(percent) => router.push(ROUTES.sell(item.mint, item.symbol, percent))}

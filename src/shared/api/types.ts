@@ -292,6 +292,7 @@ export type AlertType =
   | 'whale_buy'
   | 'perp_funding'
   | 'lens_outcome'
+  | 'transaction'
 
 export interface AlertItem {
   id: string

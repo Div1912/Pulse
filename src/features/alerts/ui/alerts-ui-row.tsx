@@ -1,4 +1,4 @@
-import { Sparkles, TrendingDown, Wallet } from 'lucide-react-native'
+import { CheckCircle2, Sparkles, TrendingDown, Wallet } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 
 import type { AlertItem } from '@/shared/api/types'
@@ -24,15 +24,16 @@ export function AlertRow({
   const summary = alert.type === 'morning_summary'
   const perp = alert.type === 'perp_funding'
   const lens = alert.type === 'lens_outcome'
-  const orbColor = summary ? colors.cyan : followed ? colors.violet : perp || lens ? colors.accent : colors.down
+  const tx = alert.type === 'transaction'
+  const orbColor = summary ? colors.cyan : followed ? colors.violet : perp || lens || tx ? colors.accent : colors.down
   const orbTint = summary
     ? colors.cyanTint
     : followed
       ? colors.violetTint
-      : perp || lens
+      : perp || lens || tx
         ? colors.accentTint
         : colors.downTint
-  const Icon = summary || lens ? Sparkles : followed ? Wallet : TrendingDown
+  const Icon = tx ? CheckCircle2 : summary || lens ? Sparkles : followed ? Wallet : TrendingDown
 
   return (
     <View
@@ -96,7 +97,9 @@ export function AlertRow({
       </AppPressable>
 
       <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 52 }}>
-        {summary ? (
+        {tx ? (
+          <ActionPill label={alert.mint === 'PERPS' ? 'Open perps' : 'View in portfolio'} onPress={onPress} primary />
+        ) : summary ? (
           <ActionPill label="Open portfolio" onPress={onPress} />
         ) : lens ? (
           <ActionPill label="Open Trade Lens" onPress={onPress} primary />
