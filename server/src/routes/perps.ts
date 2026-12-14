@@ -361,7 +361,7 @@ perps.post('/perps/open/build', async (c) => {
     if (budget.status === 'block') return fail(c, 403, 'fee_budget', `${budget.message} Protect mode stops here.`)
 
     const a = accountView(await traderState(wallet), [market])
-    if (!a.registered) return fail(c, 409, 'not_registered', 'Open your Phoenix account first.')
+    if (!a.registered) return fail(c, 409, 'not_registered', 'Turn on perps trading first (Perps tab, one signature).')
     if (a.freeUsd !== null && a.freeUsd < marginUsd + nextFee) {
       return fail(
         c,

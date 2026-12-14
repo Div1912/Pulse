@@ -8,7 +8,8 @@ import { useState } from 'react'
 import { Alert, Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
-import { $perpMode } from '@/features/perps/perp-mode-store'
+import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
+import { liveMark, usePhoenixLive } from '@/features/perps/phoenix-live'
 import { formatFunding, formatPerpPrice, signedPct } from '@/features/perps/perp-format'
 import {
   buildOpen,
@@ -23,10 +24,10 @@ import { $practiceOn } from '@/features/practice/practice-store'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { isWalletCancel } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
-import type { ChartRange, PerpOpenQuote, PerpSide } from '@/shared/api/types'
+import type { ChartRange, PerpMode, PerpOpenQuote, PerpSide } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
-import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
+import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { TokenChart } from '@/features/token/ui/token-ui-chart'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
@@ -37,6 +38,11 @@ import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
 
 const LEVERAGES = [1, 2, 3, 5, 10, 20, 50]
+const MODES: readonly Choice<PerpMode>[] = [
+  { id: 'protect', label: 'Protect', value: 'protect' },
+  { id: 'smart', label: 'Smart', value: 'smart' },
+  { id: 'pro', label: 'Pro', value: 'pro' },
+]
 const STOPS: readonly Choice<number | null>[] = [
   { id: 'off', label: 'Off', value: null },
   { id: '2', label: '2%', value: 2 },
@@ -75,7 +81,8 @@ export function PerpTradeFeature() {
   const money = useMoney()
   const queryClient = useQueryClient()
   const { signTransactions } = useMobileWallet()
-  const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 10_000 })
+  const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 30_000 })
+  const live = usePhoenixLive()
   const [range, setRange] = useState<ChartRange>('1h')
   const [side, setSide] = useState<PerpSide>('long')
   const [margin, setMargin] = useState('20')
@@ -86,14 +93,19 @@ export function PerpTradeFeature() {
   const [loading, setLoading] = useState(false)
 
   const data = markets.data
+  const m = data?.markets.find((x) => x.symbol.toLowerCase() === String(symbol).toLowerCase()) ?? null
   const chart = useQuery({
     enabled: Boolean(symbol),
     queryFn: () => fetchPerpCandles(String(symbol), range),
     queryKey: ['perp-candles', String(symbol).toLowerCase(), range],
     refetchInterval: 30_000,
   })
-  const closes = chart.data?.candles.map((c) => c[4]) ?? []
-  const times = chart.data?.candles.map((c) => c[0]) ?? []
+  const baseCloses = chart.data?.candles.map((c) => c[4]) ?? []
+  const baseTimes = chart.data?.candles.map((c) => c[0]) ?? []
+  const liveNow = m ? liveMark(live, m.symbol, m.markPrice) : null
+  // The chart's last point follows the live price, so the line moves between candle refreshes.
+  const closes = liveNow && baseCloses.length > 1 ? [...baseCloses.slice(0, -1), liveNow.mark] : baseCloses
+  const times = baseTimes
   const openPx = chart.data?.candles[0]?.[1]
   const lastPx = closes[closes.length - 1]
   const rangeChange = openPx && lastPx !== undefined && openPx > 0 ? ((lastPx - openPx) / openPx) * 100 : null
@@ -103,7 +115,6 @@ export function PerpTradeFeature() {
     : closes.length < 2
       ? 'No chart for this range right now.'
       : null
-  const m = data?.markets.find((x) => x.symbol.toLowerCase() === String(symbol).toLowerCase()) ?? null
   const cap = m && data ? Math.min(data.modes[mode].maxLeverage ?? m.maxLeverage, m.maxLeverage) : 1
   const levChoices: Choice<number>[] = LEVERAGES.filter((l) => l <= cap).map((l) => ({
     id: String(l),
@@ -113,7 +124,8 @@ export function PerpTradeFeature() {
   const lev = Math.min(leverage, cap)
   const marginUsd = Number(margin)
   const long = side === 'long'
-  const mark = m?.markPrice ?? 0
+  const now = liveNow
+  const mark = now?.mark ?? 0
   const stopLoss = stopPct === null || !mark ? null : mark * (long ? 1 - stopPct / 100 : 1 + stopPct / 100)
   const takeProfit = takePct === null || !mark ? null : mark * (long ? 1 + takePct / 100 : 1 - takePct / 100)
   const stopRequired = data?.modes[mode].stopRequired ?? true
@@ -320,7 +332,7 @@ export function PerpTradeFeature() {
       <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 30 }]}>
-            {formatPerpPrice(m.markPrice)}
+            {formatPerpPrice(mark)}
           </Text>
           {rangeChange === null ? null : (
             <View
@@ -345,21 +357,9 @@ export function PerpTradeFeature() {
           times={times}
         />
 
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {[
-            ['24h', signedPct(m.change24hPct)],
-            ['Funding', formatFunding(m.fundingPerInterval, m.fundingIntervalHours)],
-            ['Fee', `${(m.takerFee * 100).toFixed(3)}%`],
-          ].map(([label, value]) => (
-            <View
-              key={label}
-              style={{ backgroundColor: colors.surface, borderRadius: radius.card, flex: 1, gap: 2, padding: 12 }}
-            >
-              <Text style={[text.micro, { color: colors.textFaint }]}>{label}</Text>
-              <Text style={[text.caption, tabular, { color: colors.text }]}>{value}</Text>
-            </View>
-          ))}
-        </View>
+        <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+          {`24h ${signedPct(now?.change24h ?? m.change24hPct)} · funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)}`}
+        </Text>
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {(['long', 'short'] as const).map((s) => (
@@ -407,7 +407,8 @@ export function PerpTradeFeature() {
             ]}
             value={margin}
           />
-          <Text style={[text.label, { color: colors.textMuted }]}>{`Leverage · up to ${cap}x in this mode`}</Text>
+          <ChoiceChips choices={MODES} onChange={setPerpMode} value={mode} />
+          <Text style={[text.label, { color: colors.textMuted }]}>{`Leverage · up to ${cap}x`}</Text>
           <ChoiceChips choices={levChoices} onChange={setLeverage} value={lev} />
           <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
             {okMargin
@@ -434,7 +435,6 @@ export function PerpTradeFeature() {
         loading={loading}
         onPress={() => void review()}
       />
-      <SecondaryButton label="All perps" onPress={() => router.replace(ROUTES.perps)} style={{ marginTop: 8 }} />
     </Screen>
   )
 }

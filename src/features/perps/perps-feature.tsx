@@ -1,12 +1,12 @@
 import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react-native'
+import { X } from 'lucide-react-native'
 import { useState } from 'react'
-import { Alert, FlatList, Linking, Text, TextInput, View } from 'react-native'
+import { Alert, FlatList, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
-import { $perpMode, setPerpMode } from '@/features/perps/perp-mode-store'
+import { $perpMode } from '@/features/perps/perp-mode-store'
 import { formatPerpPrice, signedPct } from '@/features/perps/perp-format'
 import {
   buildCancel,
@@ -18,48 +18,22 @@ import {
   fetchPerpAccount,
   fetchPerpMarkets,
   fetchPracticePerps,
-  savePerpPrefs,
 } from '@/features/perps/perps-api'
+import { liveMark, usePhoenixLive, type LiveMark } from '@/features/perps/phoenix-live'
 import { usePerpTx } from '@/features/perps/use-perp-tx'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn } from '@/features/practice/practice-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
-import type { PerpMarketView, PerpMode } from '@/shared/api/types'
+import type { PerpMarketView } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
-import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
-
-const MODE_CHOICES: readonly Choice<PerpMode>[] = [
-  { id: 'protect', label: 'Protect', value: 'protect' },
-  { id: 'smart', label: 'Smart', value: 'smart' },
-  { id: 'pro', label: 'Pro', value: 'pro' },
-]
-
-const MODE_SHORT: Record<PerpMode, string> = {
-  pro: 'Up to the market’s max leverage',
-  protect: 'Up to 3x · stop-loss required',
-  smart: 'Up to 10x',
-}
-
-const MODE_RULES: Record<PerpMode, string> = {
-  pro: 'Stop-loss optional. Market or post-only limit orders. Fee budget is shown only. Funding alert at 2% of margin a day.',
-  protect:
-    'Isolated margin, market orders only. A fee budget stops new positions. Funding alert at 0.5% of margin a day.',
-  smart:
-    'Isolated margin. Market or post-only limit orders. A fee budget warns before you sign. Funding alert at 1% of margin a day.',
-}
-
-const EXECUTION: readonly Choice<'market' | 'limit'>[] = [
-  { id: 'market', label: 'Market', value: 'market' },
-  { id: 'limit', label: 'Post-only limit', value: 'limit' },
-]
 
 /** One line of small label-over-value columns. */
 function Stats({ items }: { items: [string, string][] }) {
@@ -75,8 +49,10 @@ function Stats({ items }: { items: [string, string][] }) {
   )
 }
 
-function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
-  const up = (m.change24hPct ?? 0) >= 0
+function MarketRow({ live, m, onPress }: { live: Record<string, LiveMark>; m: PerpMarketView; onPress: () => void }) {
+  const now = liveMark(live, m.symbol, m.markPrice)
+  const change = now.change24h ?? m.change24hPct
+  const up = (change ?? 0) >= 0
   return (
     <AppPressable
       accessibilityLabel={`${m.symbol} perp`}
@@ -100,23 +76,19 @@ function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>
-        <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{formatPerpPrice(m.markPrice)}</Text>
+        <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>{formatPerpPrice(now.mark)}</Text>
         <View
           style={{
-            backgroundColor: (m.change24hPct === null ? colors.textMuted : up ? colors.up : colors.down) + '26',
+            backgroundColor: (change === null ? colors.textMuted : up ? colors.up : colors.down) + '26',
             borderRadius: radius.pill,
             paddingHorizontal: 8,
             paddingVertical: 2,
           }}
         >
           <Text
-            style={[
-              text.micro,
-              tabular,
-              { color: m.change24hPct === null ? colors.textMuted : up ? colors.up : colors.down },
-            ]}
+            style={[text.micro, tabular, { color: change === null ? colors.textMuted : up ? colors.up : colors.down }]}
           >
-            {signedPct(m.change24hPct)}
+            {signedPct(change)}
           </Text>
         </View>
       </View>
@@ -124,7 +96,7 @@ function MarketRow({ m, onPress }: { m: PerpMarketView; onPress: () => void }) {
   )
 }
 
-/** Perps hub: mode, your Phoenix account (or practice cash), open positions and every Phoenix market. */
+/** Perps hub: your perps balance (or practice cash), open positions and every Phoenix market with live prices. */
 export function PerpsFeature() {
   const router = useRouter()
   const session = useStore($session)
@@ -133,8 +105,8 @@ export function PerpsFeature() {
   const money = useMoney()
   const queryClient = useQueryClient()
   const tx = usePerpTx()
+  const live = usePhoenixLive()
   const [amount, setAmount] = useState('')
-  const [showRules, setShowRules] = useState(false)
   const signedIn = session !== null && !session.user.local && isBackendConfigured
 
   const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 20_000 })
@@ -154,16 +126,6 @@ export function PerpsFeature() {
   const usd = Number(amount)
   const amountOk = Number.isFinite(usd) && usd >= 1
 
-  async function savePrefs(body: { execution?: 'market' | 'limit'; feeBudgetUsd?: number | null }) {
-    if (!session) return
-    try {
-      await savePerpPrefs(session.token, body)
-      void queryClient.invalidateQueries({ queryKey: ['perp-account'] })
-    } catch (error) {
-      Alert.alert('Couldn’t save', error instanceof ApiError ? error.message : 'Please try again.')
-    }
-  }
-
   async function closePaper(id: string) {
     if (!session) return
     try {
@@ -175,32 +137,6 @@ export function PerpsFeature() {
 
   const header = (
     <View style={{ gap: 14, paddingBottom: 8 }}>
-      <GroupCard style={{ gap: 8 }}>
-        <ChoiceChips choices={MODE_CHOICES} onChange={setPerpMode} value={mode} />
-        <Text style={[text.caption, { color: colors.textMuted }]}>{MODE_SHORT[mode]}</Text>
-      </GroupCard>
-      {signedIn && !practice ? (
-        <AppPressable
-          accessibilityLabel="Open Shadow Trade"
-          onPress={() => router.push(ROUTES.perpShadow)}
-          style={{
-            alignItems: 'center',
-            backgroundColor: colors.surface,
-            borderRadius: radius.group,
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            minHeight: 52,
-            paddingHorizontal: 16,
-          }}
-        >
-          <Text style={[text.bodyStrong, { color: colors.text }]}>Shadow Trade</Text>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-            <Text style={[text.caption, { color: colors.textMuted }]}>How your orders compare</Text>
-            <ChevronRight color={colors.textMuted} size={18} />
-          </View>
-        </AppPressable>
-      ) : null}
-
       {!signedIn ? (
         <GroupCard style={{ gap: 10 }}>
           <Text style={[text.bodyStrong, { color: colors.text }]}>Sign in to trade perps</Text>
@@ -225,7 +161,7 @@ export function PerpsFeature() {
               <Stats
                 items={[
                   ['Entry', formatPerpPrice(p.entry)],
-                  ['Now', formatPerpPrice(p.markPrice)],
+                  ['Now', formatPerpPrice(liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice)],
                   ['Liq.', formatPerpPrice(p.liquidation)],
                 ]}
               />
@@ -261,12 +197,15 @@ export function PerpsFeature() {
         </GroupCard>
       ) : !account.data.registered ? (
         <GroupCard style={{ gap: 10 }}>
-          <Text style={[text.bodyStrong, { color: colors.text }]}>Open your Phoenix account</Text>
-          <Text style={[text.caption, { color: colors.textMuted }]}>One wallet signature. Network fee only.</Text>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Turn on perps trading</Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            One-time setup, right here in Pulse: your wallet signs once and pays only the network fee. No other app
+            needed. Perps run on Phoenix, on Solana.
+          </Text>
           <PrimaryButton
-            label="Open account"
-            loading={tx.busy === 'Open account'}
-            onPress={() => void tx.run('Open account', buildRegister, { register: true })}
+            label="Turn on perps"
+            loading={tx.busy === 'Turn on perps'}
+            onPress={() => void tx.run('Turn on perps', buildRegister, { register: true })}
           />
         </GroupCard>
       ) : (
@@ -299,68 +238,24 @@ export function PerpsFeature() {
             value={amount}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <PrimaryButton
-              disabled={!amountOk}
-              label="Add"
-              loading={tx.busy === 'Add USDC'}
-              onPress={() => void tx.run('Add USDC', (t) => buildDeposit(t, usd)).then((r) => r && setAmount(''))}
-              style={{ flex: 1 }}
-            />
-            <SecondaryButton
-              disabled={!amountOk || tx.busy !== null}
-              label="Withdraw"
-              onPress={() => void tx.run('Withdraw USDC', (t) => buildWithdraw(t, usd)).then((r) => r && setAmount(''))}
-              style={{ flex: 1 }}
-            />
-          </View>
-          <AppPressable
-            accessibilityLabel="Fees and order type"
-            onPress={() => setShowRules((v) => !v)}
-            style={{
-              alignItems: 'center',
-              borderTopColor: colors.hairline,
-              borderTopWidth: 1,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              minHeight: 44,
-            }}
-          >
-            <Text style={[text.label, { color: colors.text }]}>Fees and order type</Text>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {`${money(account.data.feesThisMonthUsd)} this month`}
-              </Text>
-              {showRules ? (
-                <ChevronUp color={colors.textMuted} size={18} />
-              ) : (
-                <ChevronDown color={colors.textMuted} size={18} />
-              )}
-            </View>
-          </AppPressable>
-          {showRules ? (
-            <View style={{ gap: 8 }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>Monthly fee budget</Text>
-              <ChoiceChips
-                choices={[
-                  { id: 'off', label: 'Off', value: null },
-                  ...account.data.prefs.budgets.map((b) => ({ id: String(b), label: `$${b}`, value: b })),
-                ]}
-                onChange={(feeBudgetUsd) => void savePrefs({ feeBudgetUsd })}
-                value={account.data.prefs.feeBudgetUsd}
+            <View style={{ flex: 1 }}>
+              <PrimaryButton
+                disabled={!amountOk}
+                label="Add"
+                loading={tx.busy === 'Add USDC'}
+                onPress={() => void tx.run('Add USDC', (t) => buildDeposit(t, usd)).then((r) => r && setAmount(''))}
               />
-              {mode === 'protect' ? null : (
-                <>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>New positions</Text>
-                  <ChoiceChips
-                    choices={EXECUTION}
-                    onChange={(execution) => void savePrefs({ execution })}
-                    value={account.data.prefs.execution}
-                  />
-                </>
-              )}
-              <Text style={[text.micro, { color: colors.textFaint }]}>{MODE_RULES[mode]}</Text>
             </View>
-          ) : null}
+            <View style={{ flex: 1 }}>
+              <SecondaryButton
+                disabled={!amountOk || tx.busy !== null}
+                label="Withdraw"
+                onPress={() =>
+                  void tx.run('Withdraw USDC', (t) => buildWithdraw(t, usd)).then((r) => r && setAmount(''))
+                }
+              />
+            </View>
+          </View>
           {account.data.orders.map((o) => (
             <View
               key={`${o.symbol}-${o.subaccountIndex}-${o.priceUsd}`}
@@ -392,7 +287,7 @@ export function PerpsFeature() {
               <Stats
                 items={[
                   ['Entry', formatPerpPrice(p.entryPrice)],
-                  ['Now', formatPerpPrice(p.markPrice)],
+                  ['Now', formatPerpPrice(liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice)],
                   ['Liq.', formatPerpPrice(p.liquidationPrice)],
                 ]}
               />
@@ -451,14 +346,23 @@ export function PerpsFeature() {
           )
         }
         ListFooterComponent={
-          <TextButton
-            label="Phoenix · leverage can lose your whole margin"
-            onPress={() => void Linking.openURL('https://phoenix.trade')}
-          />
+          <View style={{ gap: 4, paddingTop: 8 }}>
+            {signedIn && !practice ? (
+              <TextButton
+                label="Shadow Trade · how your fills compare"
+                onPress={() => router.push(ROUTES.perpShadow)}
+              />
+            ) : null}
+            <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
+              Perps on Phoenix · leverage can lose your whole margin
+            </Text>
+          </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListHeaderComponent={header}
-        renderItem={({ item }) => <MarketRow m={item} onPress={() => router.push(ROUTES.perp(item.symbol))} />}
+        renderItem={({ item }) => (
+          <MarketRow live={live} m={item} onPress={() => router.push(ROUTES.perp(item.symbol))} />
+        )}
         showsVerticalScrollIndicator={false}
       />
     </Screen>
