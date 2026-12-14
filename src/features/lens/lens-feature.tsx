@@ -178,8 +178,8 @@ export function LensFeature() {
         )
       } else {
         Alert.alert(
-          'Skipped & tracking',
-          'Pulse will watch this setup for 48 hours and notify you whether skipping saved you money.',
+          'Tracking this setup',
+          'For 48 hours Pulse watches whether target or stop-loss is hit first and how far price moves, then sends you the result with what you would have made or lost.',
         )
       }
     } catch (error) {
@@ -208,6 +208,18 @@ export function LensFeature() {
 
   const activeSizing =
     ev?.lifecycle.status === 'late_drifted' && ev.limitSizing?.ok ? ev.limitSizing : (ev?.marketSizing ?? null)
+
+  /** The R:R before fees for the plan that is being sized: original entry for a limit, live price otherwise. */
+  const sizedAtOriginal = ev?.lifecycle.status === 'late_drifted' && ev.limitSizing?.ok
+  const grossRR = ev ? (sizedAtOriginal ? ev.math.originalRR : ev.math.currentRR) : null
+  const netRRColor =
+    activeSizing?.netRR == null
+      ? colors.textMuted
+      : activeSizing.netRR >= 1.5
+        ? colors.safeFg
+        : activeSizing.netRR >= 0.8
+          ? colors.riskyFg
+          : colors.dangerFg
 
   const assetHeader = activeDraft ? (
     <View style={{ gap: 10 }}>
@@ -299,21 +311,26 @@ export function LensFeature() {
   ) : null
 
   const practiceSkip = (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <View style={{ flex: 1 }}>
-        <SecondaryButton
-          disabled={actionBusy !== null || !ev?.marketSizing.ok}
-          label={actionBusy === 'practice' ? 'Opening…' : 'Practice'}
-          onPress={() => void handlePracticeOrSkip('practice')}
-        />
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <SecondaryButton
+            disabled={actionBusy !== null || !ev?.marketSizing.ok}
+            label={actionBusy === 'practice' ? 'Opening…' : 'Practice'}
+            onPress={() => void handlePracticeOrSkip('practice')}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <SecondaryButton
+            disabled={actionBusy !== null}
+            label={actionBusy === 'skipped' ? 'Saving…' : 'Skip & track'}
+            onPress={() => void handlePracticeOrSkip('skipped')}
+          />
+        </View>
       </View>
-      <View style={{ flex: 1 }}>
-        <SecondaryButton
-          disabled={actionBusy !== null}
-          label={actionBusy === 'skipped' ? 'Saving…' : 'Skip & track'}
-          onPress={() => void handlePracticeOrSkip('skipped')}
-        />
-      </View>
+      <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
+        Skip & track: Pulse watches for 48h and tells you what would have happened.
+      </Text>
     </View>
   )
 
@@ -456,7 +473,7 @@ export function LensFeature() {
 
             {tradable ? (
               <GroupCard style={{ gap: 12 }}>
-                <Text style={[text.label, { color: colors.textMuted }]}>Most you can lose on this trade</Text>
+                <Text style={[text.label, { color: colors.textMuted }]}>Planned risk at stop-loss</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   {RISK_CHIPS.map((chip) => {
                     const active = !customRisk && riskBudgetUsd === chip
@@ -510,7 +527,7 @@ export function LensFeature() {
                 </View>
 
                 {activeSizing?.ok && activeSizing.notionalUsd !== null ? (
-                  <View style={{ gap: 4 }}>
+                  <View style={{ gap: 6 }}>
                     <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>
                       {`Position ${money(activeSizing.notionalUsd)}`}
                       {ev.asset.activeVenue === 'perp' && activeSizing.safeLeverage
@@ -524,6 +541,41 @@ export function LensFeature() {
                       {ev.asset.activeVenue === 'perp' && activeSizing.liquidationUsd
                         ? ` · Liq ${formatPerpPrice(activeSizing.liquidationUsd)}`
                         : ''}
+                    </Text>
+                    {grossRR !== null && activeSizing.netRR !== null ? (
+                      <View
+                        style={{
+                          backgroundColor: colors.surface2,
+                          borderRadius: radius.chip,
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          marginTop: 2,
+                          paddingHorizontal: 12,
+                          paddingVertical: 9,
+                        }}
+                      >
+                        <View style={{ gap: 1 }}>
+                          <Text style={[text.micro, { color: colors.textFaint }]}>Gross R:R</Text>
+                          <Text style={[text.bodyStrong, tabular, { color: colors.textMuted }]}>
+                            {`${grossRR.toFixed(2)}x`}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end', gap: 1 }}>
+                          <Text style={[text.micro, { color: colors.textFaint }]}>
+                            {`Net of fees${
+                              activeSizing.roundTripFeeUsd !== null && activeSizing.roundTripFeeUsd >= 0.01
+                                ? ` (~${money(activeSizing.roundTripFeeUsd)})`
+                                : ''
+                            }`}
+                          </Text>
+                          <Text style={[text.bodyStrong, tabular, { color: netRRColor }]}>
+                            {`${activeSizing.netRR.toFixed(2)}x`}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : null}
+                    <Text style={[text.micro, { color: colors.textFaint }]}>
+                      Fees included. Slippage on thin pools can make a real stop-loss fill worse.
                     </Text>
                   </View>
                 ) : activeSizing?.reason ? (

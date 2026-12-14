@@ -225,3 +225,31 @@ describe('sizeForRisk', () => {
     expect(plan.safeLeverage).toBe(1)
   })
 })
+
+describe('sizeForRisk net reward:risk', () => {
+  const base = {
+    entryUsed: 100,
+    riskBudgetUsd: 10,
+    side: 'long' as const,
+    stopLoss: 95,
+    takerFeeRate: 0.001,
+    target: 110,
+  }
+
+  it('reports reward:risk after fees, lower than the 2.00x gross figure', () => {
+    const plan = sizeForRisk({ ...base, venue: 'spot' })
+    // gain (10% - 0.2%) over loss (5% + 0.2%), both on the same notional
+    expect(plan.netRR).toBeCloseTo(0.098 / 0.052, 4)
+    expect(plan.netRR!).toBeLessThan(2)
+    expect(plan.roundTripFeeUsd).toBeCloseTo(plan.notionalUsd! * 0.002, 6)
+    expect(plan.expectedGainAtTpUsd! / plan.expectedLossAtSlUsd!).toBeCloseTo(plan.netRR!, 6)
+  })
+
+  it('has no net R:R without a usable target, and none for a refused plan', () => {
+    expect(sizeForRisk({ ...base, target: null, venue: 'spot' }).netRR).toBeNull()
+    const refused = sizeForRisk({ ...base, stopLoss: null, venue: 'spot' })
+    expect(refused.ok).toBe(false)
+    expect(refused.netRR).toBeNull()
+    expect(refused.roundTripFeeUsd).toBeNull()
+  })
+})

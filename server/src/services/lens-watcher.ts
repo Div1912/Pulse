@@ -10,16 +10,26 @@ import { sendPush } from './push'
 const INTERVAL_MS = 60_000
 const SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-async function loadCandlesFor(perpSymbol: string | null, mint: string | null): Promise<LensCandle[]> {
+/** Phoenix and CoinGecko candles reach back about 24 h at 15 min; a tracked setup lives for 48 h. */
+const FINE_WINDOW_MS = 22 * 3_600_000
+
+async function loadCandlesFor(perpSymbol: string | null, mint: string | null, ageMs: number): Promise<LensCandle[]> {
+  const old = ageMs > FINE_WINDOW_MS
   if (perpSymbol) {
-    const c = await perpCandles(perpSymbol, '1d').catch(() => [])
+    // Past a day, fall back to 1 h candles (7 d of them) so the whole 48 h window is still covered.
+    const c = await perpCandles(perpSymbol, old ? '7d' : '1d').catch(() => [])
     if (c.length > 0) return c
   }
   if (mint) {
     const pools = await tokenPools(mint).catch(() => null)
     const main = pools ? pickMainPool(pools.value.data, mint) : null
     if (main) {
-      const ohlcv = await poolOhlcv(main.attributes.address, 'minute', 15, 96).catch(() => null)
+      const ohlcv = await poolOhlcv(
+        main.attributes.address,
+        old ? 'hour' : 'minute',
+        old ? 1 : 15,
+        old ? 72 : 96,
+      ).catch(() => null)
       return ohlcv?.value.data.attributes.ohlcv_list ?? []
     }
   }
@@ -31,11 +41,11 @@ export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   if (wallets.length === 0) return
 
   const candleMemo = new Map<string, Promise<LensCandle[]>>()
-  const candlesOf = (perpSymbol: string | null, mint: string | null) => {
-    const key = `${perpSymbol ?? ''}:${mint ?? ''}`
+  const candlesOf = (perpSymbol: string | null, mint: string | null, ageMs: number) => {
+    const key = `${perpSymbol ?? ''}:${mint ?? ''}:${ageMs > FINE_WINDOW_MS ? 'old' : 'new'}`
     let p = candleMemo.get(key)
     if (!p) {
-      p = loadCandlesFor(perpSymbol, mint)
+      p = loadCandlesFor(perpSymbol, mint, ageMs)
       candleMemo.set(key, p)
     }
     return p
@@ -44,7 +54,7 @@ export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   for (const wallet of wallets) {
     const open = journalOf(wallet).filter((e) => e.resolvedAt === null)
     for (const item of open) {
-      const candles = await candlesOf(item.perpSymbol, item.mint)
+      const candles = await candlesOf(item.perpSymbol, item.mint, nowMs - item.createdAt)
       const res = resolveLensEntry(item, candles, nowMs)
       if (!res.changed) continue
 

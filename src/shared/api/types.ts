@@ -1020,6 +1020,10 @@ export interface LensSizeView {
   leverageWarning: string | null
   expectedLossAtSlUsd: number | null
   expectedGainAtTpUsd: number | null
+  /** Open + close taker fees on this position. Slippage is not included. */
+  roundTripFeeUsd: number | null
+  /** Reward : risk after fees; math.currentRR / originalRR are the gross figures. */
+  netRR: number | null
 }
 
 export interface LensEvaluateResponse {
@@ -1054,6 +1058,21 @@ export interface LensShadowLeg {
   entryUsd: number | null
   exitUsd: number | null
   pnlUsd: number | null
+  /** When the candle that hit TP or SL opened (ms). Absent on older entries. */
+  atMs?: number | null
+}
+
+/** What a tracked setup did since the user saw it (Skip & Track). Measured from the price at import. */
+export interface LensTrackStats {
+  /** Best move in the trade's favour, in % of the import price. */
+  maxFavorablePct: number
+  /** Worst move against the trade, in % of the import price (a positive number). */
+  maxAdversePct: number
+  lastPriceUsd: number | null
+  /** What the sized position would have made or lost (before fees): now while watching, final once TP/SL/48h is reached. */
+  hypotheticalUsd: number | null
+  hypotheticalFinal: boolean
+  updatedAt: number
 }
 
 export interface LensJournalEntry {
@@ -1079,6 +1098,8 @@ export interface LensJournalEntry {
   userOutcomeNote: string | null
   savedBySkipUsd: number | null
   notified: boolean
+  /** Live and final stats for the tracking window. Absent on entries saved before tracking existed. */
+  track?: LensTrackStats | null
 }
 
 export interface LensCallerScore {

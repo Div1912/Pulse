@@ -34,6 +34,49 @@ function legLabel(state: LensJournalEntry['arrivalPlan']['state'], pnlText: stri
   return pnlText ? `48h (${pnlText})` : '48h end'
 }
 
+/** What happened to a setup the user is not in: which level hit first, how far price ran, what it would have paid. */
+function TrackBlock({
+  entry,
+  formatSigned,
+}: {
+  entry: LensJournalEntry
+  formatSigned: (n: number | null) => string | null
+}) {
+  const track = entry.track
+  if (!track || entry.decision === 'limit') return null
+
+  const leg = entry.arrivalPlan
+  const hitAt = leg.atMs ? timeAgo(new Date(leg.atMs).toISOString()) : null
+  const status =
+    leg.state === 'tp'
+      ? { color: colors.safeFg, label: `Target hit first${hitAt ? ` · ${hitAt}` : ''}` }
+      : leg.state === 'sl'
+        ? { color: colors.dangerFg, label: `Stop-loss hit first${hitAt ? ` · ${hitAt}` : ''}` }
+        : leg.state === 'pending'
+          ? { color: colors.textMuted, label: 'Watching · neither level hit yet' }
+          : { color: colors.textMuted, label: 'Neither level hit in 48h' }
+
+  const hypo = track.hypotheticalUsd
+  const hypoColor = hypo === null ? colors.textMuted : hypo >= 0 ? colors.safeFg : colors.dangerFg
+  const who = entry.decision === 'skipped' ? "If you'd taken it" : 'Plan from import'
+
+  return (
+    <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
+      <Text style={[text.caption, { color: status.color }]}>{status.label}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+          {`Best +${track.maxFavorablePct.toFixed(1)}% · Worst −${track.maxAdversePct.toFixed(1)}%`}
+        </Text>
+        {hypo !== null ? (
+          <Text style={[text.micro, tabular, { color: hypoColor }]}>
+            {`${who}: ${formatSigned(hypo)}${track.hypotheticalFinal ? '' : ' so far'}`}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
 const CallerRow = memo(function CallerRow({
   importedCount,
   lateSharePct,
@@ -139,6 +182,8 @@ const JournalEntryCard = memo(function JournalEntryCard({
           </Text>
         </View>
       </View>
+
+      <TrackBlock entry={entry} formatSigned={formatSigned} />
 
       {entry.savedBySkipUsd !== null && entry.savedBySkipUsd > 0 ? (
         <Text style={[text.caption, tabular, { color: colors.safeFg }]}>

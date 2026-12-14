@@ -290,6 +290,10 @@ export interface RiskSizePlan {
   leverageWarning: string | null
   expectedLossAtSlUsd: number | null
   expectedGainAtTpUsd: number | null
+  /** Round-trip taker fees (open + close) on this position, in USD. */
+  roundTripFeeUsd: number | null
+  /** Reward : risk after fees (gain at TP over loss at SL); the screen's gross R:R is before fees. */
+  netRR: number | null
 }
 
 const emptyPlan = (reason: string, effectiveRiskUsd = 0, cappedByDailyLimit = false): RiskSizePlan => ({
@@ -300,12 +304,20 @@ const emptyPlan = (reason: string, effectiveRiskUsd = 0, cappedByDailyLimit = fa
   leverageWarning: null,
   liquidationUsd: null,
   marginUsd: null,
+  netRR: null,
   notionalUsd: null,
   ok: false,
   quantity: null,
   reason,
+  roundTripFeeUsd: null,
   safeLeverage: null,
 })
+
+/** Gain at TP over loss at SL, both after fees. Null when either side is missing or zero. */
+function netRewardRisk(gain: number | null, loss: number): number | null {
+  if (gain === null || !(gain > 0) || !(loss > 0)) return null
+  return gain / loss
+}
 
 /**
  * Risk-first position sizing: sizes notional so hitting `stopLoss` (including open + close taker fees) loses at most
@@ -366,10 +378,12 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
         input.callerLeverage && input.callerLeverage > 1 ? 'Spot execution uses 1x (no liquidation risk).' : null,
       liquidationUsd: null,
       marginUsd: notionalUsd,
+      netRR: netRewardRisk(gainFor(notionalUsd), notionalUsd * unitLoss),
       notionalUsd,
       ok: true,
       quantity: notionalUsd / input.entryUsed,
       reason: null,
+      roundTripFeeUsd: notionalUsd * 2 * feeRate,
       safeLeverage: 1,
     }
   }
@@ -444,10 +458,12 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
     leverageWarning,
     liquidationUsd,
     marginUsd,
+    netRR: netRewardRisk(gainFor(notionalUsd), notionalUsd * unitLoss),
     notionalUsd,
     ok: true,
     quantity: notionalUsd / input.entryUsed,
     reason: null,
+    roundTripFeeUsd: notionalUsd * 2 * feeRate,
     safeLeverage: chosenLev,
   }
 }

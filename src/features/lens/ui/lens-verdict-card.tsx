@@ -39,7 +39,7 @@ export function LensVerdictCard({ ev, header }: { ev: LensEvaluateResponse; head
   const current = rr(math.currentRR)
   const dead = lifecycle.status === 'already_played_out' || lifecycle.status === 'incomplete'
   const rrLine =
-    original && current && !dead ? `R:R ${original} → ${current}` : original ? `Planned R:R ${original}` : null
+    original && current && !dead ? `Gross R:R ${original} → ${current}` : original ? `Gross R:R ${original}` : null
   const currentColor =
     math.currentRR === null
       ? colors.textMuted

@@ -79,3 +79,58 @@ describe('resolveLensEntry', () => {
     expect(res.entry.userOutcomeNote).toContain('never filled')
   })
 })
+
+describe('Skip & Track stats', () => {
+  const t0 = 1_700_000_000
+
+  it('records which level hit first, when, the biggest moves and what the trade would have made', () => {
+    const candles: LensCandle[] = [c(t0 + 60, 106, 107.5, 104, 105), c(t0 + 180, 105, 111.5, 105, 110.5)]
+    const res = resolveLensEntry(baseEntry(), candles, (t0 + 240) * 1000)
+    expect(res.entry.arrivalPlan.state).toBe('tp')
+    expect(res.entry.arrivalPlan.atMs).toBe((t0 + 180) * 1000)
+    const track = res.entry.track!
+    expect(track.hypotheticalFinal).toBe(true)
+    expect(track.hypotheticalUsd).toBeCloseTo(((110 - 106) / 106) * 96.36, 1)
+    // measured from the $106 arrival price: best 111.5, worst 104
+    expect(track.maxFavorablePct).toBeCloseTo(5.2, 1)
+    expect(track.maxAdversePct).toBeCloseTo(1.9, 1)
+    expect(res.alert?.caption).toContain('Target hit first')
+    expect(res.alert?.caption).toContain("You'd have made")
+    expect(res.alert?.caption).toContain('Best +5.2%')
+  })
+
+  it('keeps watching with a live hypothetical P&L and no notification yet', () => {
+    const candles: LensCandle[] = [c(t0 + 60, 106, 107, 104.5, 105)]
+    const res = resolveLensEntry(baseEntry(), candles, (t0 + 120) * 1000)
+    expect(res.entry.arrivalPlan.state).toBe('pending')
+    expect(res.entry.track?.hypotheticalFinal).toBe(false)
+    expect(res.entry.track?.hypotheticalUsd).toBeCloseTo(((105 - 106) / 106) * 96.36, 1)
+    expect(res.alert).toBeNull()
+    expect(res.changed).toBe(true)
+  })
+
+  it('keeps the running maxima when the candle window no longer contains them, and ignores moves after the hit', () => {
+    const first = resolveLensEntry(baseEntry(), [c(t0 + 60, 106, 109, 100, 101)], (t0 + 120) * 1000)
+    const second = resolveLensEntry(first.entry, [c(t0 + 180, 101, 102, 100.5, 101.5)], (t0 + 240) * 1000)
+    expect(second.entry.track?.maxFavorablePct).toBeCloseTo(2.8, 1)
+    expect(second.entry.track?.maxAdversePct).toBeCloseTo(5.7, 1)
+
+    const hit = resolveLensEntry(
+      baseEntry(),
+      [c(t0 + 60, 106, 107, 94.5, 95), c(t0 + 120, 95, 140, 95, 139)],
+      (t0 + 180) * 1000,
+    )
+    expect(hit.entry.arrivalPlan.state).toBe('sl')
+    expect(hit.entry.track?.maxFavorablePct).toBeCloseTo(0.9, 1) // the spike to 140 came after the stop-loss
+  })
+
+  it('notifies once when 48h ends with neither level hit', () => {
+    const candles: LensCandle[] = [c(t0 + 300, 106, 108, 104, 107)]
+    const res = resolveLensEntry(baseEntry(), candles, t0 * 1000 + LENS_EXPIRY_MS + 1000)
+    expect(res.entry.arrivalPlan.state).toBe('expired')
+    expect(res.alert?.title).toBe('SOL setup closed with no hit')
+    expect(res.alert?.caption).toContain('Neither target nor stop-loss')
+    const again = resolveLensEntry(res.entry, candles, t0 * 1000 + LENS_EXPIRY_MS + 2000)
+    expect(again.alert).toBeNull()
+  })
+})

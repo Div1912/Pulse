@@ -1,4 +1,4 @@
-import type { LensJournalEntry, LensShadowLeg } from '../api-types'
+import type { LensJournalEntry, LensShadowLeg, LensTrackStats } from '../api-types'
 import { activeTargetOf, type LensCandle, normalizeEntryBand } from './lens'
 
 export const LENS_EXPIRY_MS = 48 * 3_600_000
@@ -30,7 +30,7 @@ function resolveLegFromCandles(args: {
   const long = side === 'long'
 
   let active = entryAlreadyActive
-  for (const [, , high, low] of candles) {
+  for (const [ts, , high, low] of candles) {
     if (!active) {
       if (low <= entryBand[1] * 1.002 && high >= entryBand[0] * 0.998) {
         active = true
@@ -42,6 +42,7 @@ function resolveLegFromCandles(args: {
     // Conservative rule: if one candle spans both TP and SL, SL wins.
     if (hitSl) {
       return {
+        atMs: ts * 1000,
         entryUsd: entryRef,
         exitUsd: sl,
         pnlUsd: legPnl(side, entryRef, sl, notionalUsd),
@@ -50,6 +51,7 @@ function resolveLegFromCandles(args: {
     }
     if (hitTp) {
       return {
+        atMs: ts * 1000,
         entryUsd: entryRef,
         exitUsd: tp,
         pnlUsd: legPnl(side, entryRef, tp, notionalUsd),
@@ -71,6 +73,65 @@ function resolveLegFromCandles(args: {
     pnlUsd: lastClose !== null ? legPnl(side, entryRef, lastClose, notionalUsd) : null,
     state: 'expired',
   }
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+const usd = (n: number) => `$${Math.abs(n).toFixed(2)}`
+const signedUsd = (n: number) => `${n < 0 ? '−' : '+'}${usd(n)}`
+
+/**
+ * How far price moved for and against the trade since the user saw it, and what the sized position would have made or
+ * lost. Moves are kept as running maxima, so they survive the candle window rolling forward, and stop growing once
+ * the import-time plan has hit TP or SL (what happened after the verdict was already known is not part of the result).
+ */
+export function trackLensEntry(
+  current: LensJournalEntry,
+  candles: LensCandle[],
+  arrivalPlan: LensShadowLeg,
+  arrivalNotionalUsd: number,
+  nowMs: number,
+): LensTrackStats {
+  const prev = current.track ?? null
+  const base = current.arrivalPriceUsd
+  const long = current.draft.side === 'long'
+  const cutoffMs = arrivalPlan.state === 'tp' || arrivalPlan.state === 'sl' ? (arrivalPlan.atMs ?? Infinity) : Infinity
+
+  let favorable = prev?.maxFavorablePct ?? 0
+  let adverse = prev?.maxAdversePct ?? 0
+  let last: number | null = prev?.lastPriceUsd ?? null
+  if (base > 0) {
+    for (const [ts, , high, low, close] of candles) {
+      if (ts * 1000 > cutoffMs) break
+      favorable = Math.max(favorable, ((long ? high - base : base - low) / base) * 100)
+      adverse = Math.max(adverse, ((long ? base - low : high - base) / base) * 100)
+      last = close
+    }
+  }
+
+  const final = arrivalPlan.state !== 'pending'
+  const hypothetical =
+    final && arrivalPlan.pnlUsd !== null
+      ? arrivalPlan.pnlUsd
+      : last !== null
+        ? legPnl(current.draft.side, base, last, arrivalNotionalUsd)
+        : null
+
+  return {
+    hypotheticalFinal: final,
+    hypotheticalUsd: hypothetical,
+    lastPriceUsd: last,
+    maxAdversePct: round1(Math.max(0, adverse)),
+    maxFavorablePct: round1(Math.max(0, favorable)),
+    updatedAt: nowMs,
+  }
+}
+
+/** Closing sentence for the notification: how far price ran each way, and what taking the trade would have done. */
+function trackSentence(t: LensTrackStats): string {
+  const move = `Best +${t.maxFavorablePct.toFixed(1)}%, worst −${t.maxAdversePct.toFixed(1)}%.`
+  return t.hypotheticalUsd === null
+    ? move
+    : `You'd have ${t.hypotheticalUsd < 0 ? 'lost' : 'made'} ${usd(t.hypotheticalUsd)}. ${move}`
 }
 
 /**
@@ -125,6 +186,8 @@ export function resolveLensEntry(
     tp,
   })
 
+  const track = trackLensEntry(current, ordered, arrivalPlan, arrivalNotional, nowMs)
+
   const bothDone = arrivalPlan.state !== 'pending' && callerPlan.state !== 'pending'
   const resolvedAt = bothDone ? nowMs : null
 
@@ -139,7 +202,7 @@ export function resolveLensEntry(
       userOutcomeNote = `Good skip · late $${arrivalEntry.toFixed(2)} entry hit SL (saved $${savedBySkipUsd.toFixed(2)})`
       if (!current.notified) {
         alert = {
-          caption: `That $${arrivalEntry.toFixed(2)} ${current.symbol} setup hit stop-loss — skipping saved ~$${savedBySkipUsd.toFixed(2)}.`,
+          caption: `Stop-loss hit first. Skipping saved you ~${usd(savedBySkipUsd)}. ${trackSentence(track)}`,
           title: `Good skip on ${current.symbol}`,
         }
       }
@@ -148,13 +211,19 @@ export function resolveLensEntry(
       userOutcomeNote = `Skipped · setup reached $${(tp ?? 0).toFixed(2)} target without you`
       if (!current.notified) {
         alert = {
-          caption: `The ${current.symbol} setup you skipped reached its target. Review 3-way Shadow stats in Lens.`,
+          caption: `Target hit first. ${trackSentence(track)}`,
           title: `${current.symbol} setup hit target`,
         }
       }
     } else if (arrivalPlan.state === 'expired') {
       savedBySkipUsd = arrivalPlan.pnlUsd !== null && arrivalPlan.pnlUsd < 0 ? Math.abs(arrivalPlan.pnlUsd) : 0
       userOutcomeNote = 'Skipped · 48h window expired without hitting TP or SL'
+      if (!current.notified) {
+        alert = {
+          caption: `Neither target nor stop-loss was hit in 48h. ${trackSentence(track)}`,
+          title: `${current.symbol} setup closed with no hit`,
+        }
+      }
     }
   } else if (current.decision === 'limit' && callerPlan.state !== 'pending') {
     userOutcomeNote =
@@ -181,10 +250,20 @@ export function resolveLensEntry(
     notified: current.notified || alert !== null,
     resolvedAt,
     savedBySkipUsd,
+    track,
     userOutcomeNote,
   }
 
+  const before = current.track ?? null
+  const trackChanged =
+    before === null ||
+    before.hypotheticalFinal !== track.hypotheticalFinal ||
+    before.maxAdversePct !== track.maxAdversePct ||
+    before.maxFavorablePct !== track.maxFavorablePct ||
+    Math.abs((before.hypotheticalUsd ?? 0) - (track.hypotheticalUsd ?? 0)) >= 0.01
+
   const changed =
+    trackChanged ||
     next.resolvedAt !== current.resolvedAt ||
     next.arrivalPlan.state !== current.arrivalPlan.state ||
     next.callerPlan.state !== current.callerPlan.state ||
