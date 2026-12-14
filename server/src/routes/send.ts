@@ -18,6 +18,7 @@ import {
   buildTransfer,
   mintInfo,
   PRIORITY_LAMPORTS,
+  RENT_EXEMPT_MIN_LAMPORTS,
   sendSigned,
   SOL,
   type MintInfo,
@@ -116,6 +117,26 @@ send.post('/send/build', async (c) => {
           : `You need about ${(Number(feeLamports) / 1e9).toFixed(4)} SOL for the network fee.`,
       )
     }
+    // The chain refuses a transaction that leaves a wallet with a little SOL but less than the account minimum.
+    const minSol = (Number(RENT_EXEMPT_MIN_LAMPORTS) / 1e9).toFixed(5)
+    const left = solBalance - needSol
+    if (left > 0n && left < RENT_EXEMPT_MIN_LAMPORTS) {
+      return fail(
+        c,
+        409,
+        'low_sol',
+        `This would leave your wallet with less than the ${minSol} SOL Solana keeps an account alive with. Send a little less, or leave at least ${minSol} SOL.`,
+      )
+    }
+    // The first SOL into a brand-new wallet has to cover its minimum balance.
+    if (mint === SOL && raw < RENT_EXEMPT_MIN_LAMPORTS && !(await accountExists(target.wallet))) {
+      return fail(
+        c,
+        409,
+        'too_small',
+        `That wallet has never been used, so the first SOL sent to it must be at least ${minSol} SOL.`,
+      )
+    }
 
     const transaction = await buildTransfer({
       createAccount: createsAccount,
@@ -211,6 +232,23 @@ send.post('/send/submit', async (c) => {
     } satisfies SendResult)
   } catch (error) {
     console.error('send submit failed', error)
+    const why = error instanceof Error ? error.message : ''
+    if (/blockhash/i.test(why)) {
+      return fail(
+        c,
+        502,
+        'send_failed',
+        'The wallet took too long and the send went stale. Nothing was sent; try again.',
+      )
+    }
+    if (/rent|insufficient/i.test(why)) {
+      return fail(
+        c,
+        502,
+        'send_failed',
+        'The network refused it: not enough SOL left after the amount, fee and the minimum balance. Nothing was sent.',
+      )
+    }
     return fail(c, 502, 'send_failed', 'Could not send. Nothing was sent; try again.')
   }
 })

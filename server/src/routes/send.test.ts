@@ -11,7 +11,7 @@ vi.mock('../persist', () => ({
   },
   writeJson: () => undefined,
 }))
-const balance = vi.hoisted(() => ({ sol: 2_000_000_000n }))
+const balance = vi.hoisted(() => ({ exists: true, sol: 2_000_000_000n }))
 vi.mock('../services/solana-rpc', () => ({
   solBalanceLamports: async () => balance.sol,
   tokenBalanceRaw: async () => 0n,
@@ -23,6 +23,7 @@ vi.mock('../services/coingecko/rest', () => ({
 vi.mock('../services/jupiter-build', () => ({ waitForConfirmation: async () => true }))
 vi.mock('../services/transfer-build', async (orig) => ({
   ...(await orig<typeof import('../services/transfer-build')>()),
+  accountExists: async () => balance.exists,
   buildTransfer: async () => 'dHg=',
   sendSigned: async () => 'SIG1',
 }))
@@ -40,6 +41,7 @@ const post = (path: string, body: unknown, auth = 'Bearer a') =>
 describe('send routes', () => {
   beforeEach(() => {
     balance.sol = 2_000_000_000n
+    balance.exists = true
     users.upsertUser(A)
     users.upsertUser(B)
     users.setHandle(B, 'zack', 0)
@@ -93,5 +95,20 @@ describe('send routes', () => {
     const quote = (await (await post('/send/build', { amount: '0.5', to: B })).json()) as { requestId: string }
     await post('/send/submit', { requestId: quote.requestId, signedTransaction: 'c2lnbmVk' })
     expect((await post('/send/submit', { requestId: quote.requestId, signedTransaction: 'c2lnbmVk' })).status).toBe(404)
+  })
+
+  it('refuses a send that would leave a sliver of SOL, which the chain would reject', async () => {
+    balance.sol = 2_253_120n
+    // 2,253,120 - 1,500,000 - fees (~5,000 + 1,600) leaves ~746,520 < 890,880
+    const res = await post('/send/build', { amount: '0.0015', mint: 'SOL', to: B })
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain('leave')
+    expect((await post('/send/build', { amount: '0.001', mint: 'SOL', to: B })).status).toBe(200)
+  })
+
+  it('needs the minimum balance for the first SOL into a new wallet', async () => {
+    balance.exists = false
+    expect((await post('/send/build', { amount: '0.0005', mint: 'SOL', to: B })).status).toBe(409)
+    expect((await post('/send/build', { amount: '0.001', mint: 'SOL', to: B })).status).toBe(200)
   })
 })

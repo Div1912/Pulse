@@ -36,6 +36,8 @@ const UNITS = 80_000
 const UNIT_PRICE = 20_000n // micro-lamports per unit
 export const BASE_FEE_LAMPORTS = 5_000n
 export const PRIORITY_LAMPORTS = (UNIT_PRICE * BigInt(UNITS) + 999_999n) / 1_000_000n
+/** Least a wallet (a system account with no data) may hold: Solana refuses a transaction that leaves less, except zero. */
+export const RENT_EXEMPT_MIN_LAMPORTS = 890_880n
 /** A token account costs this much rent to create (165 bytes; Token-2022 accounts can cost a little more). */
 export const ATA_RENT_LAMPORTS = 2_039_280n
 
@@ -47,8 +49,12 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
     signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) throw new Error(`RPC ${response.status}`)
-  const json = (await response.json()) as { error?: { message?: string }; result?: T }
-  if (json.error) throw new Error(json.error.message ?? 'RPC error')
+  const json = (await response.json()) as { error?: { data?: { logs?: string[] }; message?: string }; result?: T }
+  if (json.error) {
+    // A failed simulation says why only in its logs; keep them so the server log and the caller can show the reason.
+    const logs = json.error.data?.logs?.slice(-4).join(' | ')
+    throw new Error(`${json.error.message ?? 'RPC error'}${logs ? ` (${logs})` : ''}`)
+  }
   return json.result as T
 }
 
