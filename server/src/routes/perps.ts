@@ -7,6 +7,8 @@ import type {
   PerpMarketsResponse,
   PerpMarketView,
   PerpOpenQuote,
+  PerpRiskPlan,
+  PerpRiskPreview,
   PerpPrefsView,
   PerpShadowReport,
   PerpShadowResponse,
@@ -15,6 +17,8 @@ import type {
 } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { lossLimitReached } from '../rules/loss-limit'
+import { entryDrifted, parseRiskRequest, sizeRiskOrder, type RiskRequest } from '../rules/perp-risk'
+import { bookOf } from '../services/practice-store'
 import { advisePerps, scorePerpShadow, type PerpShadowRecord } from '../rules/perp-shadow'
 import {
   CONFIRM_LEVERAGE,
@@ -314,6 +318,121 @@ perps.post('/perps/withdraw/build', async (c) => {
   }
 })
 
+type EntryResult =
+  | { ok: true; entry: number; limitPrice: number | null }
+  | { ok: false; status: 409 | 422 | 503; code: string; message: string }
+
+/**
+ * The price a Risk-first order is sized from: the live mark for a market order, the resting price for a limit order
+ * (the best bid or ask when Pulse places it post-only).
+ */
+async function entryFor(
+  market: PerpMarket,
+  side: PerpSide,
+  execution: 'market' | 'limit',
+  explicitLimit: number | null,
+): Promise<EntryResult> {
+  if (execution === 'market') return { entry: market.markPrice, limitPrice: null, ok: true }
+  if (explicitLimit !== null) return { entry: explicitLimit, limitPrice: explicitLimit, ok: true }
+  const book = await bookNow(market)
+  if (!book) {
+    return {
+      code: 'no_book',
+      message: 'Phoenix’s order book could not be read, so Pulse cannot place a limit order.',
+      ok: false,
+      status: 503,
+    }
+  }
+  const price = side === 'long' ? (book.bids[0]?.[0] ?? null) : (book.asks[0]?.[0] ?? null)
+  if (price === null)
+    return { code: 'no_book', message: 'The order book is empty on that side.', ok: false, status: 503 }
+  return { entry: price, limitPrice: price, ok: true }
+}
+
+/** Sizing for a Risk-first request on this market, with the market's own fees, caps and price steps. */
+function riskSizing(
+  req: RiskRequest,
+  a: {
+    mode: PerpMode
+    side: PerpSide
+    market: PerpMarket
+    entry: number
+    execution: 'market' | 'limit'
+    free: number | null
+  },
+) {
+  return sizeRiskOrder(req, {
+    baseLotsDecimals: a.market.baseLotsDecimals,
+    entry: a.entry,
+    execution: a.execution,
+    freeCollateralUsd: a.free,
+    maintenancePct: a.market.maintenancePct,
+    makerFee: a.market.makerFee,
+    mode: a.mode,
+    side: a.side,
+    takerFee: a.market.takerFee,
+    tickSize: a.market.tickSize,
+    venueMaxLeverage: a.market.maxLeverage,
+  })
+}
+
+/**
+ * Risk-first preview: the position, margin, leverage and fees for a planned loss, on current prices and the person's
+ * current collateral. Nothing is built or reserved; the order itself is re-sized from fresh prices when it is built.
+ */
+perps.post('/perps/risk/preview', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to trade perps.')
+  const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  const body: Record<string, unknown> | null = raw ? { ...raw, sizing: 'risk' } : null
+  const symbol = typeof body?.symbol === 'string' ? body.symbol : ''
+  const mode = isMode(body?.mode) ? body.mode : 'protect'
+  const side = body?.side
+  const req = parseRiskRequest(body)
+  if (!symbol || !isSide(side) || req === null || req === 'invalid') {
+    return fail(c, 400, 'bad_request', 'Choose a market, Long or Short, a planned loss and a stop-loss distance.')
+  }
+  const practiceOnly = body?.practice === true
+  const explicitLimit = practiceOnly ? null : priceOrNull(body?.limitPrice)
+  const execution =
+    explicitLimit !== null
+      ? 'limit'
+      : !practiceOnly && MODE_RULES[mode].limitOrders
+        ? perpPrefsOf(wallet).execution
+        : 'market'
+  try {
+    const market = await perpMarket(symbol)
+    if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market.')
+    const head = { drifted: null as boolean | null, markPrice: market.markPrice, symbol: market.symbol }
+    const refused = (code: string, message: string) =>
+      c.json({ ...head, code, maxPlannedLossUsd: null, message, ok: false } satisfies PerpRiskPreview)
+    if (
+      explicitLimit !== null &&
+      (side === 'long' ? explicitLimit >= market.markPrice : explicitLimit <= market.markPrice)
+    ) {
+      return refused(
+        'limit_crossed',
+        `Live mark is already past $${fmt(explicitLimit)}, so this would not rest as a limit order.`,
+      )
+    }
+    const entry = await entryFor(market, side, execution, explicitLimit)
+    if (!entry.ok) return refused(entry.code, entry.message)
+    let free: number | null
+    if (practiceOnly) free = bookOf(wallet).cashUsd
+    else {
+      const a = accountView(await traderState(wallet), [market])
+      free = a.registered ? a.freeUsd : null
+    }
+    const sized = riskSizing(req, { entry: entry.entry, execution, free, market, mode, side })
+    // `compareTo` is the entry price of an order the person has already reviewed: say whether it has moved too far.
+    const reviewed = (body?.compareTo as { entryPrice?: unknown } | undefined)?.entryPrice
+    const drifted = typeof reviewed === 'number' ? entryDrifted(execution, reviewed, entry.entry, req.stopPct) : null
+    return c.json({ ...head, ...sized, drifted } satisfies PerpRiskPreview)
+  } catch (error) {
+    return phoenixDown(c, error)
+  }
+})
+
 /** Check the order, ask Phoenix to build it, and summarise it for the person before they sign. */
 perps.post('/perps/open/build', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
@@ -323,10 +442,13 @@ perps.post('/perps/open/build', async (c) => {
   const mode = isMode(body?.mode) ? body.mode : 'protect'
   const side = body?.side
   if (!symbol || !isSide(side)) return fail(c, 400, 'bad_request', 'Choose a market and Long or Short.')
-  const marginUsd = typeof body?.marginUsd === 'number' ? Math.floor(body.marginUsd * 100) / 100 : Number.NaN
-  const leverage = typeof body?.leverage === 'number' ? Math.floor(body.leverage * 10) / 10 : Number.NaN
-  const takeProfit = priceOrNull(body?.takeProfit)
-  const stopLoss = priceOrNull(body?.stopLoss)
+  const riskReq = parseRiskRequest(body)
+  if (riskReq === 'invalid') return fail(c, 400, 'bad_request', 'Enter a planned loss and a stop-loss distance.')
+  // A Risk-first order works out its own margin, leverage and exit prices below; anything sent for those is ignored.
+  let marginUsd = typeof body?.marginUsd === 'number' ? Math.floor(body.marginUsd * 100) / 100 : Number.NaN
+  let leverage = typeof body?.leverage === 'number' ? Math.floor(body.leverage * 10) / 10 : Number.NaN
+  let takeProfit = riskReq ? null : priceOrNull(body?.takeProfit)
+  let stopLoss = riskReq ? null : priceOrNull(body?.stopLoss)
   const explicitLimit = priceOrNull(body?.limitPrice)
   const prefs = perpPrefsOf(wallet)
   const execution = explicitLimit !== null ? 'limit' : MODE_RULES[mode].limitOrders ? prefs.execution : 'market'
@@ -355,11 +477,35 @@ perps.post('/perps/open/build', async (c) => {
         )
       }
     }
+    let accountMemo: ReturnType<typeof accountView> | null = null
+    const accountNow = async () => (accountMemo ??= accountView(await traderState(wallet), [market]))
+    let riskPlan: PerpRiskPlan | null = null
+    let riskLimit: number | null = null
+    let riskEntry: number | null = null
+    if (riskReq) {
+      // Risk-first: size the position from fresh prices and the person's free collateral, then let the very same
+      // checks and build below run on the result, exactly as for a margin-first order.
+      const entry = await entryFor(market, side, execution, explicitLimit)
+      if (!entry.ok) return fail(c, entry.status, entry.code, entry.message)
+      const a = await accountNow()
+      if (!a.registered)
+        return fail(c, 409, 'not_registered', 'Turn on perps trading first (Perps tab, one signature).')
+      const sized = riskSizing(riskReq, { entry: entry.entry, execution, free: a.freeUsd, market, mode, side })
+      if (!sized.ok) return fail(c, 422, sized.code, sized.message)
+      riskPlan = sized.plan
+      riskLimit = entry.limitPrice
+      riskEntry = entry.entry
+      marginUsd = sized.plan.marginUsd
+      leverage = sized.plan.leverage
+      stopLoss = sized.plan.stopLoss
+      takeProfit = sized.plan.takeProfit
+    }
     const plan = planOrder({
       leverage,
       marginUsd,
-      mark: explicitLimit ?? market.markPrice,
+      mark: explicitLimit ?? riskEntry ?? market.markPrice,
       mode,
+      quantity: riskPlan?.quantity,
       side,
       stopLoss,
       takeProfit,
@@ -372,7 +518,7 @@ perps.post('/perps/open/build', async (c) => {
     const budget = feeBudgetCheck(mode, prefs.feeBudgetUsd, feesThisMonth(wallet, Date.now()), nextFee)
     if (budget.status === 'block') return fail(c, 403, 'fee_budget', `${budget.message} Protect mode stops here.`)
 
-    const a = accountView(await traderState(wallet), [market])
+    const a = await accountNow()
     if (!a.registered) return fail(c, 409, 'not_registered', 'Turn on perps trading first (Perps tab, one signature).')
     if (a.freeUsd !== null && a.freeUsd < marginUsd + nextFee) {
       return fail(
@@ -399,8 +545,8 @@ perps.post('/perps/open/build', async (c) => {
     let limitPrice: number | null = null
     let shadowed = false
     if (execution === 'limit') {
-      if (explicitLimit !== null) {
-        limitPrice = explicitLimit
+      if (explicitLimit !== null || riskLimit !== null) {
+        limitPrice = (explicitLimit ?? riskLimit) as number
       } else {
         // Post-only at the best bid (long) or best ask (short): it can only add liquidity.
         const book = await bookNow(market)
@@ -450,6 +596,7 @@ perps.post('/perps/open/build', async (c) => {
       mode,
       notionalUsd: plan.notionalUsd,
       requestId,
+      risk: riskPlan,
       secondConfirm: leverage > CONFIRM_LEVERAGE,
       shadowed,
       side,

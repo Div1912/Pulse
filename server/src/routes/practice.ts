@@ -16,6 +16,7 @@ import {
   stopBeforeLiquidation,
   type PracticePerp,
 } from '../rules/perps'
+import { parseRiskRequest, sizeRiskOrder } from '../rules/perp-risk'
 import { priceCheck } from '../rules/price-check'
 import { tokenPools } from '../services/coingecko/rest'
 import { getOrder, JupiterError, USDC_MINT } from '../services/jupiter'
@@ -287,26 +288,54 @@ practice.post('/practice/perps/open', async (c) => {
   try {
     const market = await perpMarket(body.symbol)
     if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market.')
-    const marginUsd = Math.floor(num(body.marginUsd) * 100) / 100
-    const leverage = Math.floor(num(body.leverage) * 10) / 10
+    const riskReq = parseRiskRequest(body)
+    if (riskReq === 'invalid') return fail(c, 400, 'bad_request', 'Enter a planned loss and a stop-loss distance.')
+    const { book } = await settlePerps(bookOf(wallet), Date.now())
+    let marginUsd = Math.floor(num(body.marginUsd) * 100) / 100
+    let leverage = Math.floor(num(body.leverage) * 10) / 10
+    let stopPrice = riskReq ? null : price(body.stopLoss)
+    let takePrice = riskReq ? null : price(body.takeProfit)
+    let quantity: number | undefined
+    if (riskReq) {
+      // Same sizing as a real Risk-first order, on practice cash; the shared checks below then run on the result.
+      const sized = sizeRiskOrder(riskReq, {
+        baseLotsDecimals: market.baseLotsDecimals,
+        entry: market.markPrice,
+        execution: 'market',
+        freeCollateralUsd: book.cashUsd,
+        maintenancePct: market.maintenancePct,
+        makerFee: market.makerFee,
+        mode,
+        side,
+        takerFee: market.takerFee,
+        tickSize: market.tickSize,
+        venueMaxLeverage: market.maxLeverage,
+      })
+      if (!sized.ok) return fail(c, 422, sized.code, sized.message)
+      marginUsd = sized.plan.marginUsd
+      leverage = sized.plan.leverage
+      stopPrice = sized.plan.stopLoss
+      takePrice = sized.plan.takeProfit
+      quantity = sized.plan.quantity
+    }
     const plan = planOrder({
       leverage,
       marginUsd,
       mark: market.markPrice,
       mode,
+      quantity,
       side,
-      stopLoss: price(body.stopLoss),
-      takeProfit: price(body.takeProfit),
+      stopLoss: stopPrice,
+      takeProfit: takePrice,
       takerFee: market.takerFee,
       venueMaxLeverage: market.maxLeverage,
     })
     if (!plan.ok) return fail(c, 422, plan.code, plan.message)
-    const { book } = await settlePerps(bookOf(wallet), Date.now())
     if (book.cashUsd < marginUsd + plan.feeUsd) {
       return fail(c, 409, 'low_cash', `You have $${book.cashUsd.toFixed(2)} of practice cash.`)
     }
     const liquidation = liquidationPrice(side, market.markPrice, leverage, market.maintenancePct)
-    const stopLoss = price(body.stopLoss)
+    const stopLoss = stopPrice
     if (stopLoss !== null && !stopBeforeLiquidation(side, stopLoss, liquidation)) {
       return fail(
         c,
@@ -331,7 +360,7 @@ practice.post('/practice/perps/open', async (c) => {
           size: plan.quantity,
           stopLoss,
           symbol: market.symbol,
-          takeProfit: price(body.takeProfit),
+          takeProfit: takePrice,
         },
       ],
     }

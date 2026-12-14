@@ -32,6 +32,8 @@ export interface OrderInput {
   takerFee: number
   takeProfit: number | null
   stopLoss: number | null
+  /** Risk-first orders size the position themselves; it may not exceed what margin × leverage allows. */
+  quantity?: number
 }
 
 export type OrderPlan =
@@ -61,6 +63,19 @@ export function planOrder(o: OrderInput): OrderPlan {
   }
   if (o.takeProfit !== null && (long ? o.takeProfit <= o.mark : o.takeProfit >= o.mark)) {
     return bad('bad_take_profit', `The take-profit must be ${long ? 'above' : 'below'} the current price.`)
+  }
+  if (o.quantity !== undefined) {
+    const notional = o.quantity * o.mark
+    if (!(o.quantity > 0) || notional > o.marginUsd * o.leverage * 1.0001) {
+      return bad('bad_size', 'The position is larger than this margin and leverage allow.')
+    }
+    return {
+      feeUsd: notional * o.takerFee,
+      notionalUsd: notional,
+      ok: true,
+      quantity: o.quantity,
+      worstPrice: long ? o.mark * (1 + OPEN_SLIPPAGE) : o.mark * (1 - OPEN_SLIPPAGE),
+    }
   }
   const notionalUsd = o.marginUsd * o.leverage
   return {

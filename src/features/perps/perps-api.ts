@@ -7,6 +7,7 @@ import type {
   PerpMode,
   PerpOpenQuote,
   PerpPrefsView,
+  PerpRiskPreview,
   PerpShadowResponse,
   PerpSide,
   PerpSubmitResult,
@@ -54,11 +55,32 @@ export interface OpenRequest {
   limitPrice?: number | null
 }
 
-export const buildOpen = (token: string, body: OpenRequest) =>
+/** Risk-first: the person sets the loss they plan to take at the stop; Pulse works out size, margin and leverage. */
+export interface RiskOpenRequest {
+  symbol: string
+  side: PerpSide
+  mode: PerpMode
+  sizing: 'risk'
+  plannedLossUsd: number
+  /** Stop-loss distance in percent (2 = 2%). */
+  stopPct: number
+  targetPct: number | null
+  /** Most margin to commit; null uses what the free collateral allows. */
+  maxMarginUsd: number | null
+  limitPrice?: number | null
+}
+
+export const buildOpen = (token: string, body: OpenRequest | RiskOpenRequest) =>
   post<PerpOpenQuote>('/perps/open/build', token, body, 25_000)
 
+/** Sizing for a Risk-first request on current prices. `compareTo` asks whether the entry has moved since a review. */
+export const previewRisk = (
+  token: string,
+  body: RiskOpenRequest & { practice?: boolean; compareTo?: { entryPrice: number } },
+) => post<PerpRiskPreview>('/perps/risk/preview', token, body, 15_000)
+
 export const fetchPracticePerps = (token: string) => api<PracticePerpsResponse>('/practice/perps', { token })
-export const openPracticePerp = (token: string, body: OpenRequest) =>
+export const openPracticePerp = (token: string, body: OpenRequest | RiskOpenRequest) =>
   post<PracticePerpsResponse>('/practice/perps/open', token, body)
 export const closePracticePerp = (token: string, id: string) =>
   post<PracticePerpsResponse>('/practice/perps/close', token, { id })

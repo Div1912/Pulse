@@ -696,6 +696,63 @@ export interface PerpTxResponse {
   transaction: string
 }
 
+/**
+ * Risk-first sizing of a perp order: the position that loses about `plannedLossUsd` if the stop-loss fills at its price.
+ * "Planned" because funding, slippage past the stop and a gap through it are not included, and a stop-loss cannot
+ * guarantee a maximum loss.
+ */
+export interface PerpRiskPlan {
+  side: PerpSide
+  mode: PerpMode
+  execution: 'market' | 'limit'
+  /** Price the sizing starts from: the live mark for a market order, the resting price for a limit order. */
+  entryPrice: number
+  stopLoss: number
+  takeProfit: number | null
+  stopPct: number
+  targetPct: number | null
+  /** Base units, rounded down to Phoenix's smallest size step. */
+  quantity: number
+  notionalUsd: number
+  marginUsd: number
+  /** Notional over margin. The lowest leverage that fits the available collateral. */
+  leverage: number
+  /** The mode and market limit on leverage. */
+  leverageCap: number
+  /** What the person asked to risk. */
+  plannedLossUsd: number
+  /** Estimated loss if the stop fills at its price, including the entry and exit fees. */
+  lossAtStopUsd: number
+  /** Estimated gain if the target fills at its price, after the entry and exit fees. Null with no target. */
+  profitAtTargetUsd: number | null
+  entryFeeUsd: number
+  /** Taker fee on the stop-loss exit. */
+  exitFeeUsd: number
+  grossRR: number | null
+  netRR: number | null
+  /** Estimated from the market's maintenance factor; Phoenix's own estimate replaces it when the order is built. */
+  liquidationPrice: number
+  /** Gap between the stop and the estimated liquidation price, as a share of the entry price. */
+  stopToLiquidationPct: number
+  freeCollateralUsd: number | null
+}
+
+export type PerpRiskPreview = {
+  symbol: string
+  markPrice: number
+  /** When the request carried `compareTo`: whether the entry price moved enough since then to change the risk. Null otherwise. */
+  drifted: boolean | null
+} & (
+  | { ok: true; plan: PerpRiskPlan }
+  | {
+      ok: false
+      code: string
+      message: string
+      /** The largest planned loss that would fit right now, when that can be worked out. */
+      maxPlannedLossUsd: number | null
+    }
+)
+
 export interface PerpOpenQuote extends PerpTxResponse {
   symbol: string
   side: PerpSide
@@ -721,6 +778,8 @@ export interface PerpOpenQuote extends PerpTxResponse {
   feeBudgetWarning: string | null
   /** True when Shadow Trade recorded the arrival book for this order. */
   shadowed: boolean
+  /** Set for a Risk-first order: the sizing it was built from, recalculated on fresh prices. */
+  risk: PerpRiskPlan | null
 }
 
 export interface PerpSubmitResult {

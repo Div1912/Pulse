@@ -36,10 +36,12 @@ const SOL = {
   fundingIntervalHours: 1,
   fundingPerInterval: 0.0001 as number | null,
   maintenancePct: 50,
+  makerFee: 0.0001,
   markPrice: 100,
   maxLeverage: 20,
   symbol: 'SOL',
   takerFee: 0.0005,
+  tickSize: 0.01,
 }
 const mark = { value: 100 }
 vi.mock('../services/phoenix', () => ({
@@ -147,6 +149,52 @@ describe('practice perps', () => {
     expect(book.positions[0]?.pnlUsd).toBeCloseTo(-0.02)
     expect(book.positions[0]?.fundingGap).toBe(false)
     vi.useRealTimers()
+  })
+
+  it('sizes a Risk-first practice position from the planned loss and keeps the Protect rules', async () => {
+    await post('/practice/reset', {})
+    mark.value = 100
+    const opened = await post('/practice/perps/open', {
+      leverage: 20,
+      marginUsd: 5,
+      mode: 'protect',
+      plannedLossUsd: 5,
+      side: 'long',
+      sizing: 'risk',
+      stopLoss: 1,
+      stopPct: 2,
+      symbol: 'SOL',
+      targetPct: 6,
+    })
+    expect(opened.status).toBe(200)
+    const book = (await opened.json()) as {
+      cashUsd: number
+      positions: {
+        leverage: number
+        marginUsd: number
+        size: number
+        stopLoss: number | null
+        takeProfit: number | null
+      }[]
+    }
+    const p = book.positions[0]!
+    expect(p.size).toBe(2.38)
+    expect(p.stopLoss).toBe(98)
+    expect(p.takeProfit).toBe(106)
+    expect(p.leverage).toBeLessThanOrEqual(3)
+    expect(book.cashUsd).toBeLessThan(1000 - p.marginUsd + 0.01)
+
+    // Protect caps leverage at 3x, so a loss that needs more is refused rather than sized up.
+    const tooBig = await post('/practice/perps/open', {
+      mode: 'protect',
+      plannedLossUsd: 100,
+      side: 'long',
+      sizing: 'risk',
+      stopPct: 1,
+      symbol: 'SOL',
+    })
+    expect(tooBig.status).toBe(422)
+    expect((await post('/practice/perps/open', { sizing: 'risk', side: 'long', symbol: 'SOL' })).status).toBe(400)
   })
 
   it('refuses Protect-mode orders without a stop-loss', async () => {

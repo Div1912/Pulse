@@ -30,8 +30,18 @@ vi.mock('../services/perp-shadow-engine', () => ({
 }))
 const shadows: unknown[] = []
 vi.mock('../services/perp-shadow-store', () => ({ perpShadowsOf: () => shadows }))
+vi.mock('../services/practice-store', () => ({ bookOf: () => ({ cashUsd: 400 }) }))
 
-const SOL = { makerFee: 0.0001, markPrice: 100, maxLeverage: 20, symbol: 'SOL', takerFee: 0.0005 }
+const SOL = {
+  baseLotsDecimals: 2,
+  makerFee: 0.0001,
+  maintenancePct: 50,
+  markPrice: 100,
+  maxLeverage: 20,
+  symbol: 'SOL',
+  takerFee: 0.0005,
+  tickSize: 0.01,
+}
 const state = { free: 200 as number | null, registered: true }
 const buildOpen = vi.fn(async (_args: unknown) => ({ liquidationPrice: 60, transaction: 'tx' }))
 vi.mock('../services/coingecko/rest', () => ({ perpLogos: async () => ({ SOL: 'sol.png' }) }))
@@ -163,5 +173,132 @@ describe('perps routes', () => {
       ((await (await put({ execution: 'limit', feeBudgetUsd: 10 })).json()) as { feeBudgetUsd: number }).feeBudgetUsd,
     ).toBe(10)
     Object.assign(prefs, { execution: 'market', feeBudgetUsd: null })
+  })
+})
+
+describe('Risk-first orders', () => {
+  const risk = { plannedLossUsd: 5, sizing: 'risk', stopPct: 2, symbol: 'SOL', targetPct: 6 }
+
+  it('previews the position, margin, leverage and fees for a planned loss', async () => {
+    const res = await post('/perps/risk/preview', { ...risk, mode: 'protect', side: 'long' })
+    expect(res.status).toBe(200)
+    const q = (await res.json()) as {
+      ok: true
+      plan: {
+        grossRR: number
+        lossAtStopUsd: number
+        netRR: number
+        notionalUsd: number
+        quantity: number
+        stopLoss: number
+      }
+    }
+    expect(q.ok).toBe(true)
+    expect(q.plan.quantity).toBe(2.38)
+    expect(q.plan.stopLoss).toBe(98)
+    expect(q.plan.lossAtStopUsd).toBeLessThanOrEqual(5)
+    expect(q.plan.netRR).toBeLessThan(q.plan.grossRR)
+  })
+
+  it('previews against practice cash when asked', async () => {
+    const q = (await (
+      await post('/perps/risk/preview', { ...risk, mode: 'protect', practice: true, side: 'long' })
+    ).json()) as {
+      plan: { freeCollateralUsd: number }
+    }
+    expect(q.plan.freeCollateralUsd).toBe(400)
+  })
+
+  it('answers a refusal with the reason and what would fit, not an error', async () => {
+    const res = await post('/perps/risk/preview', {
+      ...risk,
+      mode: 'protect',
+      plannedLossUsd: 40,
+      side: 'long',
+      stopPct: 1,
+    })
+    expect(res.status).toBe(200)
+    const q = (await res.json()) as { code: string; maxPlannedLossUsd: number | null; ok: false }
+    expect(q.ok).toBe(false)
+    expect(q.code).toBe('needs_more_collateral')
+    expect(q.maxPlannedLossUsd).toBeGreaterThan(0)
+  })
+
+  it('says whether the price moved since the order was reviewed', async () => {
+    const same = (await (
+      await post('/perps/risk/preview', { ...risk, compareTo: { entryPrice: 100 }, mode: 'protect', side: 'long' })
+    ).json()) as { drifted: boolean | null }
+    expect(same.drifted).toBe(false)
+    const moved = (await (
+      await post('/perps/risk/preview', { ...risk, compareTo: { entryPrice: 101 }, mode: 'protect', side: 'long' })
+    ).json()) as { drifted: boolean | null }
+    expect(moved.drifted).toBe(true)
+    const none = (await (await post('/perps/risk/preview', { ...risk, mode: 'protect', side: 'long' })).json()) as {
+      drifted: boolean | null
+    }
+    expect(none.drifted).toBeNull()
+  })
+
+  it('needs a sign-in and a complete request', async () => {
+    expect((await perps.request('/perps/risk/preview', { body: '{}', method: 'POST' })).status).toBe(401)
+    expect((await post('/perps/risk/preview', { symbol: 'SOL' })).status).toBe(400)
+    expect((await post('/perps/risk/preview', { ...risk, side: 'long', symbol: 'NOPE' })).status).toBe(404)
+  })
+
+  it('builds the order from the sized position through the same Phoenix build', async () => {
+    buildOpen.mockClear()
+    const res = await post('/perps/open/build', {
+      ...risk,
+      // margin-first fields are ignored for a Risk-first order
+      leverage: 20,
+      marginUsd: 5,
+      mode: 'protect',
+      side: 'long',
+      stopLoss: 1,
+      takeProfit: 500,
+    })
+    expect(res.status).toBe(200)
+    const q = (await res.json()) as {
+      leverage: number
+      marginUsd: number
+      notionalUsd: number
+      risk: { quantity: number } | null
+      stopLoss: number
+      takeProfit: number
+    }
+    expect(q.risk?.quantity).toBe(2.38)
+    expect(q.stopLoss).toBe(98)
+    expect(q.takeProfit).toBe(106)
+    expect(q.notionalUsd).toBeCloseTo(238, 2)
+    expect(q.leverage).toBeLessThanOrEqual(3)
+    const args = buildOpen.mock.calls[0]![0] as { marginUsd: number; quantity: number; stopLoss: number }
+    expect(args.quantity).toBe(2.38)
+    expect(args.stopLoss).toBe(98)
+    expect(args.marginUsd).toBe(q.marginUsd)
+  })
+
+  it('keeps the Protect leverage cap, the account checks and the liquidation check', async () => {
+    expect(
+      (await post('/perps/open/build', { ...risk, mode: 'protect', plannedLossUsd: 40, side: 'long', stopPct: 1 }))
+        .status,
+    ).toBe(422)
+    state.free = 3
+    expect((await post('/perps/open/build', { ...risk, mode: 'protect', side: 'long' })).status).toBe(422)
+    state.free = 200
+    state.registered = false
+    expect((await post('/perps/open/build', { ...risk, mode: 'protect', side: 'long' })).status).toBe(409)
+    state.registered = true
+    buildOpen.mockResolvedValueOnce({ liquidationPrice: 99, transaction: 'tx' })
+    expect((await post('/perps/open/build', { ...risk, mode: 'protect', side: 'long' })).status).toBe(422)
+  })
+
+  it('still builds a margin-first order exactly as before, with no risk block', async () => {
+    const q = (await (await post('/perps/open/build', order)).json()) as { notionalUsd: number; risk: unknown }
+    expect(q.notionalUsd).toBe(100)
+    expect(q.risk).toBeNull()
+  })
+
+  it('rejects a broken Risk-first body', async () => {
+    expect((await post('/perps/open/build', { sizing: 'risk', side: 'long', symbol: 'SOL' })).status).toBe(400)
   })
 })
