@@ -204,7 +204,14 @@ module.exports = function withTradeWatch(config) {
   config = withDangerousMod(config, [
     'android',
     (c) => {
-      const dir = path.join(c.modRequest.platformProjectRoot, 'app', 'src', 'main', 'java', ...KOTLIN_PACKAGE.split('.'))
+      const dir = path.join(
+        c.modRequest.platformProjectRoot,
+        'app',
+        'src',
+        'main',
+        'java',
+        ...KOTLIN_PACKAGE.split('.'),
+      )
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'PulseTradeWatchModule.kt'), MODULE_KT)
       fs.writeFileSync(path.join(dir, 'PulseTradeWatchPackage.kt'), PACKAGE_KT)
