@@ -9,11 +9,14 @@ import { PracticeBanner } from '@/features/practice/practice-banner'
 import { PracticePortfolio } from '@/features/practice/practice-portfolio'
 import { usePracticeActive } from '@/features/practice/use-practice'
 import { ROUTES } from '@/shared/routes'
-import { colors, text } from '@/shared/tokens'
+import { colors, fonts, text } from '@/shared/tokens'
+import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { FloatingActions } from '@/shared/ui/floating-actions'
 import { Screen } from '@/shared/ui/screen'
+
+const PORTFOLIO_HEADER_IMG = require('../../../assets/images/portfolio-header.jpg') as number
 
 /** T4 Portfolio. Own wallet when signed in; guests get Connect and the read-only lookup (S15). */
 export function PortfolioFeatureHome() {
@@ -41,8 +44,36 @@ export function PortfolioFeatureHome() {
       }
       tabbed
     >
+      <AnimatedHeaderBg
+        accentColor="#FF5A26"
+        aspectRatio={1.52}
+        contentPosition={{ left: '54%', top: '18%' }}
+        driftRange={5}
+        glowCenter={{ cx: '54%', cy: '48%' }}
+        idPrefix="portfolio"
+        scaleRange={[1.01, 1.05]}
+        source={PORTFOLIO_HEADER_IMG}
+        topScrimOpacity={0.48}
+      />
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
+      <View style={{ gap: 2, paddingBottom: 6, paddingHorizontal: 2, paddingTop: 2 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <View style={{ backgroundColor: '#FF5A26', borderRadius: 3, height: 6, width: 6 }} />
+          <Text
+            style={{
+              color: '#FF8A5B',
+              fontFamily: fonts.bold,
+              fontSize: 10,
+              letterSpacing: 1.4,
+              textTransform: 'uppercase',
+            }}
+          >
+            {wallet === null ? 'SOLANA PORTFOLIO' : practice ? 'PRACTICE VAULT' : 'PORTFOLIO · LIVE'}
+          </Text>
+        </View>
+        <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Own your edge</Text>
+      </View>
 
       {wallet === null ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center', paddingHorizontal: 12 }}>

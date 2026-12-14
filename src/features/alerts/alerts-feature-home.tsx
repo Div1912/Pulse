@@ -10,6 +10,7 @@ import { AlertRow } from '@/features/alerts/ui/alerts-ui-row'
 import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
@@ -17,6 +18,8 @@ import { glass, GlassSurface } from '@/shared/ui/glass'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
+
+const ALERTS_HEADER_IMG = require('../../../assets/images/alerts-header.jpg') as number
 
 /** T5 Alerts inbox: frosted notification cards with glowing status indicators. */
 export function AlertsFeatureHome() {
@@ -41,26 +44,53 @@ export function AlertsFeatureHome() {
 
   return (
     <Screen tabbed>
+      <AnimatedHeaderBg
+        accentColor="#F86274"
+        aspectRatio={1.58}
+        contentPosition={{ left: '52%', top: '42%' }}
+        driftRange={6}
+        glowCenter={{ cx: '72%', cy: '52%' }}
+        idPrefix="alerts"
+        scaleRange={[1.01, 1.05]}
+        source={ALERTS_HEADER_IMG}
+        topScrimOpacity={0.52}
+      />
       <AppHeader connected={signedIn} />
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <Text style={[text.title, { color: colors.text }]}>Alerts</Text>
-          {data?.enabled && data.unread > 0 ? (
-            <View
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 }}>
+        <View style={{ gap: 2 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <View style={{ backgroundColor: colors.dangerFg, borderRadius: 3, height: 6, width: 6 }} />
+            <Text
               style={{
-                backgroundColor: colors.accentTint,
-                borderColor: 'rgba(97,238,129,0.34)',
-                borderRadius: radius.pill,
-                borderWidth: 1,
-                paddingHorizontal: 9,
-                paddingVertical: 2,
+                color: colors.dangerFg,
+                fontFamily: fonts.bold,
+                fontSize: 10,
+                letterSpacing: 1.4,
+                textTransform: 'uppercase',
               }}
             >
-              <Text style={[text.micro, tabular, { color: colors.accent, fontFamily: fonts.bold }]}>
-                {data.unread} new
-              </Text>
-            </View>
-          ) : null}
+              ON-CHAIN RADAR · LIVE
+            </Text>
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+            <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Alerts</Text>
+            {data?.enabled && data.unread > 0 ? (
+              <View
+                style={{
+                  backgroundColor: colors.accentTint,
+                  borderColor: 'rgba(97,238,129,0.34)',
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  paddingHorizontal: 9,
+                  paddingVertical: 2,
+                }}
+              >
+                <Text style={[text.micro, tabular, { color: colors.accent, fontFamily: fonts.bold }]}>
+                  {data.unread} new
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
           <TextButton label="Trade Watch" onPress={() => router.push(ROUTES.watch)} />

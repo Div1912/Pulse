@@ -25,20 +25,25 @@ import { colors, SCREEN_MARGIN } from '@/shared/tokens'
  */
 export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
   accentColor = colors.accent,
+  aspectRatio,
   contentPosition = { left: '50%', top: '30%' },
   driftRange = 8,
   glowCenter = { cx: '66%', cy: '38%' },
   heightOffset = 250,
   idPrefix,
+  scaleRange = [1.05, 1.13],
   source,
   topScrimOpacity = 0.72,
 }: {
   accentColor?: string
+  /** Optional natural width/height aspect ratio so the header container matches the image proportions cleanly. */
+  aspectRatio?: number
   contentPosition?: ImageContentPosition
   driftRange?: number
   glowCenter?: { cx: string; cy: string }
   heightOffset?: number
   idPrefix: string
+  scaleRange?: readonly [number, number]
   source: ImageProps['source']
   topScrimOpacity?: number
 }) {
@@ -106,13 +111,13 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
 
   const imageMotionStyle = useAnimatedStyle(() => {
     if (reducedMotion) {
-      return { transform: [{ scale: 1.06 }, { translateX: 0 }, { translateY: 0 }] }
+      return { transform: [{ scale: scaleRange[0] }, { translateX: 0 }, { translateY: 0 }] }
     }
     return {
       transform: [
-        { scale: interpolate(breathe.value, [0, 1], [1.05, 1.13]) },
+        { scale: interpolate(breathe.value, [0, 1], [scaleRange[0], scaleRange[1]]) },
         { translateX: interpolate(drift.value, [0, 1], [-driftRange, driftRange]) },
-        { translateY: interpolate(breathe.value, [0, 1], [-3, 4]) },
+        { translateY: interpolate(breathe.value, [0, 1], [-2, 3]) },
       ],
     }
   })
@@ -137,11 +142,15 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
   const vertId = `${idPrefix}-vert`
   const leftId = `${idPrefix}-left`
 
+  const containerHeight = aspectRatio
+    ? Math.max(insets.top + 170, Math.round(width / aspectRatio))
+    : insets.top + heightOffset
+
   return (
     <View
       pointerEvents="none"
       style={{
-        height: insets.top + heightOffset,
+        height: containerHeight,
         left: -SCREEN_MARGIN,
         overflow: 'hidden',
         position: 'absolute',
@@ -200,9 +209,9 @@ export const AnimatedHeaderBg = memo(function AnimatedHeaderBg({
         <Defs>
           <LinearGradient id={vertId} x1="0" x2="0" y1="0" y2="1">
             <Stop offset="0%" stopColor={colors.bg} stopOpacity={String(topScrimOpacity)} />
-            <Stop offset="24%" stopColor={colors.bg} stopOpacity="0.34" />
-            <Stop offset="56%" stopColor={colors.bg} stopOpacity="0.46" />
-            <Stop offset="82%" stopColor={colors.bg} stopOpacity="0.86" />
+            <Stop offset="24%" stopColor={colors.bg} stopOpacity="0.24" />
+            <Stop offset="58%" stopColor={colors.bg} stopOpacity="0.34" />
+            <Stop offset="85%" stopColor={colors.bg} stopOpacity="0.82" />
             <Stop offset="100%" stopColor={colors.bg} stopOpacity="1" />
           </LinearGradient>
           <LinearGradient id={leftId} x1="0" x2="1" y1="0" y2="0">

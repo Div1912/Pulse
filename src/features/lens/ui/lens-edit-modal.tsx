@@ -1,12 +1,15 @@
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { X } from 'lucide-react-native'
 import { useRef, useState } from 'react'
-import { Modal, ScrollView, Text, TextInput, View } from 'react-native'
+import { Modal, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { LensDraftView, LensSide } from '@/shared/api/types'
-import { colors, radius, SCREEN_MARGIN, tabular, text } from '@/shared/tokens'
+import { colors, fonts, radius, SCREEN_MARGIN, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
+import { glass, Sheen } from '@/shared/ui/glass'
+import { GlassIconButton } from '@/shared/ui/glass-button'
+import { GlassModal } from '@/shared/ui/glass-modal'
 import { AppPressable } from '@/shared/ui/pressable'
 
 function entryToText(entry: LensDraftView['entry']): string {
@@ -40,7 +43,7 @@ export function LensEditModal({
   onClose: () => void
   onSave: (next: LensDraftView) => void
 }) {
-  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
   const [symbol, setSymbol] = useState(draft.symbolOrMint)
   const [side, setSide] = useState<LensSide>(draft.side)
   const [entryText, setEntryText] = useState(entryToText(draft.entry))
@@ -76,152 +79,136 @@ export function LensEditModal({
     text.body,
     tabular,
     {
-      backgroundColor: colors.surface2,
-      borderColor: colors.hairline,
+      backgroundColor: '#15171C',
+      borderColor: glass.edgeSubtle,
       borderRadius: radius.chip,
       borderWidth: 1,
       color: colors.text,
-      height: 44,
-      paddingHorizontal: 12,
+      height: 46,
+      paddingHorizontal: 14,
     },
   ]
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} transparent visible={visible}>
-      <View style={{ backgroundColor: 'rgba(0,0,0,0.72)', flex: 1, justifyContent: 'flex-end' }}>
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderTopLeftRadius: radius.group,
-            borderTopRightRadius: radius.group,
-            maxHeight: '88%',
-            paddingBottom: insets.bottom + 16,
-            paddingHorizontal: SCREEN_MARGIN,
-            paddingTop: 16,
-          }}
-        >
-          <View
-            style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}
-          >
-            <Text style={[text.headline, { color: colors.text }]}>Edit trade setup</Text>
-            <AppPressable accessibilityLabel="Close editor" onPress={onClose} style={{ padding: 6 }}>
-              <X color={colors.textMuted} size={22} />
-            </AppPressable>
-          </View>
-
-          <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
-            <View style={{ gap: 4 }}>
-              <Text style={[text.micro, { color: colors.textMuted }]}>Token ticker or Solana mint</Text>
-              <TextInput
-                autoCapitalize="characters"
-                onChangeText={setSymbol}
-                placeholder="SOL, WIF, or mint address"
-                placeholderTextColor={colors.textFaint}
-                style={inputStyle}
-                value={symbol}
-              />
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(['long', 'short'] as const).map((s) => {
-                const active = side === s
-                return (
-                  <AppPressable
-                    key={s}
-                    onPress={() => setSide(s)}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: active ? (s === 'long' ? colors.safeBg : colors.dangerBg) : colors.surface2,
-                      borderColor: active ? (s === 'long' ? colors.accent : colors.down) : colors.hairline,
-                      borderRadius: radius.chip,
-                      borderWidth: 1,
-                      height: 42,
-                      justifyContent: 'center',
-                    }}
-                    wrapperStyle={{ flex: 1 }}
-                  >
-                    <Text
-                      style={[
-                        text.label,
-                        { color: active ? (s === 'long' ? colors.safeFg : colors.dangerFg) : colors.textMuted },
-                      ]}
-                    >
-                      {s.toUpperCase()}
-                    </Text>
-                  </AppPressable>
-                )
-              })}
-            </View>
-
-            <View style={{ gap: 4 }}>
-              <Text style={[text.micro, { color: colors.textMuted }]}>
-                Entry price or range (leave empty for market)
-              </Text>
-              <TextInput
-                keyboardType="numbers-and-punctuation"
-                onChangeText={setEntryText}
-                placeholder="e.g. 100 or 98 - 101"
-                placeholderTextColor={colors.textFaint}
-                style={inputStyle}
-                value={entryText}
-              />
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[text.micro, { color: colors.textMuted }]}>Targets (comma-separated)</Text>
-                <TextInput
-                  keyboardType="numbers-and-punctuation"
-                  onChangeText={setTargetsText}
-                  placeholder="110, 120"
-                  placeholderTextColor={colors.textFaint}
-                  style={inputStyle}
-                  value={targetsText}
-                />
-              </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[text.micro, { color: colors.textMuted }]}>Stop-loss</Text>
-                <TextInput
-                  keyboardType="decimal-pad"
-                  onChangeText={setSlText}
-                  placeholder="95"
-                  placeholderTextColor={colors.textFaint}
-                  style={inputStyle}
-                  value={slText}
-                />
-              </View>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[text.micro, { color: colors.textMuted }]}>Caller leverage (optional)</Text>
-                <TextInput
-                  keyboardType="number-pad"
-                  onChangeText={setLevText}
-                  placeholder="e.g. 5"
-                  placeholderTextColor={colors.textFaint}
-                  style={inputStyle}
-                  value={levText}
-                />
-              </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[text.micro, { color: colors.textMuted }]}>Caller / channel tag</Text>
-                <TextInput
-                  autoCapitalize="none"
-                  onChangeText={setSourceText}
-                  placeholder="@caller"
-                  placeholderTextColor={colors.textFaint}
-                  style={inputStyle}
-                  value={sourceText}
-                />
-              </View>
-            </View>
-
-            <PrimaryButton label="Update setup" onPress={save} />
-          </ScrollView>
+    <GlassModal
+      animationType="slide"
+      eyebrow="Trade setup"
+      onClose={onClose}
+      placement="bottom"
+      showClose
+      style={{ maxHeight: Math.round(height * 0.88) }}
+      title="Edit trade setup"
+      visible={visible}
+    >
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+        <View style={{ gap: 4 }}>
+          <Text style={[text.micro, { color: colors.textMuted }]}>Token ticker or Solana mint</Text>
+          <TextInput
+            autoCapitalize="characters"
+            onChangeText={setSymbol}
+            placeholder="SOL, WIF, or mint address"
+            placeholderTextColor={colors.textFaint}
+            style={inputStyle}
+            value={symbol}
+          />
         </View>
-      </View>
-    </Modal>
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {(['long', 'short'] as const).map((s) => {
+            const active = side === s
+            return (
+              <AppPressable
+                key={s}
+                onPress={() => setSide(s)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? (s === 'long' ? colors.safeBg : colors.dangerBg) : colors.surface2,
+                  borderColor: active ? (s === 'long' ? colors.accent : colors.down) : colors.hairline,
+                  borderRadius: radius.chip,
+                  borderWidth: 1,
+                  height: 42,
+                  justifyContent: 'center',
+                }}
+                wrapperStyle={{ flex: 1 }}
+              >
+                <Text
+                  style={[
+                    text.label,
+                    { color: active ? (s === 'long' ? colors.safeFg : colors.dangerFg) : colors.textMuted },
+                  ]}
+                >
+                  {s.toUpperCase()}
+                </Text>
+              </AppPressable>
+            )
+          })}
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <Text style={[text.micro, { color: colors.textMuted }]}>Entry price or range (leave empty for market)</Text>
+          <TextInput
+            keyboardType="numbers-and-punctuation"
+            onChangeText={setEntryText}
+            placeholder="e.g. 100 or 98 - 101"
+            placeholderTextColor={colors.textFaint}
+            style={inputStyle}
+            value={entryText}
+          />
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Targets (comma-separated)</Text>
+            <TextInput
+              keyboardType="numbers-and-punctuation"
+              onChangeText={setTargetsText}
+              placeholder="110, 120"
+              placeholderTextColor={colors.textFaint}
+              style={inputStyle}
+              value={targetsText}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Stop-loss</Text>
+            <TextInput
+              keyboardType="decimal-pad"
+              onChangeText={setSlText}
+              placeholder="95"
+              placeholderTextColor={colors.textFaint}
+              style={inputStyle}
+              value={slText}
+            />
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Caller leverage (optional)</Text>
+            <TextInput
+              keyboardType="number-pad"
+              onChangeText={setLevText}
+              placeholder="e.g. 5"
+              placeholderTextColor={colors.textFaint}
+              style={inputStyle}
+              value={levText}
+            />
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Caller / channel tag</Text>
+            <TextInput
+              autoCapitalize="none"
+              onChangeText={setSourceText}
+              placeholder="@caller"
+              placeholderTextColor={colors.textFaint}
+              style={inputStyle}
+              value={sourceText}
+            />
+          </View>
+        </View>
+
+        <PrimaryButton label="Update setup" onPress={save} />
+      </ScrollView>
+    </GlassModal>
   )
 }
 
@@ -254,7 +241,7 @@ export function LensCameraModal({
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} visible={visible}>
+    <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent visible={visible}>
       <View style={{ backgroundColor: colors.bg, flex: 1, paddingTop: insets.top + 8 }}>
         <View
           style={{
@@ -265,10 +252,18 @@ export function LensCameraModal({
             paddingVertical: 10,
           }}
         >
-          <Text style={[text.headline, { color: colors.text }]}>Snap chart or signal</Text>
-          <AppPressable accessibilityLabel="Close camera" onPress={onClose} style={{ padding: 6 }}>
-            <X color={colors.text} size={24} />
-          </AppPressable>
+          <View style={{ gap: 2 }}>
+            <Text style={{ color: colors.accent, fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.3 }}>
+              TRADE LENS · CAMERA
+            </Text>
+            <Text style={[text.headline, { color: colors.text }]}>Snap chart or signal</Text>
+          </View>
+          <GlassIconButton
+            accessibilityLabel="Close camera"
+            icon={<X color={colors.text} size={20} strokeWidth={2} />}
+            onPress={onClose}
+            size={38}
+          />
         </View>
 
         {!permission?.granted ? (
@@ -284,13 +279,16 @@ export function LensCameraModal({
             <CameraView facing="back" ref={cameraRef} style={{ flex: 1 }} />
             <View
               style={{
-                backgroundColor: colors.surface,
+                backgroundColor: '#0E1014',
+                borderTopColor: glass.edge,
+                borderTopWidth: 1,
                 gap: 10,
                 paddingBottom: insets.bottom + 16,
                 paddingHorizontal: SCREEN_MARGIN,
                 paddingTop: 14,
               }}
             >
+              <Sheen strength={0.2} />
               <PrimaryButton label="Read setup from photo" loading={snapping} onPress={() => void snap()} />
             </View>
           </View>
