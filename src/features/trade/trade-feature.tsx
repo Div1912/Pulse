@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
-import { ArrowUpDown, ChartLine, ChevronDown, Zap } from 'lucide-react-native'
+import { ArrowUpDown, ChartLine, ChevronDown, ScanSearch, Zap } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -293,6 +293,14 @@ export function TradeFeature() {
             >
               <Zap color={colors.violet} size={14} />
               <Text style={[text.label, { color: colors.textMuted }]}>Predict</Text>
+            </AppPressable>
+            <AppPressable
+              accessibilityLabel="Open Trade Lens"
+              onPress={() => router.push(ROUTES.lens)}
+              style={{ alignItems: 'center', flexDirection: 'row', gap: 5, paddingHorizontal: 14, paddingVertical: 6 }}
+            >
+              <ScanSearch color={colors.accent} size={14} />
+              <Text style={[text.label, { color: colors.textMuted }]}>Lens</Text>
             </AppPressable>
           </View>
 

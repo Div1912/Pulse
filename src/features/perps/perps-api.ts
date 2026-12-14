@@ -51,6 +51,7 @@ export interface OpenRequest {
   leverage: number
   takeProfit: number | null
   stopLoss: number | null
+  limitPrice?: number | null
 }
 
 export const buildOpen = (token: string, body: OpenRequest) =>

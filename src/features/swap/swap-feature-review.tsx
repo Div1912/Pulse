@@ -57,7 +57,7 @@ const TRAIL_CHOICES = pctChoices([10, 15, 20, 30], '')
 const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
 
 type ReviewProps =
-  | { amountUsd: number; mint: string; side: 'buy'; symbol: string }
+  | { amountUsd: number; initialSlPct?: number; initialTpPct?: number; mint: string; side: 'buy'; symbol: string }
   | { mint: string; percent: number; side: 'sell'; symbol: string }
 
 /**
@@ -77,8 +77,16 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const exits = useExits()
   const [exitMode, setExitMode] = useState<ExitMode>('tpsl')
-  const [tpPct, setTpPct] = useState(50)
-  const [slPct, setSlPct] = useState(20)
+  const [tpPct, setTpPct] = useState(
+    props.side === 'buy' && props.initialTpPct && [25, 50, 100, 200].includes(props.initialTpPct)
+      ? props.initialTpPct
+      : 50,
+  )
+  const [slPct, setSlPct] = useState(
+    props.side === 'buy' && props.initialSlPct && [10, 20, 30, 50].includes(props.initialSlPct)
+      ? props.initialSlPct
+      : 20,
+  )
   const [trailPct, setTrailPct] = useState(15)
   // Practice mode: same quote and receipt, but the fill goes into the practice book. No wallet, no real money.
   const practice = usePracticeActive()

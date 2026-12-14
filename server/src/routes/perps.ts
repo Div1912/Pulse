@@ -327,8 +327,9 @@ perps.post('/perps/open/build', async (c) => {
   const leverage = typeof body?.leverage === 'number' ? Math.floor(body.leverage * 10) / 10 : Number.NaN
   const takeProfit = priceOrNull(body?.takeProfit)
   const stopLoss = priceOrNull(body?.stopLoss)
+  const explicitLimit = priceOrNull(body?.limitPrice)
   const prefs = perpPrefsOf(wallet)
-  const execution = MODE_RULES[mode].limitOrders ? prefs.execution : 'market'
+  const execution = explicitLimit !== null ? 'limit' : MODE_RULES[mode].limitOrders ? prefs.execution : 'market'
 
   const limit = findUser(wallet)?.lossLimitUsd ?? null
   if (lossLimitReached(tradesOf(wallet), limit, Date.now())) {
@@ -343,10 +344,21 @@ perps.post('/perps/open/build', async (c) => {
   try {
     const market = await perpMarket(symbol)
     if (!market) return fail(c, 404, 'no_market', 'Phoenix does not list this market.')
+    if (explicitLimit !== null) {
+      const resting = side === 'long' ? explicitLimit < market.markPrice : explicitLimit > market.markPrice
+      if (!resting) {
+        return fail(
+          c,
+          422,
+          'limit_crossed',
+          `Live mark is already past $${fmt(explicitLimit)} — review as a market order instead.`,
+        )
+      }
+    }
     const plan = planOrder({
       leverage,
       marginUsd,
-      mark: market.markPrice,
+      mark: explicitLimit ?? market.markPrice,
       mode,
       side,
       stopLoss,
@@ -387,12 +399,16 @@ perps.post('/perps/open/build', async (c) => {
     let limitPrice: number | null = null
     let shadowed = false
     if (execution === 'limit') {
-      // Post-only at the best bid (long) or best ask (short): it can only add liquidity.
-      const book = await bookNow(market)
-      if (!book)
-        return fail(c, 503, 'no_book', 'Phoenix’s order book could not be read, so Pulse cannot place a limit order.')
-      limitPrice = side === 'long' ? (book.bids[0]?.[0] ?? null) : (book.asks[0]?.[0] ?? null)
-      if (limitPrice === null) return fail(c, 503, 'no_book', 'The order book is empty on that side.')
+      if (explicitLimit !== null) {
+        limitPrice = explicitLimit
+      } else {
+        // Post-only at the best bid (long) or best ask (short): it can only add liquidity.
+        const book = await bookNow(market)
+        if (!book)
+          return fail(c, 503, 'no_book', 'Phoenix’s order book could not be read, so Pulse cannot place a limit order.')
+        limitPrice = side === 'long' ? (book.bids[0]?.[0] ?? null) : (book.asks[0]?.[0] ?? null)
+        if (limitPrice === null) return fail(c, 503, 'no_book', 'The order book is empty on that side.')
+      }
       transaction = await buildLimitOpen({ ...args, price: limitPrice })
     } else {
       const built = await buildOpen(args)

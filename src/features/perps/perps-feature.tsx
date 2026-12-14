@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { X } from 'lucide-react-native'
+import { ScanSearch, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, FlatList, Text, TextInput, View } from 'react-native'
 
@@ -321,13 +321,31 @@ export function PerpsFeature() {
     <Screen>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
         <Text style={[text.headline, { color: colors.text }]}>Perps</Text>
-        <AppPressable
-          accessibilityLabel="Close"
-          onPress={close}
-          style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
-        >
-          <X color={colors.text} size={24} />
-        </AppPressable>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <AppPressable
+            accessibilityLabel="Open Trade Lens"
+            onPress={() => router.push(ROUTES.lens)}
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surface2,
+              borderRadius: radius.pill,
+              flexDirection: 'row',
+              gap: 6,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+            }}
+          >
+            <ScanSearch color={colors.accent} size={14} />
+            <Text style={[text.micro, { color: colors.text }]}>Trade Lens</Text>
+          </AppPressable>
+          <AppPressable
+            accessibilityLabel="Close"
+            onPress={close}
+            style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+          >
+            <X color={colors.text} size={24} />
+          </AppPressable>
+        </View>
       </View>
       <PracticeBanner />
       <FlatList

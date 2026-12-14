@@ -28,12 +28,18 @@ export const ROUTES = {
   send: '/send' as Href,
   receive: '/receive' as Href,
   history: '/history' as Href,
+  lens: '/lens' as Href,
+  lensHistory: '/lens/history' as Href,
+  lensShare: (id: string) => `/lens?id=${encodeURIComponent(id)}` as Href,
+  lensText: (raw: string) => `/lens?text=${encodeURIComponent(raw)}` as Href,
   shadow: '/shadow' as Href,
   perps: '/perps' as Href,
   perpShadow: '/perps/shadow' as Href,
   perp: (symbol: string) => `/perps/${encodeURIComponent(symbol)}` as Href,
-  review: (mint: string, symbol: string, amountUsd: number) =>
-    `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}` as Href,
+  review: (mint: string, symbol: string, amountUsd: number, exits?: { tpPct?: number; slPct?: number }) =>
+    `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}${
+      exits?.tpPct ? `&tp=${exits.tpPct}` : ''
+    }${exits?.slPct ? `&sl=${exits.slPct}` : ''}` as Href,
   sell: (mint: string, symbol: string, percent: 25 | 50 | 75 | 100) =>
     `/sell?mint=${mint}&symbol=${encodeURIComponent(symbol)}&percent=${percent}` as Href,
   setup: '/setup' as Href,
