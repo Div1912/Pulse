@@ -48,3 +48,13 @@ app-example
 # Firebase / Google service-account private keys. Never commit these.
 *-firebase-adminsdk-*.json
 *service-account*.json
+
+# Versus Sandbox: Rust build output, downloaded Phoenix binaries, local session evidence, demo env
+/sandbox/phoenix-harness/target
+/programs/spread-guard/target
+/sandbox/artifacts/*.so
+/sandbox/artifacts/manifest.json
+/.sandbox
+.env.versus-demo
+server/.env.versus-demo
+/sandbox/.env.harness

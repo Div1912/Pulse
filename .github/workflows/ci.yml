@@ -57,3 +57,18 @@ jobs:
         with:
           workspaces: contracts
       - run: cargo test --locked
+
+  spread-guard:
+    name: Program (spread-guard unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: programs/spread-guard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: programs/spread-guard
+      - run: cargo test --locked

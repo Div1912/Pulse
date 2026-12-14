@@ -1,0 +1,42 @@
+[package]
+name         = "pulse-spread-guard"
+version      = "0.1.0"
+edition      = "2024"
+rust-version = "1.89.0"
+publish      = false
+description  = "Atomic Spread Guard: checks both legs of a two-market Phoenix pair inside one Solana transaction"
+license      = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+# Off-chain users (the Sandbox harness, tests) take the instruction types without the program entrypoint.
+no-entrypoint = []
+
+[dependencies]
+borsh = { version = "1.7", features = ["derive"] }
+bytemuck = { version = "1.21", features = ["derive"] }
+# Pinned to the reviewed Rise SDK revision. Keep in step with sandbox/phoenix-harness/Cargo.toml.
+phoenix-rise = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "417dd17d97ebb88fc8491766e9016343451fa249", default-features = false, features = ["cpi"] }
+phoenix-rise-accounts = { git = "https://github.com/Ellipsis-Labs/rise-public", rev = "417dd17d97ebb88fc8491766e9016343451fa249" }
+pinocchio = "0.9.3"
+pinocchio-pubkey = "0.3.0"
+pinocchio-system = "0.3.0"
+solana-pubkey = { version = "4.2", features = ["curve25519"] }
+# Versions the SBF toolchain can build (same pins as the upstream Rise example program).
+indexmap = "=2.14.2"
+proc-macro-crate = "=3.4.0"
+toml_parser = "=1.0.6"
+zeroize = "=1.8.2"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[dev-dependencies]
+sha2 = "0.10"
