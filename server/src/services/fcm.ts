@@ -31,11 +31,15 @@ function loadAccount(): ServiceAccount | null {
     if (!raw) return account
     const json = JSON.parse(raw) as Partial<ServiceAccount>
     if (json.client_email && json.private_key && json.project_id) {
+      const tokenUri = (json.token_uri ?? 'https://oauth2.googleapis.com/token').replace(
+        '://oauth2.google.com/',
+        '://oauth2.googleapis.com/',
+      )
       account = {
         client_email: json.client_email,
         private_key: json.private_key,
         project_id: json.project_id,
-        token_uri: json.token_uri ?? 'https://oauth2.googleapis.com/token',
+        token_uri: tokenUri,
       }
     } else console.error('Firebase service account is missing client_email, private_key or project_id')
   } catch (error) {
