@@ -4,7 +4,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { AlertTriangle, Check, ChevronDown, ScanLine, X } from 'lucide-react-native'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
@@ -51,6 +51,24 @@ const grouped = (a: string) => a.match(/.{1,4}/g)?.join(' ') ?? a
  * Send SOL or a token to a Pulse username (zack@pulse) or a wallet address. Also the pay step of Scan & Pay: a
  * scanned Solana Pay request opens this screen with the receiver, amount, token, references and memo filled in.
  */
+const SIGN_TIMEOUT_MS = 120_000
+class SignTimeout extends Error {}
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new SignTimeout('sign timeout')), ms)
+    p.then(
+      (v) => {
+        clearTimeout(t)
+        resolve(v)
+      },
+      (e: unknown) => {
+        clearTimeout(t)
+        reject(e instanceof Error ? e : new Error(String(e)))
+      },
+    )
+  })
+}
+
 export function SendFeature() {
   const router = useRouter()
   const params = useLocalSearchParams<{
@@ -80,6 +98,8 @@ export function SendFeature() {
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' })
   const [error, setError] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
+  // Each send attempt gets a number; a result that arrives after the person left it (Edit, or a timeout) is dropped.
+  const attempt = useRef(0)
 
   const target = recipientKind(to)
   const [debounced, setDebounced] = useState(target)
@@ -164,14 +184,25 @@ export function SendFeature() {
       setError('That took a while, so the send expired. Review it again.')
       return
     }
+    const mine = ++attempt.current
     try {
       setPhase({ kind: 'signing', quote })
-      const signed = await signOrderTransaction(quote.transaction, signTransactions)
+      // A wallet app that never hands the signature back must not leave this screen waiting forever.
+      const signed = await withTimeout(signOrderTransaction(quote.transaction, signTransactions), SIGN_TIMEOUT_MS)
+      if (attempt.current !== mine) return
       setPhase({ kind: 'sending', quote })
       const result = await submitSend(session.token, { requestId: quote.requestId, signedTransaction: signed })
+      if (attempt.current !== mine) return
       if (result.status === 'success') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       setPhase({ kind: 'done', message: result.message, quote, signature: result.signature, status: result.status })
     } catch (e) {
+      if (attempt.current !== mine) return
+      if (e instanceof SignTimeout) {
+        setError(
+          'Your wallet did not answer in time. Nothing was sent; check your wallet history, then review and try again.',
+        )
+        return setPhase({ kind: 'edit' })
+      }
       if (isWalletCancel(e)) return setPhase({ confirmDanger: false, kind: 'review', quote })
       setPhase({
         kind: 'done',
@@ -335,7 +366,14 @@ export function SendFeature() {
             loading={busy}
             onPress={() => (needsSecond ? setPhase({ ...phase, confirmDanger: true }) : void confirm(q))}
           />
-          <TextButton label="Edit" onPress={() => setPhase({ kind: 'edit' })} />
+          <TextButton
+            label={phase.kind === 'signing' ? 'Cancel' : 'Edit'}
+            onPress={() => {
+              // Leaving while the wallet is open: a late answer from it is ignored.
+              if (phase.kind === 'signing') attempt.current++
+              setPhase({ kind: 'edit' })
+            }}
+          />
         </View>
       </Screen>
     )
