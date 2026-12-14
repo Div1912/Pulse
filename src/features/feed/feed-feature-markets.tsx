@@ -205,12 +205,7 @@ export function FeedFeatureMarkets() {
                 ) : null}
                 {movers ? (
                   <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <MoverCard
-                      badgeLabel="1H LEADER"
-                      card={movers.gainer}
-                      kind="gainer"
-                      onPress={openToken}
-                    />
+                    <MoverCard badgeLabel="1H LEADER" card={movers.gainer} kind="gainer" onPress={openToken} />
                     <MoverCard
                       badgeLabel={(movers.loser.change1hPct ?? 0) < 0 ? '1H DIP' : 'RUNNER-UP'}
                       card={movers.loser}
@@ -219,7 +214,14 @@ export function FeedFeatureMarkets() {
                     />
                   </View>
                 ) : null}
-                <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+                <View
+                  style={{
+                    alignItems: 'center',
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 4,
+                  }}
+                >
                   <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
                     <Flame color={colors.violet} size={13} />
                     <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>

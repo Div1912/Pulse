@@ -59,7 +59,10 @@ export function FloatingActions({
             glass.shadow,
           ]}
         >
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ skewX: '22deg' }], marginHorizontal: -16 }]}>
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { transform: [{ skewX: '22deg' }], marginHorizontal: -16 }]}
+          >
             <GlassFill
               blur
               glassEffectStyle="regular"

@@ -139,13 +139,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
                   }}
                 >
                   <Text style={[text.micro, { color: colors.textMuted }]}>ALL-TIME P&L</Text>
-                  <Text
-                    style={[
-                      text.bodyStrong,
-                      tabular,
-                      { color: data.pnl.totalUsd >= 0 ? colors.up : colors.down },
-                    ]}
-                  >
+                  <Text style={[text.bodyStrong, tabular, { color: data.pnl.totalUsd >= 0 ? colors.up : colors.down }]}>
                     {data.pnl.totalUsd >= 0 ? '+' : '−'}
                     {money(Math.abs(data.pnl.totalUsd))}
                   </Text>
@@ -169,11 +163,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
                 >
                   <Text style={[text.micro, { color: colors.textMuted }]}>PULSE TRADES</Text>
                   <Text
-                    style={[
-                      text.bodyStrong,
-                      tabular,
-                      { color: data.allTimePnlUsd >= 0 ? colors.up : colors.down },
-                    ]}
+                    style={[text.bodyStrong, tabular, { color: data.allTimePnlUsd >= 0 ? colors.up : colors.down }]}
                   >
                     {data.allTimePnlUsd >= 0 ? '+' : '−'}
                     {money(Math.abs(data.allTimePnlUsd))}

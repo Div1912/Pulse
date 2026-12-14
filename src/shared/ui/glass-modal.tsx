@@ -63,13 +63,7 @@ export function GlassModal({
             style,
           ]}
         >
-          <GlassFill
-            blur
-            glassEffectStyle="regular"
-            intensity={54}
-            strength={0.22}
-            tintColor={glass.iosRegularTint}
-          />
+          <GlassFill blur glassEffectStyle="regular" intensity={54} strength={0.22} tintColor={glass.iosRegularTint} />
           {title ? <Text style={[text.title, { color: colors.text }]}>{title}</Text> : null}
           {children}
         </Pressable>

@@ -22,15 +22,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path)
 const THREADS = Array.from({ length: 14 }, (_, i) => i)
 const DASH_LENGTH = 320
 
-function RibbonThread({
-  color,
-  index,
-  progress,
-}: {
-  color: string
-  index: number
-  progress: SharedValue<number>
-}) {
+function RibbonThread({ color, index, progress }: { color: string; index: number; progress: SharedValue<number> }) {
   const offset = index * 3.4
   const opacity = Math.max(0.06, 0.86 - index * 0.058)
   const strokeWidth = Math.max(0.7, 2.0 - index * 0.09)
@@ -105,10 +97,7 @@ export const RibbonWave = memo(function RibbonWave({ color = colors.accent }: { 
   }))
 
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { alignItems: 'flex-end' }, containerStyle]}
-    >
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'flex-end' }, containerStyle]}>
       <View style={{ height: '100%', width: '68%' }}>
         <Svg height="100%" preserveAspectRatio="xMaxYMid slice" viewBox="0 0 220 150" width="100%">
           {THREADS.map((i) => (

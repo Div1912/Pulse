@@ -254,7 +254,12 @@ export function TradeFeature() {
       <PracticeBanner />
       <ScrollView
         bounces={false}
-        contentContainerStyle={{ flexGrow: 1, gap: 10, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 14, paddingTop: 4 }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: 10,
+          paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 14,
+          paddingTop: 4,
+        }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -312,7 +317,9 @@ export function TradeFeature() {
                 paddingVertical: 5,
               }}
             >
-              <Text style={[text.micro, { color: side === 'buy' ? colors.up : colors.textMuted, fontFamily: fonts.bold }]}>
+              <Text
+                style={[text.micro, { color: side === 'buy' ? colors.up : colors.textMuted, fontFamily: fonts.bold }]}
+              >
                 BUY
               </Text>
             </AppPressable>
@@ -327,7 +334,10 @@ export function TradeFeature() {
               }}
             >
               <Text
-                style={[text.micro, { color: side === 'sell' ? colors.down : colors.textMuted, fontFamily: fonts.bold }]}
+                style={[
+                  text.micro,
+                  { color: side === 'sell' ? colors.down : colors.textMuted, fontFamily: fonts.bold },
+                ]}
               >
                 SELL
               </Text>

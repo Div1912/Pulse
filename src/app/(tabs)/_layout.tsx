@@ -8,13 +8,7 @@ import { useWidgetSync } from '@/features/widget/use-widget-sync'
 import { colors } from '@/shared/tokens'
 import { BottomNav, type BottomTabBarProps } from '@/shared/ui/bottom-nav'
 
-function TabBarBridge({
-  onProps,
-  props,
-}: {
-  onProps: (next: BottomTabBarProps) => void
-  props: BottomTabBarProps
-}) {
+function TabBarBridge({ onProps, props }: { onProps: (next: BottomTabBarProps) => void; props: BottomTabBarProps }) {
   useEffect(() => {
     onProps(props)
   }, [onProps, props, props.state.index, props.state.routes.length])

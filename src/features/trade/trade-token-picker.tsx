@@ -93,11 +93,7 @@ export function TradeTokenPicker({
             <Text style={[text.headline, { color: colors.text }]}>
               {owned ? 'Sell which token?' : 'Choose a token'}
             </Text>
-            <GlassIconButton
-              accessibilityLabel="Close"
-              icon={<X color={colors.text} size={20} />}
-              onPress={onClose}
-            />
+            <GlassIconButton accessibilityLabel="Close" icon={<X color={colors.text} size={20} />} onPress={onClose} />
           </View>
           <GlassSurface blur={false} radius={radius.button} style={{ marginVertical: 12 }}>
             <TextInput

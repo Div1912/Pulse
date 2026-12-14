@@ -1,7 +1,15 @@
 import { BlurView } from 'expo-blur'
 import type { GlassStyle } from 'expo-glass-effect'
 import { createContext, memo, useContext, type ComponentRef, type ReactNode, type RefObject } from 'react'
-import { Platform, StyleSheet, View, type ColorValue, type StyleProp, type ViewProps, type ViewStyle } from 'react-native'
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type ColorValue,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native'
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 
 import { colors } from '@/shared/tokens'
@@ -155,8 +163,7 @@ export function GlassFill({
 
   if (mod) {
     const NativeGlassView = mod.GlassView
-    const resolvedTint =
-      tintColor ?? (glassEffectStyle === 'clear' ? glass.iosClearTint : glass.iosRegularTint)
+    const resolvedTint = tintColor ?? (glassEffectStyle === 'clear' ? glass.iosClearTint : glass.iosRegularTint)
     return (
       <NativeGlassView
         colorScheme="dark"

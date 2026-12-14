@@ -40,9 +40,7 @@ export function ChoiceChips<T extends string | number | null>({
             }}
             wrapperStyle={{ flex: 1 }}
           >
-            {selected ? null : (
-              <GlassFill blur={nativeLiquid} glassEffectStyle="clear" interactive strength={0.16} />
-            )}
+            {selected ? null : <GlassFill blur={nativeLiquid} glassEffectStyle="clear" interactive strength={0.16} />}
             <Text style={[text.label, { color: selected ? colors.accentInk : colors.text }]}>{choice.label}</Text>
           </AppPressable>
         )

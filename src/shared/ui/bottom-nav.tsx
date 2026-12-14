@@ -81,7 +81,9 @@ export function GlassTabBar({
   const visibleRoutes = state.routes
     .map((route, index) => ({ index, route, tab: TABS[route.name] }))
     .filter(
-      (entry): entry is { index: number; route: (typeof state.routes)[number]; tab: { icon: LucideIcon; label: string } } =>
+      (
+        entry,
+      ): entry is { index: number; route: (typeof state.routes)[number]; tab: { icon: LucideIcon; label: string } } =>
         Boolean(entry.tab),
     )
 

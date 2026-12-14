@@ -268,11 +268,7 @@ export function HomeFeature() {
                   <View
                     style={{
                       backgroundColor:
-                        data && data.change24hUsd !== null
-                          ? up
-                            ? colors.upTint
-                            : colors.downTint
-                          : '#18191D',
+                        data && data.change24hUsd !== null ? (up ? colors.upTint : colors.downTint) : '#18191D',
                       borderColor:
                         data && data.change24hUsd !== null
                           ? up
@@ -289,7 +285,9 @@ export function HomeFeature() {
                       style={[
                         text.label,
                         tabular,
-                        { color: data && data.change24hUsd !== null ? (up ? colors.up : colors.down) : colors.textMuted },
+                        {
+                          color: data && data.change24hUsd !== null ? (up ? colors.up : colors.down) : colors.textMuted,
+                        },
                       ]}
                     >
                       {data && data.change24hUsd !== null
@@ -401,38 +399,42 @@ export function HomeFeature() {
             </View>
             {shown === 'holdings' ? (
               data && data.holdings.length > 0 ? (
-                data.holdings.slice(0, 6).map((h, i) => (
-                  <Line
-                    imageUrl={holdingImages[h.mint] ?? null}
-                    index={i}
-                    key={h.mint}
-                    onPress={() => router.push(ROUTES.token(h.mint))}
-                    pct={h.change24hPct}
-                    right={money(h.valueUsd)}
-                    rightSub={formatChange(h.change24hPct)}
-                    sub={`${formatTokenAmount(h.balance)} ${h.symbol}`}
-                    symbol={h.symbol}
-                  />
-                ))
+                data.holdings
+                  .slice(0, 6)
+                  .map((h, i) => (
+                    <Line
+                      imageUrl={holdingImages[h.mint] ?? null}
+                      index={i}
+                      key={h.mint}
+                      onPress={() => router.push(ROUTES.token(h.mint))}
+                      pct={h.change24hPct}
+                      right={money(h.valueUsd)}
+                      rightSub={formatChange(h.change24hPct)}
+                      sub={`${formatTokenAmount(h.balance)} ${h.symbol}`}
+                      symbol={h.symbol}
+                    />
+                  ))
               ) : (
                 <Text style={[text.body, { color: colors.textMuted, paddingVertical: 20, textAlign: 'center' }]}>
                   {portfolio.isPending ? 'Loading…' : 'Nothing held in this wallet yet.'}
                 </Text>
               )
             ) : feed.data && feed.data.cards.length > 0 ? (
-              feed.data.cards.slice(0, 6).map((c, i) => (
-                <Line
-                  imageUrl={c.imageUrl}
-                  index={i}
-                  key={c.mint}
-                  onPress={() => router.push(ROUTES.token(c.mint))}
-                  pct={c.change1hPct}
-                  right={formatUsdPrice(c.priceUsd)}
-                  rightSub={formatChange(c.change1hPct)}
-                  sub={c.context}
-                  symbol={c.symbol}
-                />
-              ))
+              feed.data.cards
+                .slice(0, 6)
+                .map((c, i) => (
+                  <Line
+                    imageUrl={c.imageUrl}
+                    index={i}
+                    key={c.mint}
+                    onPress={() => router.push(ROUTES.token(c.mint))}
+                    pct={c.change1hPct}
+                    right={formatUsdPrice(c.priceUsd)}
+                    rightSub={formatChange(c.change1hPct)}
+                    sub={c.context}
+                    symbol={c.symbol}
+                  />
+                ))
             ) : (
               <Text style={[text.body, { color: colors.textMuted, paddingVertical: 20, textAlign: 'center' }]}>
                 {feed.isError ? 'Could not load tokens.' : 'Loading…'}
