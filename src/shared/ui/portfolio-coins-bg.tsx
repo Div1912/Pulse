@@ -1,7 +1,6 @@
 import type * as ExpoVideo from 'expo-video'
-import { useFocusEffect } from 'expo-router'
-import { memo, useCallback } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { memo, useEffect } from 'react'
+import { AppState, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
@@ -20,28 +19,39 @@ const PORTFOLIO_COINS = require('../../../assets/videos/portfolio-coins.mp4') as
 
 function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
   const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
+
   const player = useVideoPlayer(PORTFOLIO_COINS, (p) => {
     p.loop = true
     p.muted = true
+    p.audioMixingMode = 'mixWithOthers'
     p.play()
   })
 
-  useFocusEffect(
-    useCallback(() => {
+  useEffect(() => {
+    const ensurePlaying = () => {
       try {
-        player.play()
+        if (!player.playing && player.status === 'readyToPlay') player.play()
       } catch {
         // Ignore if native player is releasing
       }
-      return () => {
-        try {
-          player.pause()
-        } catch {
-          // Ignore on unmount
-        }
-      }
-    }, [player]),
-  )
+    }
+
+    const playSub = player.addListener('playingChange', (payload) => {
+      if (!payload.isPlaying) ensurePlaying()
+    })
+    const statusSub = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'readyToPlay') ensurePlaying()
+    })
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') ensurePlaying()
+    })
+
+    return () => {
+      playSub.remove()
+      statusSub.remove()
+      appSub.remove()
+    }
+  }, [player])
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#111214', overflow: 'hidden' }]}>
@@ -62,11 +72,7 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
           player={player}
           pointerEvents="none"
           surfaceType="textureView"
-          style={{
-            height: 192,
-            opacity: dimmed ? 0.36 : 0.92,
-            width: 198,
-          }}
+          style={[styles.video, { opacity: dimmed ? 0.36 : 0.94 }]}
         />
         <Svg pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 100">
           <Defs>
@@ -95,9 +101,16 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
   )
 }
 
+const styles = StyleSheet.create({
+  video: {
+    height: 192,
+    width: 198,
+  },
+})
+
 /**
- * Animated rotating crypto coins video backdrop for the Home Portfolio Balance card.
- * Melts into the `#111214` obsidian glass surface so numerals stay crisp, pauses offscreen,
+ * Continuous seamless rotating crypto coins video backdrop for the Home Portfolio Balance card.
+ * Uses a seamless ping-pong MP4 loop (`p.loop = true`, zero fade), mixes with external audio,
  * and falls back cleanly to `RibbonWave` if `expo-video` or reduced motion prevents playback.
  */
 export const PortfolioCoinsBg = memo(function PortfolioCoinsBg({ dimmed = false }: { dimmed?: boolean }) {
