@@ -72,7 +72,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
   const router = useRouter()
   const user = useStore($session)?.user
   const name = displayName(user)
-  const press = onWalletPress ?? (() => (connected ? openDrawer() : router.push(ROUTES.connect)))
+  const press = onWalletPress ?? (() => (connected ? openDrawer() : router.push(ROUTES.start)))
   const nativeLiquid = hasNativeLiquidGlass()
 
   return (
@@ -83,7 +83,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
           <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 21, letterSpacing: -0.3 }}>Pulse</Text>
         </View>
         <GlassCluster spacing={8} style={{ flexDirection: 'row', gap: 8 }}>
-          <UtilitySquare href={connected ? ROUTES.history : ROUTES.connect} label="History">
+          <UtilitySquare href={connected ? ROUTES.history : ROUTES.start} label="History">
             <History color={colors.text} size={18} strokeWidth={1.85} />
           </UtilitySquare>
           <UtilitySquare href={ROUTES.lookup} label="Look up a wallet">
@@ -96,7 +96,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
       </View>
 
       <AppPressable
-        accessibilityLabel={connected ? `Account ${name}, open menu` : 'Connect wallet'}
+        accessibilityLabel={connected ? `Account ${name}, open menu` : 'Sign in'}
         onPress={press}
         style={[
           {
@@ -137,7 +137,7 @@ export function AppHeader({ connected, onWalletPress }: { connected: boolean; on
         ) : (
           <>
             <View style={{ backgroundColor: colors.accent, borderRadius: 4, height: 7, marginLeft: 7, width: 7 }} />
-            <Text style={[text.label, { color: colors.text }]}>Connect wallet</Text>
+            <Text style={[text.label, { color: colors.text }]}>Sign in</Text>
             <ChevronDown color={colors.textMuted} size={14} />
           </>
         )}

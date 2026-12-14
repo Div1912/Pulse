@@ -20,14 +20,16 @@ function GuestGate({ onClose, visible }: { onClose: () => void; visible: boolean
   return (
     <GlassModal animationType="slide" onClose={onClose} placement="bottom" visible={visible}>
       <View style={{ gap: 6 }}>
-        <Text style={[text.title, { color: colors.text }]}>Connect your wallet</Text>
-        <Text style={[text.body, { color: colors.textMuted }]}>to buy, follow wallets and get alerts.</Text>
+        <Text style={[text.title, { color: colors.text }]}>Sign in to Pulse</Text>
+        <Text style={[text.body, { color: colors.textMuted }]}>
+          Create an account or sign in to trade, follow smart wallets and get alerts.
+        </Text>
       </View>
       <PrimaryButton
-        label="Connect wallet"
+        label="Sign up or sign in"
         onPress={() => {
           onClose()
-          router.push(ROUTES.connect)
+          router.push(ROUTES.start)
         }}
       />
       <TextButton label="Not now" onPress={onClose} />

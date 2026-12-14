@@ -48,10 +48,10 @@ export function PortfolioFeatureHome() {
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center', paddingHorizontal: 12 }}>
           <Text style={[text.title, { color: colors.text, textAlign: 'center' }]}>See your holdings</Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-            Connect your wallet to see what you hold and how it moved today.
+            Sign in to see what you hold and how your portfolio moved today.
           </Text>
           <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
-            <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
+            <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
           </View>
           <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
         </View>

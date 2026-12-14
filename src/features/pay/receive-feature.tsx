@@ -33,9 +33,9 @@ export function ReceiveFeature() {
     return (
       <Screen>
         <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
-          <Text style={[text.title, { color: colors.text }]}>Connect to receive</Text>
+          <Text style={[text.title, { color: colors.text }]}>Sign in to receive</Text>
         </View>
-        <PrimaryButton label="Connect wallet" onPress={() => router.replace(ROUTES.connect)} />
+        <PrimaryButton label="Sign up or sign in" onPress={() => router.replace(ROUTES.start)} />
       </Screen>
     )
   }

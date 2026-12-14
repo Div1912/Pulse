@@ -195,3 +195,18 @@ Legend: ✅ built as planned · 🟡 built differently or only part of it · ❌
 - Supabase and Firebase have only been tested with mocks from the build sandbox.
 - Perps mode caps (3x, 10x) and the $5–$5,000 margin range are Pulse's own picks; change them in server/src/rules/perps.ts.
 - Keys pasted in chat (CoinGecko, Supabase secret + DB password + service role, Firebase service account) must be rotated.
+
+## Extra: onboarding flow (14 Dec)
+
+- [x] 🧪 Onboarding order: Welcome → Sign up or sign in (Google) → wallet step → required username → setup → Home. Google tells Pulse if the person is new or returning: a saved Pulse wallet goes to Restore (passphrase), a known external wallet goes to Connect that wallet (a different wallet is refused), a new account chooses Create wallet or Connect existing wallet. Signing in happens on the wallet screen itself, with no separate sign-in page. The wallet and the Google account are linked on the server after the first sign-in.
+- [x] 🧪 Required username: after sign-in an account without a Pulse ID goes to /username (no skip), then first-time setup, then Home. The same gate runs at app start and on the tab screens, so it cannot be bypassed. Setup no longer has a username section.
+- [ ] ⛔ Not built: importing a recovery phrase from another wallet. Pulse does not accept seed phrases from other wallets; "import" means connecting a wallet that already exists, or restoring a Pulse wallet from its own Google backup.
+
+## Extra: Pulse wallet and Google login (14 Dec)
+
+- [x] 🧪 Server: GET /auth/google/start, POST /auth/google/session, PUT /wallet-backup, POST /wallet-backup/fetch. Supabase tokens are verified (signature, issuer, audience, expiry, Google provider); 8 new tests. Needs the Supabase and Google setup in docs/SETUP_GOOGLE_LOGIN.md.
+- [x] 🧪 In-app wallet: 12-word phrase (BIP-39), key at m/44'/501'/0'/0' (the same address Phantom and Solflare derive; checked against the known test phrase), kept in the phone's secure storage, never sent to the server. Signs swaps, sends and perps on the phone and signs in with Solana locally. Signing out keeps the wallet on the phone.
+- [x] 🧪 Create wallet: shows the 12 words once, asks for two of them, then optional Google backup. The backup is encrypted on the phone with the person's passphrase (scrypt + XChaCha20-Poly1305) before it is uploaded, so the server cannot read it.
+- [x] 🧪 Restore on a new phone: Continue with Google, passphrase, wallet is back and signed in. A different wallet never silently replaces a saved one.
+- [ ] ⛔ Not built: an on-chain smart-contract wallet (Anchor program, multisig or social recovery). It needs a Rust toolchain, a deploy and an audit; the in-app wallet above ships first.
+- [ ] ⏳ Not tested on a phone yet: the new onboarding order, Google round trip through the browser and the pulse://auth-callback return, restore on a second phone, signing a real swap with the Pulse wallet. No screen-capture block on the phrase screen yet.

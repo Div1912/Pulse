@@ -77,7 +77,7 @@ export function AlertsFeatureHome() {
               enters.
             </Text>
             <View style={{ alignSelf: 'stretch', paddingTop: 6 }}>
-              <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
+              <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
             </View>
           </GlassSurface>
         </Centered>

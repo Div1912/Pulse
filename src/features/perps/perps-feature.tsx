@@ -202,8 +202,8 @@ export function PerpsFeature() {
 
       {!signedIn ? (
         <GroupCard style={{ gap: 10 }}>
-          <Text style={[text.bodyStrong, { color: colors.text }]}>Connect a wallet to trade perps</Text>
-          <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Sign in to trade perps</Text>
+          <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
         </GroupCard>
       ) : practice ? (
         <GroupCard style={{ gap: 8 }}>

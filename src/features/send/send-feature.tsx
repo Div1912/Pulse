@@ -197,7 +197,7 @@ export function SendFeature() {
             Your wallet signs every send. Pulse never holds your keys.
           </Text>
         </View>
-        <PrimaryButton label="Connect wallet" onPress={() => router.replace(ROUTES.connect)} />
+        <PrimaryButton label="Sign up or sign in" onPress={() => router.replace(ROUTES.start)} />
       </Screen>
     )
   }

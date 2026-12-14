@@ -88,8 +88,8 @@ export function HistoryFeature() {
 
       {!signedIn ? (
         <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
-          <Text style={[text.title, { color: colors.text }]}>Connect to see your history</Text>
-          <PrimaryButton label="Connect wallet" onPress={() => router.replace(ROUTES.connect)} />
+          <Text style={[text.title, { color: colors.text }]}>Sign in to see your history</Text>
+          <PrimaryButton label="Sign up or sign in" onPress={() => router.replace(ROUTES.start)} />
         </View>
       ) : query.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>

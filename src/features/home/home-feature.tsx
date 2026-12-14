@@ -203,7 +203,7 @@ export function HomeFeature() {
     router.push(ROUTES.trade)
   }
 
-  const receive = () => router.push(wallet ? ROUTES.receive : ROUTES.connect)
+  const receive = () => router.push(wallet ? ROUTES.receive : ROUTES.start)
 
   return (
     <Screen
@@ -212,7 +212,7 @@ export function HomeFeature() {
           primary={{
             icon: <Send color={colors.accentInk} size={17} strokeWidth={2.1} />,
             label: 'Send',
-            onPress: () => router.push(wallet ? ROUTES.send : ROUTES.connect),
+            onPress: () => router.push(wallet ? ROUTES.send : ROUTES.start),
           }}
           secondary={{
             icon: <ScanLine color={colors.text} size={17} strokeWidth={2} />,
@@ -235,9 +235,9 @@ export function HomeFeature() {
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 1.4 }]}>PORTFOLIO BALANCE</Text>
               <GlassIconButton
-                accessibilityLabel={wallet !== null ? 'Account settings' : 'Connect wallet'}
+                accessibilityLabel={wallet !== null ? 'Account settings' : 'Sign in'}
                 icon={<Settings color={colors.text} size={16} strokeWidth={1.9} />}
-                onPress={() => (wallet !== null ? openDrawer() : router.push(ROUTES.connect))}
+                onPress={() => (wallet !== null ? openDrawer() : router.push(ROUTES.start))}
                 size={32}
               />
             </View>
@@ -248,10 +248,10 @@ export function HomeFeature() {
                   Trade Solana with clarity
                 </Text>
                 <Text style={[text.body, { color: colors.textMuted }]}>
-                  Connect your wallet for live holdings, risk checks, and instant exits. Pulse never holds your keys.
+                  Sign up or sign in to set up your wallet for live holdings, risk checks and instant exits. Pulse never holds your keys.
                 </Text>
                 <View style={{ gap: 8, paddingTop: 4 }}>
-                  <PrimaryButton label="Connect wallet" onPress={() => router.push(ROUTES.connect)} />
+                  <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
                   <TextButton label="Look up any wallet" onPress={() => router.push(ROUTES.lookup)} />
                 </View>
               </View>
@@ -315,7 +315,7 @@ export function HomeFeature() {
           <ActionCard
             Icon={ScanLine}
             label="Scan & Pay"
-            onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.connect)}
+            onPress={() => router.push(wallet ? ROUTES.scan : ROUTES.start)}
           />
           <ActionCard Icon={Send} label="Send" onPress={() => router.push(ROUTES.send)} />
         </View>

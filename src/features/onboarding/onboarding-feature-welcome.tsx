@@ -1,4 +1,5 @@
-import { useRouter } from 'expo-router'
+import { useStore } from '@nanostores/react'
+import { Redirect, useRouter } from 'expo-router'
 import { useRef } from 'react'
 import { Text, useWindowDimensions, View, type FlatList } from 'react-native'
 import Animated, {
@@ -10,7 +11,8 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated'
 
-import { updatePrefs } from '@/features/auth/session-store'
+import { afterSignIn } from '@/features/auth/next-step'
+import { $session, updatePrefs } from '@/features/auth/session-store'
 import { CandlesVisual, KeysVisual, VisualFade, type VisualProps } from '@/features/onboarding/ui/onboarding-ui-visuals'
 import { ClipOneVisual, ClipTwoVisual } from '@/features/onboarding/ui/onboarding-ui-video'
 import { ROUTES } from '@/shared/routes'
@@ -63,7 +65,6 @@ function SlideView({
   visualHeight: number
   width: number
 }) {
-  // The picture drifts a little slower than the page and the words fade, so a swipe feels like depth, not a cut.
   const visualStyle = useAnimatedStyle(() => {
     const input = [(index - 1) * width, index * width, (index + 1) * width]
     return {
@@ -98,7 +99,6 @@ function SlideView({
   )
 }
 
-/** One of the thin bars across the top: the current page's bar fills with the accent as you swipe. */
 function Bar({ index, scrollX, width }: { index: number; scrollX: SharedValue<number>; width: number }) {
   const fill = useAnimatedStyle(() => {
     const input = [(index - 1) * width, index * width, (index + 1) * width]
@@ -113,6 +113,7 @@ function Bar({ index, scrollX, width }: { index: number; scrollX: SharedValue<nu
 
 export function OnboardingFeatureWelcome() {
   const router = useRouter()
+  const session = useStore($session)
   const { height, width } = useWindowDimensions()
   const listRef = useRef<FlatList<Slide>>(null)
   const scrollX = useSharedValue(0)
@@ -124,9 +125,11 @@ export function OnboardingFeatureWelcome() {
     },
   })
 
-  function connectWallet() {
+  if (session) return <Redirect href={afterSignIn(session)} />
+
+  function getStarted() {
     updatePrefs({ onboardingDone: true })
-    router.push(ROUTES.connect)
+    router.push(ROUTES.start)
   }
 
   function lookAround() {
@@ -163,7 +166,7 @@ export function OnboardingFeatureWelcome() {
       />
 
       <View style={{ height: 156, paddingHorizontal: 20 }}>
-        <PrimaryButton label="Connect wallet" onPress={connectWallet} />
+        <PrimaryButton label="Get started" onPress={getStarted} />
         <TextButton label="Look around first" onPress={lookAround} style={{ marginTop: 4 }} />
         <Text style={[text.caption, { color: colors.textFaint, marginTop: 4, textAlign: 'center' }]}>
           Pulse never holds your keys or funds. Not financial advice.
