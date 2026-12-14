@@ -7,6 +7,8 @@ import { ScrollView, Text, View } from 'react-native'
 
 import { patchMe } from '@/features/auth/auth-api'
 import { $prefs, $session, displayName, patchUser, updatePrefs } from '@/features/auth/session-store'
+import { enableAlerts } from '@/features/alerts/data-access/alerts-api'
+import { getPushToken } from '@/features/alerts/data-access/push-token'
 import { requestAlertPermission, type AlertPermission } from '@/features/alerts/notification-permission'
 import { isBackendConfigured } from '@/shared/api/client'
 import { type Currency } from '@/shared/format'
@@ -52,8 +54,13 @@ export function OnboardingFeatureSetup() {
   async function turnOnAlerts() {
     setAsking(true)
     try {
-      setAlerts(await requestAlertPermission())
+      const result = await requestAlertPermission()
+      setAlerts(result)
       updatePrefs({ alertsAsked: true })
+      if (result === 'granted' && session && !session.user.local && isBackendConfigured) {
+        const pushToken = await getPushToken()
+        void enableAlerts(session.token, pushToken, false).catch(() => undefined)
+      }
     } finally {
       setAsking(false)
     }

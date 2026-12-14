@@ -114,7 +114,13 @@ export async function sendFcm(args: {
     // 404 UNREGISTERED: the app was uninstalled or the token rotated, so it can never be reached again.
     return response.status === 404 ? 'unregistered' : 'failed'
   } catch (error) {
-    console.error('fcm push failed', error instanceof Error ? error.message : error)
+    const detail =
+      error instanceof Error
+        ? error.cause
+          ? `${error.message} (${String(error.cause)})`
+          : error.message
+        : String(error)
+    console.error('fcm push failed', detail)
     return 'failed'
   }
 }

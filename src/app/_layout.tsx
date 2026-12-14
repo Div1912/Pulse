@@ -13,6 +13,7 @@ import { View } from 'react-native'
 import { Uniwind } from 'uniwind'
 
 import { useNotificationTap } from '@/features/alerts/notifications'
+import { usePushTokenSync } from '@/features/alerts/use-push-sync'
 import { useBoot } from '@/features/auth/use-boot'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { BRAND_SPLASH_MS, BrandSplash } from '@/shared/ui/brand-splash'
@@ -45,6 +46,7 @@ export default function Layout() {
 function RootStack() {
   const ready = useBoot(true)
   useNotificationTap()
+  usePushTokenSync()
   const [minDone, setMinDone] = useState(false)
   const [splashGone, setSplashGone] = useState(false)
   const onExited = useCallback(() => setSplashGone(true), [])

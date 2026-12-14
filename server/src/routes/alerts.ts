@@ -9,9 +9,11 @@ import {
   isEnabled,
   listAlerts,
   markAllRead,
+  pushTokenOf,
   setAlertPrefs,
 } from '../services/alert-store'
-import { isPushToken, sendPush } from '../services/push'
+import { sendFcm } from '../services/fcm'
+import { isExpoPushToken, isPushToken, sendPush } from '../services/push'
 import { walletFromRequest } from './auth'
 
 export const alerts = new Hono()
@@ -46,12 +48,43 @@ alerts.get('/alerts', async (c) => {
 alerts.post('/alerts/enable', async (c) => {
   const user = await walletFromRequest(c.req.header('authorization'))
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to turn on alerts.')
-  const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown; quiet?: unknown } | null
   const token = isPushToken(body?.pushToken) ? body.pushToken : null
   enableAlerts(user, token)
-  if (token)
+  if (token && body?.quiet !== true)
     void sendPush({ body: 'We will tell you when a coin you hold drops.', title: 'Pulse alerts are on', to: token })
   return c.json(snapshot(user))
+})
+
+/** Sends a live test push to the user's current device token and reports whether FCM accepted it. */
+alerts.post('/alerts/test', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const body = (await c.req.json().catch(() => null)) as { pushToken?: unknown } | null
+  const bodyToken = isPushToken(body?.pushToken) ? body.pushToken : null
+  if (bodyToken) enableAlerts(user, bodyToken)
+  const token = bodyToken ?? pushTokenOf(user)
+  if (!token) {
+    return c.json({ reason: 'No push token registered for this device build.', sent: false })
+  }
+  const title = 'Pulse test alert'
+  const message = 'Push notifications are connected and working on this phone.'
+  if (isExpoPushToken(token)) {
+    await sendPush({ body: message, title, to: token })
+    return c.json({ reason: null, sent: true })
+  }
+  const result = await sendFcm({ body: message, title, token })
+  return c.json({
+    reason:
+      result === 'sent'
+        ? null
+        : result === 'not_configured'
+          ? 'Firebase push is not configured on the server.'
+          : result === 'unregistered'
+            ? 'Device token expired — reopen the app and try again.'
+            : 'Firebase delivery failed — check server logs.',
+    sent: result === 'sent',
+  })
 })
 
 alerts.post('/alerts/disable', async (c) => {

@@ -11,7 +11,7 @@ import { $prefs, $session, clearSession, displayName, patchUser, updatePrefs } f
 import { HandleField, type HandleState } from '@/features/handle/handle-field'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { $walletKind, disconnectSeeker } from '@/features/wallet/seeker-connect'
-import { isBackendConfigured } from '@/shared/api/client'
+import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import { type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
@@ -19,7 +19,7 @@ import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
 import { glass, Sheen } from '@/shared/ui/glass'
-import { GlassIconButton } from '@/shared/ui/glass-button'
+import { GlassButton, GlassIconButton } from '@/shared/ui/glass-button'
 import { Screen } from '@/shared/ui/screen'
 
 const CURRENCIES: readonly Choice<Currency>[] = [
@@ -45,7 +45,7 @@ export function AccountFeatureSheet() {
   const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const onHandle = useCallback((state: HandleState) => setHandle(state), [])
   const { disconnect } = useMobileWallet()
-  const { query, setPrefs, turnOn } = useAlerts()
+  const { query, sendTest, setPrefs, turnOn } = useAlerts()
 
   const user = session?.user
   const name = displayName(user)
@@ -243,6 +243,45 @@ export function AccountFeatureSheet() {
                 label="Morning summary at 9:00"
                 onChange={(summary) => setPrefs.mutate({ summary })}
                 value={alerts.prefs.summary}
+              />
+              <GlassButton
+                label="Send test notification"
+                loading={sendTest.isPending}
+                onPress={() =>
+                  sendTest.mutate(undefined, {
+                    onError: (err) =>
+                      setDialog({
+                        body: err instanceof ApiError ? err.message : 'Please try again.',
+                        confirmLabel: 'OK',
+                        eyebrow: 'Alerts',
+                        Icon: ShieldAlert,
+                        title: 'Test notification failed',
+                        tone: 'danger',
+                      }),
+                    onSuccess: (res) => {
+                      if (res.sent) {
+                        setDialog({
+                          body: 'Check your Android notification shade — Firebase delivered the test alert.',
+                          confirmLabel: 'OK',
+                          eyebrow: 'Alerts',
+                          Icon: ShieldAlert,
+                          title: 'Test alert sent',
+                          tone: 'accent',
+                        })
+                      } else {
+                        setDialog({
+                          body: res.reason ?? 'Could not send test notification.',
+                          confirmLabel: 'OK',
+                          eyebrow: 'Alerts',
+                          Icon: ShieldAlert,
+                          title: 'Notification not sent',
+                          tone: 'danger',
+                        })
+                      }
+                    },
+                  })
+                }
+                variant="secondary"
               />
             </>
           )}
