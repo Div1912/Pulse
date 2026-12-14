@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { ScanSearch, X } from 'lucide-react-native'
+import { ScanSearch, Swords, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, FlatList, Text, TextInput, View } from 'react-native'
 
@@ -24,6 +24,7 @@ import { usePerpTx } from '@/features/perps/use-perp-tx'
 import { WatchTogglePill } from '@/features/watch/watch-button'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn } from '@/features/practice/practice-store'
+import { versusSandboxEnabled } from '@/features/versus/versus-api'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import type { PerpMarketView } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
@@ -345,6 +346,24 @@ export function PerpsFeature() {
             <ScanSearch color={colors.accent} size={14} />
             <Text style={[text.micro, { color: colors.text }]}>Trade Lens</Text>
           </AppPressable>
+          {versusSandboxEnabled ? (
+            <AppPressable
+              accessibilityLabel="Open Versus Sandbox"
+              onPress={() => router.push(ROUTES.versus)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderRadius: radius.pill,
+                flexDirection: 'row',
+                gap: 6,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+              }}
+            >
+              <Swords color={colors.riskyFg} size={14} />
+              <Text style={[text.micro, { color: colors.text }]}>Versus</Text>
+            </AppPressable>
+          ) : null}
           <AppPressable
             accessibilityLabel="Close"
             onPress={close}
