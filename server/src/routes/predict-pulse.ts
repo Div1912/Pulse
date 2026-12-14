@@ -1,0 +1,161 @@
+import { address } from '@solana/kit'
+import { Hono } from 'hono'
+
+import type { PulseMarketsResponse, PulsePositionsResponse } from '../api-types'
+import { fail } from '../http'
+import { marketView, positionView } from '../rules/pulse-markets'
+import {
+  fetchConfig,
+  fetchMarkets,
+  fetchPositions,
+  isPulseMarketsConfigured,
+  mintDecimals,
+  placeStakeIx,
+  pulseMarketsEnv,
+  PulseMarketsError,
+  sendSigned,
+  settleIx,
+  unsignedTransaction,
+} from '../services/pulse-markets/client'
+import { metaOf } from '../services/pulse-markets/meta-store'
+import { walletFromRequest } from './auth'
+
+export const predictPulse = new Hono()
+
+const now = () => Math.floor(Date.now() / 1000)
+
+const problem = (c: Parameters<typeof fail>[0], error: unknown) => {
+  if (error instanceof PulseMarketsError) {
+    return fail(
+      c,
+      error.status === 503 || error.status === 400 || error.status === 409 ? error.status : 502,
+      error.code,
+      error.message,
+    )
+  }
+  console.error('pulse markets', error)
+  return fail(c, 502, 'upstream', 'Pulse markets are not reachable right now.')
+}
+
+async function setup() {
+  const config = await fetchConfig()
+  if (!config) throw new PulseMarketsError(503, 'not_deployed', 'Pulse Exclusive markets are not live yet.')
+  return { config, decimals: await mintDecimals(address(config.stakeMint)) }
+}
+
+/** Markets newest first, hiding any whose stored words do not match the on-chain hash. */
+predictPulse.get('/predict/pulse/markets', async (c) => {
+  const cluster = pulseMarketsEnv().cluster
+  if (!isPulseMarketsConfigured()) {
+    const body: PulseMarketsResponse = { cluster, live: false, markets: [] }
+    return c.json(body)
+  }
+  try {
+    const { decimals } = await setup()
+    const markets = (await fetchMarkets())
+      .sort((a, b) => Number(b.id - a.id))
+      .map((m) => marketView(m, metaOf(m.id), decimals, now()))
+      .filter((m) => m.verified)
+    const body: PulseMarketsResponse = { cluster, live: true, markets }
+    return c.json(body)
+  } catch (error) {
+    return problem(c, error)
+  }
+})
+
+predictPulse.get('/predict/pulse/positions', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  if (!isPulseMarketsConfigured()) return c.json({ positions: [] } satisfies PulsePositionsResponse)
+  try {
+    const { decimals } = await setup()
+    const [positions, markets] = await Promise.all([fetchPositions(wallet), fetchMarkets()])
+    const byAddress = new Map(markets.map((m) => [m.address, m]))
+    const body: PulsePositionsResponse = {
+      positions: positions.flatMap((p) => {
+        const m = byAddress.get(p.market)
+        return m ? [positionView(p, m, metaOf(m.id), decimals)] : []
+      }),
+    }
+    return c.json(body)
+  } catch (error) {
+    return problem(c, error)
+  }
+})
+
+const parseId = (v: unknown) => (typeof v === 'string' && /^\d{1,19}$/.test(v) ? BigInt(v) : null)
+
+/** Builds an unsigned stake transaction for the signed-in wallet; the phone signs it and sends it back to /send. */
+predictPulse.post('/predict/pulse/stake', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  const id = parseId(body?.marketId)
+  const outcome = typeof body?.outcome === 'number' ? body.outcome : -1
+  const amountUsd = typeof body?.amountUsd === 'number' ? body.amountUsd : Number.NaN
+  if (id === null || !Number.isInteger(outcome) || !(amountUsd > 0)) {
+    return fail(c, 400, 'bad_request', 'Choose an outcome and an amount.')
+  }
+  try {
+    const { config, decimals } = await setup()
+    if (config.paused) return fail(c, 409, 'paused', 'Pulse markets are paused right now.')
+    const market = (await fetchMarkets()).find((m) => m.id === id)
+    if (!market) return fail(c, 404, 'no_market', 'This market was not found.')
+    if (market.status !== 'open' || now() >= market.lockTs) return fail(c, 409, 'closed', 'Staking has closed.')
+    if (outcome >= market.outcomes) return fail(c, 400, 'bad_outcome', 'Choose an outcome.')
+    const amount = BigInt(Math.floor(amountUsd * 10 ** decimals))
+    if (amount < config.minStake || amount > config.maxStake) {
+      const min = Number(config.minStake) / 10 ** decimals
+      const max = Number(config.maxStake) / 10 ** decimals
+      return fail(c, 422, 'bad_amount', `Stake between $${min} and $${max}.`)
+    }
+    const ix = await placeStakeIx({
+      amount,
+      marketId: id,
+      mint: address(config.stakeMint),
+      outcome,
+      user: address(wallet),
+    })
+    return c.json({ transaction: await unsignedTransaction(address(wallet), [ix]) })
+  } catch (error) {
+    return problem(c, error)
+  }
+})
+
+/** Claim a win or a refund for one position. */
+predictPulse.post('/predict/pulse/settle', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  const id = parseId(body?.marketId)
+  const outcome = typeof body?.outcome === 'number' ? body.outcome : -1
+  if (id === null || !Number.isInteger(outcome) || outcome < 0) return fail(c, 400, 'bad_request', 'Choose a position.')
+  try {
+    const { config } = await setup()
+    const market = (await fetchMarkets()).find((m) => m.id === id)
+    if (!market) return fail(c, 404, 'no_market', 'This market was not found.')
+    const kind = market.status === 'voided' ? 'refund' : market.status === 'resolved' ? 'claim' : null
+    if (!kind) return fail(c, 409, 'not_settled', 'This market has not settled yet.')
+    if (kind === 'claim' && market.winner !== outcome) return fail(c, 409, 'not_winner', 'This position did not win.')
+    const ix = await settleIx({ kind, marketId: id, mint: address(config.stakeMint), outcome, user: address(wallet) })
+    return c.json({ kind, transaction: await unsignedTransaction(address(wallet), [ix]) })
+  } catch (error) {
+    return problem(c, error)
+  }
+})
+
+predictPulse.post('/predict/pulse/send', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  const body = (await c.req.json().catch(() => null)) as { transaction?: unknown } | null
+  if (typeof body?.transaction !== 'string' || body.transaction.length > 3000) {
+    return fail(c, 400, 'bad_request', 'Missing transaction.')
+  }
+  try {
+    return c.json({ signature: await sendSigned(body.transaction, wallet) })
+  } catch (error) {
+    if (error instanceof PulseMarketsError) return problem(c, error)
+    console.error('pulse send', error)
+    return fail(c, 422, 'send_failed', 'The network rejected the transaction. Check your balance and try again.')
+  }
+})

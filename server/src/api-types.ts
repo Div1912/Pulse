@@ -887,6 +887,58 @@ export interface PracticePredictResponse {
   closes: PracticePredictionCloseView[]
 }
 
+/** Pulse Exclusive (Layer 2) parimutuel markets, read from the pulse_markets program. */
+export interface PulseOutcomeView {
+  index: number
+  label: string
+  totalUsd: number
+  /** Share of the pool on this outcome (0–1). */
+  share: number
+  /** What $1 on this outcome pays back if it wins, at the current pool (after the fee). Null when empty. */
+  payoutPerDollar: number | null
+}
+
+export type PulsePhase = 'open' | 'locked' | 'settling' | 'disputed' | 'resolved' | 'voided'
+
+export interface PulseMarketView {
+  id: string
+  question: string
+  kind: 'battle' | 'target' | 'manual'
+  outcomes: PulseOutcomeView[]
+  totalUsd: number
+  phase: PulsePhase
+  lockTs: number
+  endTs: number
+  winner: number | null
+  proposed: number | null
+  disputeEnd: number | null
+  feeBps: number
+  symbols: string[]
+  /** False when the stored words do not match the on-chain hash; the app then hides the market. */
+  verified: boolean
+}
+
+export interface PulsePositionView {
+  marketId: string
+  question: string
+  outcome: number
+  outcomeLabel: string
+  stakeUsd: number
+  /** won → claimable payout; refund → stake back; lost → 0; open → payout if it wins at the current pool. */
+  state: 'open' | 'won' | 'lost' | 'refund' | 'paid'
+  amountUsd: number
+}
+
+export interface PulseMarketsResponse {
+  live: boolean
+  cluster: 'devnet' | 'mainnet'
+  markets: PulseMarketView[]
+}
+
+export interface PulsePositionsResponse {
+  positions: PulsePositionView[]
+}
+
 export type NewsTab = 'all' | 'solana' | 'markets'
 
 export interface NewsItem {

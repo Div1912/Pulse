@@ -14,6 +14,8 @@ import { news } from './routes/news'
 import { portfolio } from './routes/portfolio'
 import { predict } from './routes/predict'
 import { predictGlobal } from './routes/predict-global'
+import { predictPulse } from './routes/predict-pulse'
+import { startPulseCrank } from './services/pulse-markets/crank'
 import { smart } from './routes/smart'
 import { trigger } from './routes/trigger'
 import { swap } from './routes/swap'
@@ -55,6 +57,7 @@ app.route('/', fx)
 app.route('/', exits)
 app.route('/', predict)
 app.route('/', predictGlobal)
+app.route('/', predictPulse)
 app.route('/', trigger)
 
 console.log(`Storage: ${(await startPersistence()) === 'supabase' ? 'Supabase' : 'local JSON files'}`)
@@ -71,6 +74,7 @@ startShadowEngine()
 startPerpShadowEngine()
 startFundingAlerts()
 startCreditWatch()
+if (startPulseCrank()) console.log('Pulse markets crank: on')
 
 // A deploy sends SIGTERM: write any change that is still waiting before the process ends.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
