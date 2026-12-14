@@ -59,6 +59,217 @@ function remember(requestId: string, entry: Omit<NonNullable<ReturnType<typeof p
 const symbolOf = (pools: { included?: { attributes: { address: string; symbol: string } }[] }, mint: string) =>
   pools.included?.find((t) => t.attributes.address === mint)?.attributes.symbol ?? 'TOKEN'
 
+interface MarketAsset {
+  decimals: number
+  pool: string | null
+  priceUsd: number
+  symbol: string
+}
+
+/** Resolve decimals, USD price, top pool, and symbol for USDC, SOL, or any Solana token. */
+async function resolveMarketAsset(mint: string): Promise<MarketAsset | null> {
+  if (mint === USDC_MINT) return { decimals: 6, pool: null, priceUsd: 1, symbol: 'USDC' }
+  if (mint === WRAPPED_SOL) {
+    const sol = (await solPriceUsd()).value.solana?.usd
+    if (typeof sol !== 'number' || !(sol > 0)) return null
+    return { decimals: 9, pool: null, priceUsd: sol, symbol: 'SOL' }
+  }
+  const [decimals, pools] = await Promise.all([mintDecimals(mint), tokenPools(mint)])
+  const best = [...pools.value.data].sort(
+    (a, b) => (num(b.attributes.reserve_in_usd) ?? 0) - (num(a.attributes.reserve_in_usd) ?? 0),
+  )[0]
+  const priceUsd = num(best?.attributes.base_token_price_usd)
+  if (priceUsd === null || !(priceUsd > 0)) return null
+  return { decimals, pool: best?.attributes.address ?? null, priceUsd, symbol: symbolOf(pools.value, mint) }
+}
+
+/**
+ * Swap any held `inputMint` (SOL, USDC, or any SPL token) into any `outputMint`.
+ * Accepts either `percent` (1..100 of wallet's spendable balance) or `amountUsd`.
+ */
+swap.post('/swap/token-order', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    amountUsd?: unknown
+    inputMint?: unknown
+    outputMint?: unknown
+    percent?: unknown
+    taker?: unknown
+  } | null
+  const inputMint = typeof body?.inputMint === 'string' ? body.inputMint : ''
+  const outputMint = typeof body?.outputMint === 'string' ? body.outputMint : ''
+  const taker = typeof body?.taker === 'string' ? body.taker : ''
+  const percent = typeof body?.percent === 'number' && Number.isInteger(body.percent) ? body.percent : null
+  const amountUsd = typeof body?.amountUsd === 'number' ? body.amountUsd : Number.NaN
+
+  if (!BASE58.test(inputMint) || !BASE58.test(outputMint) || !BASE58.test(taker) || inputMint === outputMint) {
+    return fail(c, 400, 'bad_request', 'Choose two different tokens and a valid wallet address.')
+  }
+  const hasPercent = percent !== null && percent >= 1 && percent <= 100
+  const hasUsd = Number.isFinite(amountUsd) && amountUsd >= MIN_USD && amountUsd <= MAX_USD
+  if (!hasPercent && !hasUsd) {
+    return fail(c, 400, 'bad_amount', `Choose an amount between $${MIN_USD} and $${MAX_USD}.`)
+  }
+
+  const isExitToBase = outputMint === USDC_MINT || outputMint === WRAPPED_SOL
+  if (!isExitToBase) {
+    const limit = findUser(taker)?.lossLimitUsd ?? null
+    if (lossLimitReached(tradesOf(taker), limit, Date.now())) {
+      return fail(c, 403, 'loss_limit', 'Daily loss limit reached. Buys resume at midnight. Selling still works.')
+    }
+  }
+
+  try {
+    const [inAsset, outAsset, rawBalance] = await Promise.all([
+      resolveMarketAsset(inputMint),
+      resolveMarketAsset(outputMint),
+      inputMint === WRAPPED_SOL ? solBalanceLamports(taker) : tokenBalanceRaw(taker, inputMint),
+    ])
+    if (!inAsset || !outAsset) {
+      return fail(c, 422, 'no_price', 'Pulse could not get a market price to check this swap against.')
+    }
+
+    const spendable =
+      inputMint === WRAPPED_SOL ? (rawBalance > SOL_FEE_RESERVE ? rawBalance - SOL_FEE_RESERVE : 0n) : rawBalance
+    if (spendable <= 0n) {
+      return inputMint === WRAPPED_SOL
+        ? fail(c, 409, 'low_sol', 'Not enough SOL above the 0.01 SOL network fee reserve.')
+        : fail(c, 409, 'nothing_to_sell', `This wallet does not hold any ${inAsset.symbol}.`)
+    }
+
+    let amountRaw: bigint
+    if (hasPercent && percent !== null) {
+      amountRaw = percentOfRaw(spendable, percent)
+      if (amountRaw <= 0n) return fail(c, 409, 'nothing_to_sell', 'That amount is too small to swap.')
+    } else {
+      const scaled =
+        inputMint === USDC_MINT
+          ? Math.round(amountUsd * 1_000_000)
+          : inputMint === WRAPPED_SOL
+            ? Number(usdToLamports(amountUsd, inAsset.priceUsd))
+            : Math.round((amountUsd / inAsset.priceUsd) * 10 ** inAsset.decimals)
+      if (!Number.isFinite(scaled) || scaled <= 0) {
+        return fail(c, 400, 'bad_amount', 'Choose a larger swap amount.')
+      }
+      amountRaw = BigInt(scaled)
+      if (amountRaw > spendable) {
+        const haveTokens = rawToDecimal(spendable.toString(), inAsset.decimals)
+        const haveUsd = (Number(spendable) / 10 ** inAsset.decimals) * inAsset.priceUsd
+        return inputMint === WRAPPED_SOL
+          ? fail(
+              c,
+              409,
+              'low_sol',
+              `Not enough SOL above the 0.01 SOL fee reserve. You can spend up to about $${Math.floor(haveUsd)} (${haveTokens} SOL).`,
+            )
+          : fail(
+              c,
+              409,
+              'nothing_to_sell',
+              `Not enough ${inAsset.symbol}. Your wallet holds ${haveTokens} ${inAsset.symbol} (about $${haveUsd.toFixed(2)}).`,
+            )
+      }
+    }
+
+    const spentTokens = Number(amountRaw) / 10 ** inAsset.decimals
+    const spentUsd = spentTokens * inAsset.priceUsd
+
+    let order: { outAmount: string; requestId: string; transaction: string; feeBps?: number; router?: string }
+    let priorityFeeSol: number | null = null
+    const useFastSell = hasPercent && isExitToBase && inputMint !== USDC_MINT && inputMint !== WRAPPED_SOL
+    if (useFastSell) {
+      try {
+        const fast = await buildFastSell({ amount: amountRaw.toString(), inputMint, outputMint, taker })
+        order = {
+          outAmount: fast.outAmount,
+          requestId: `fast:${randomUUID()}`,
+          router: 'Jupiter (fast)',
+          transaction: fast.transaction,
+        }
+        priorityFeeSol = Number(fast.priorityLamports) / 1e9
+      } catch (error) {
+        console.error('fast swap build failed, using a normal order', String(error))
+        const normal = await getOrder({ amount: amountRaw.toString(), inputMint, outputMint, taker })
+        if (!normal.transaction) {
+          return fail(c, 422, 'no_route', normal.errorMessage ?? 'No route found for this swap right now.')
+        }
+        order = { ...normal, transaction: normal.transaction }
+      }
+    } else {
+      const normal = await getOrder({ amount: amountRaw.toString(), inputMint, outputMint, taker })
+      if (!normal.transaction) {
+        return fail(c, 422, 'no_route', normal.errorMessage ?? 'No route found for this swap right now.')
+      }
+      order = { ...normal, transaction: normal.transaction }
+    }
+
+    const receiveAmount = rawToDecimal(order.outAmount, outAsset.decimals)
+    const received = Number(order.outAmount) / 10 ** outAsset.decimals
+    const check = priceCheck(spentUsd / received, outAsset.priceUsd)
+    if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
+    if (!check.ok) {
+      return fail(
+        c,
+        422,
+        'price_mismatch',
+        `The swap price is ${Math.abs(check.diffPct).toFixed(1)}% ${check.diffPct > 0 ? 'above' : 'below'} the market price, so Pulse stopped it.`,
+      )
+    }
+
+    const payAmount = rawToDecimal(amountRaw.toString(), inAsset.decimals)
+    const sellingToUsdc = outputMint === USDC_MINT
+    const quoteAsset: 'usdc' | 'sol' = inputMint === WRAPPED_SOL || outputMint === WRAPPED_SOL ? 'sol' : 'usdc'
+    const shadowPool = !isExitToBase ? outAsset.pool : inAsset.pool
+    const canShadow = shadowPool !== null && (inputMint === USDC_MINT || inputMint === WRAPPED_SOL || isExitToBase)
+
+    remember(order.requestId, {
+      mint: sellingToUsdc ? inputMint : outputMint,
+      shadow: canShadow
+        ? {
+            amountRaw: amountRaw.toString(),
+            arrivalPrice: !isExitToBase ? outAsset.priceUsd : inAsset.priceUsd,
+            decimals: !isExitToBase ? outAsset.decimals : inAsset.decimals,
+            inputMint,
+            jupFeeBps: typeof order.feeBps === 'number' ? order.feeBps : null,
+            outputMint,
+            payIn: quoteAsset,
+            pool: shadowPool,
+          }
+        : null,
+      side: sellingToUsdc ? 'sell' : 'buy',
+      symbol: sellingToUsdc ? inAsset.symbol : outAsset.symbol,
+      taker,
+      tokens: sellingToUsdc ? spentTokens : received,
+      usd: spentUsd,
+    })
+
+    return c.json({
+      amountUsd: spentUsd,
+      coingeckoPriceUsd: outAsset.priceUsd,
+      diffPct: check.diffPct,
+      feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
+      jupiterPriceUsd: spentUsd / received,
+      mint: outputMint,
+      payAmount,
+      payMint: inputMint,
+      paySymbol: inAsset.symbol,
+      priorityFeeSol,
+      quoteAsset,
+      quoteExpiresAt: Date.now() + QUOTE_LIFETIME_MS,
+      receiveAmount,
+      receiveSymbol: outAsset.symbol,
+      requestId: order.requestId,
+      router: order.router ?? null,
+      sellAmount: hasPercent ? payAmount : null,
+      side: hasPercent && isExitToBase ? 'sell' : 'buy',
+      transaction: order.transaction,
+    } satisfies SwapOrder)
+  } catch (error) {
+    if (error instanceof JupiterError && error.status === 503) return fail(c, 503, 'swaps_off', error.message)
+    console.error('token swap order failed', error)
+    return upstreamDown(c)
+  }
+})
+
 /** Buy `mint` with `amountUsd` paid in USDC (default) or SOL. The wallet signs; Pulse never holds keys. */
 swap.post('/swap/order', async (c) => {
   const body = (await c.req.json().catch(() => null)) as {

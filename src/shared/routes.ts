@@ -36,12 +36,23 @@ export const ROUTES = {
   perps: '/perps' as Href,
   perpShadow: '/perps/shadow' as Href,
   perp: (symbol: string) => `/perps/${encodeURIComponent(symbol)}` as Href,
-  review: (mint: string, symbol: string, amountUsd: number, exits?: { tpPct?: number; slPct?: number }) =>
+  review: (
+    mint: string,
+    symbol: string,
+    amountUsd: number,
+    options?: { payMint?: string; payPercent?: number; paySymbol?: string; slPct?: number; tpPct?: number },
+  ) =>
     `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}${
-      exits?.tpPct ? `&tp=${exits.tpPct}` : ''
-    }${exits?.slPct ? `&sl=${exits.slPct}` : ''}` as Href,
-  sell: (mint: string, symbol: string, percent: 25 | 50 | 75 | 100) =>
-    `/sell?mint=${mint}&symbol=${encodeURIComponent(symbol)}&percent=${percent}` as Href,
+      options?.tpPct ? `&tp=${options.tpPct}` : ''
+    }${options?.slPct ? `&sl=${options.slPct}` : ''}${
+      options?.payMint ? `&payMint=${encodeURIComponent(options.payMint)}` : ''
+    }${options?.paySymbol ? `&paySymbol=${encodeURIComponent(options.paySymbol)}` : ''}${
+      options?.payPercent ? `&payPercent=${options.payPercent}` : ''
+    }` as Href,
+  sell: (mint: string, symbol: string, percent: 25 | 50 | 75 | 100, options?: { toMint?: string; toSymbol?: string }) =>
+    `/sell?mint=${mint}&symbol=${encodeURIComponent(symbol)}&percent=${percent}${
+      options?.toMint ? `&toMint=${encodeURIComponent(options.toMint)}` : ''
+    }${options?.toSymbol ? `&toSymbol=${encodeURIComponent(options.toSymbol)}` : ''}` as Href,
   setup: '/setup' as Href,
   signIn: '/sign-in' as Href,
   start: '/start' as Href,

@@ -5,7 +5,7 @@ import { FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
 import { BASE58, USDC_MINT, WRAPPED_SOL, type TradeToken } from '@/features/trade/trade-token'
-import { formatTokenAmount, shortAddress } from '@/shared/format'
+import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { glass } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
@@ -15,19 +15,29 @@ import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 /**
- * Pick a token. Buy: trending and new tokens from the feed, or paste a token address. Sell: only the tokens you hold
- * (`owned` is given).
+ * Pick a token. Market mode: trending and new tokens from the feed (optionally with SOL/USDC), or paste a token address.
+ * Owned mode: only the tokens your wallet holds (`owned` is given).
  */
 export function TradeTokenPicker({
+  emptyText,
+  excludeMint,
+  eyebrow,
+  includeBaseTokens = false,
   onClose,
   onPick,
   owned,
+  title,
   visible,
 }: {
+  emptyText?: string
+  excludeMint?: string
+  eyebrow?: string
+  includeBaseTokens?: boolean
   onClose: () => void
   onPick: (token: TradeToken) => void
-  /** When set, only these tokens are listed (the Sell side). */
+  /** When set, only these tokens are listed (wallet holdings). */
   owned?: TradeToken[]
+  title?: string
   visible: boolean
 }) {
   const { height } = useWindowDimensions()
@@ -40,17 +50,32 @@ export function TradeTokenPicker({
   const rows = useMemo<TradeToken[]>(() => {
     const q = query.trim().toLowerCase()
     let list: TradeToken[]
-    if (owned) list = owned
-    else {
+    if (owned) {
+      list = excludeMint ? owned.filter((t) => t.mint !== excludeMint) : owned
+    } else {
       const seen = new Set<string>()
       list = []
-      for (const card of [
+      const feedCards = [
         ...found.cards,
         ...(top.data?.cards ?? []),
         ...(trending.data?.cards ?? []),
         ...(fresh.data?.cards ?? []),
-      ]) {
-        if (seen.has(card.mint) || card.mint === USDC_MINT || card.mint === WRAPPED_SOL) continue
+      ]
+      if (includeBaseTokens) {
+        const solCard = feedCards.find((c) => c.mint === WRAPPED_SOL)
+        const usdcCard = feedCards.find((c) => c.mint === USDC_MINT)
+        for (const base of [
+          { imageUrl: solCard?.imageUrl ?? null, mint: WRAPPED_SOL, name: 'Solana', symbol: 'SOL' },
+          { imageUrl: usdcCard?.imageUrl ?? null, mint: USDC_MINT, name: 'USD Coin', symbol: 'USDC' },
+        ]) {
+          if (base.mint === excludeMint || seen.has(base.mint)) continue
+          seen.add(base.mint)
+          list.push({ balance: null, ...base })
+        }
+      }
+      for (const card of feedCards) {
+        if (seen.has(card.mint) || card.mint === excludeMint) continue
+        if (!includeBaseTokens && (card.mint === USDC_MINT || card.mint === WRAPPED_SOL)) continue
         seen.add(card.mint)
         list.push({ balance: null, imageUrl: card.imageUrl, mint: card.mint, name: card.name, symbol: card.symbol })
       }
@@ -60,9 +85,12 @@ export function TradeTokenPicker({
           (t) => t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) || t.mint === query.trim(),
         )
       : list
-  }, [found.cards, fresh.data, owned, query, top.data, trending.data])
+  }, [excludeMint, found.cards, fresh.data, includeBaseTokens, owned, query, top.data, trending.data])
 
-  const pasted = !owned && BASE58.test(query.trim()) && !rows.some((r) => r.mint === query.trim()) ? query.trim() : null
+  const pasted =
+    !owned && BASE58.test(query.trim()) && query.trim() !== excludeMint && !rows.some((r) => r.mint === query.trim())
+      ? query.trim()
+      : null
 
   function pick(token: TradeToken) {
     setQuery('')
@@ -72,12 +100,12 @@ export function TradeTokenPicker({
   return (
     <GlassModal
       animationType="slide"
-      eyebrow={owned ? 'Your holdings' : 'Solana markets'}
+      eyebrow={eyebrow ?? (owned ? 'Your holdings' : 'Solana markets')}
       onClose={onClose}
       placement="bottom"
       showClose
       style={{ height: Math.round(height * 0.78) }}
-      title={owned ? 'Sell which token?' : 'Choose a token'}
+      title={title ?? (owned ? 'Choose a holding' : 'Choose a token')}
       visible={visible}
     >
       <View
@@ -126,7 +154,7 @@ export function TradeTokenPicker({
           ListEmptyComponent={
             pasted ? undefined : owned || !trending.isPending ? (
               <Text style={[text.body, { color: colors.textMuted, paddingVertical: 28, textAlign: 'center' }]}>
-                {owned ? 'No tokens to sell here.' : 'No match.'}
+                {owned ? (emptyText ?? 'No tokens in your wallet yet.') : 'No match.'}
               </Text>
             ) : (
               <View style={{ alignItems: 'center', paddingVertical: 28 }}>
@@ -182,6 +210,7 @@ export function TradeTokenPicker({
               {item.balance !== null ? (
                 <View
                   style={{
+                    alignItems: 'flex-end',
                     backgroundColor: '#181A20',
                     borderColor: glass.edgeSubtle,
                     borderRadius: radius.pill,
@@ -192,6 +221,7 @@ export function TradeTokenPicker({
                 >
                   <Text style={[text.caption, tabular, { color: colors.text }]}>
                     {formatTokenAmount(String(item.balance))}
+                    {item.valueUsd != null ? ` · ${formatUsd(item.valueUsd)}` : ''}
                   </Text>
                 </View>
               ) : null}

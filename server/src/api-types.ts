@@ -136,6 +136,12 @@ export interface SwapOrder {
   quoteAsset: 'usdc' | 'sol'
   /** What leaves the wallet, exact decimal text: USDC or SOL for a buy, tokens for a sell. */
   payAmount: string
+  /** Token mint being paid (when specified for token-to-token swaps). */
+  payMint?: string | null
+  /** Symbol of the token being paid, e.g. SOL, USDC, BONK. */
+  paySymbol?: string | null
+  /** Symbol of the token being received. */
+  receiveSymbol?: string | null
   requestId: string
   /** Base64 transaction for the wallet to sign. */
   transaction: string

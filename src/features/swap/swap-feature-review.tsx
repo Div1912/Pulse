@@ -14,8 +14,9 @@ import { useWalletSigner } from '@/features/wallet/use-wallet-signer'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { practiceFill, practiceOrder } from '@/features/practice/practice-api'
 import { usePracticeActive } from '@/features/practice/use-practice'
-import { executeSwap, requestOrder, requestSellOrder } from '@/features/swap/data-access/swap-api'
+import { executeSwap, requestOrder, requestSellOrder, requestTokenOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
+import { USDC_MINT, WRAPPED_SOL } from '@/features/trade/trade-token'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
 import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
@@ -57,12 +58,29 @@ const TRAIL_CHOICES = pctChoices([10, 15, 20, 30], '')
 const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
 
 type ReviewProps =
-  | { amountUsd: number; initialSlPct?: number; initialTpPct?: number; mint: string; side: 'buy'; symbol: string }
-  | { mint: string; percent: number; side: 'sell'; symbol: string }
+  | {
+      amountUsd: number
+      initialSlPct?: number
+      initialTpPct?: number
+      mint: string
+      payMint?: string
+      payPercent?: number
+      paySymbol?: string
+      side: 'buy'
+      symbol: string
+    }
+  | {
+      mint: string
+      percent: number
+      receiveMint?: string
+      receiveSymbol?: string
+      side: 'sell'
+      symbol: string
+    }
 
 /**
- * S6 Review receipt → wallet → S8 result, in one calm screen. A buy spends USDC or SOL; a sell (S9) sells a share of
- * the holding for USDC or SOL. Pulse adds no fee.
+ * S6 Review receipt → wallet → S8 result, in one calm screen. Supports USDC/SOL defaults as well as any held token ->
+ * any destination token chosen on the Trade tab. Pulse adds no fee.
  */
 export function SwapFeatureReview(props: ReviewProps) {
   const { mint, side, symbol } = props
@@ -91,7 +109,11 @@ export function SwapFeatureReview(props: ReviewProps) {
   // Practice mode: same quote and receipt, but the fill goes into the practice book. No wallet, no real money.
   const practice = usePracticeActive()
   const queryClient = useQueryClient()
-  const withExits = !practice && side === 'buy' && exits.signedIn && exitMode !== 'off'
+  const customBuy = !practice && props.side === 'buy' && Boolean(props.payMint)
+  const customSell = !practice && props.side === 'sell' && Boolean(props.receiveMint)
+  const isCustomSwap = customBuy || customSell
+  const isBaseOutput = mint === USDC_MINT || mint === WRAPPED_SOL
+  const withExits = !practice && side === 'buy' && !isBaseOutput && exits.signedIn && exitMode !== 'off'
   const signer = useWalletSigner()
   // After the buy: turn the exits into a real Jupiter order (second signature, plan §07 trade flow 1).
   const [jupiter, setJupiter] = useState<
@@ -131,10 +153,33 @@ export function SwapFeatureReview(props: ReviewProps) {
             props.side === 'buy' ? { amountUsd: props.amountUsd, mint, side: 'buy' } : { mint, percent, side: 'sell' },
             session?.token as string,
           )
-        : props.side === 'buy'
-          ? requestOrder({ amountUsd: props.amountUsd, mint, payWith: asset, taker: taker as string })
-          : requestSellOrder({ mint, percent, receiveIn: asset, taker: taker as string }),
-    queryKey: ['swap-order', side, mint, props.side === 'buy' ? props.amountUsd : percent, asset, taker, practice],
+        : customBuy && props.side === 'buy' && props.payMint
+          ? requestTokenOrder({
+              inputMint: props.payMint,
+              outputMint: mint,
+              taker: taker as string,
+              ...(props.payPercent ? { percent: props.payPercent } : { amountUsd: props.amountUsd }),
+            })
+          : customSell && props.side === 'sell' && props.receiveMint
+            ? requestTokenOrder({
+                inputMint: mint,
+                outputMint: props.receiveMint,
+                percent,
+                taker: taker as string,
+              })
+            : props.side === 'buy'
+              ? requestOrder({ amountUsd: props.amountUsd, mint, payWith: asset, taker: taker as string })
+              : requestSellOrder({ mint, percent, receiveIn: asset, taker: taker as string }),
+    queryKey: [
+      'swap-order',
+      side,
+      mint,
+      props.side === 'buy' ? props.amountUsd : percent,
+      props.side === 'buy' ? (props.payMint ?? asset) : (props.receiveMint ?? asset),
+      props.side === 'buy' ? props.payPercent : undefined,
+      taker,
+      practice,
+    ],
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: Infinity,
@@ -142,6 +187,12 @@ export function SwapFeatureReview(props: ReviewProps) {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
   const data = order.data
+  const paySym =
+    data?.paySymbol ??
+    (props.side === 'buy' ? (props.paySymbol ?? (data?.quoteAsset === 'sol' ? 'SOL' : 'USDC')) : symbol)
+  const recSym =
+    data?.receiveSymbol ??
+    (props.side === 'buy' ? symbol : (props.receiveSymbol ?? (data?.quoteAsset === 'sol' ? 'SOL' : 'USDC')))
 
   async function confirm() {
     if (!data) return
@@ -235,7 +286,7 @@ export function SwapFeatureReview(props: ReviewProps) {
             {ok && data
               ? `${practice ? 'Practice: ' : ''}${
                   side === 'buy'
-                    ? `Bought ${formatTokenAmount(data.receiveAmount)} ${symbol}`
+                    ? `Bought ${formatTokenAmount(data.receiveAmount)} ${recSym}`
                     : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
                 }`
               : 'Swap did not go through'}
@@ -243,8 +294,12 @@ export function SwapFeatureReview(props: ReviewProps) {
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             {ok && data
               ? side === 'buy'
-                ? `for ${formatUsd(data.amountUsd)}`
-                : `for about ${formatUsd(data.amountUsd)}`
+                ? data.paySymbol && data.paySymbol !== 'USDC'
+                  ? `for ${formatTokenAmount(data.payAmount)} ${paySym} (≈ ${formatUsd(data.amountUsd)})`
+                  : `for ${formatUsd(data.amountUsd)}`
+                : data.receiveSymbol && data.receiveSymbol !== 'USDC'
+                  ? `for ${formatTokenAmount(data.receiveAmount)} ${recSym} (≈ ${formatUsd(data.amountUsd)})`
+                  : `for about ${formatUsd(data.amountUsd)}`
               : phase.kind === 'failed'
                 ? phase.message
                 : ''}
@@ -311,7 +366,15 @@ export function SwapFeatureReview(props: ReviewProps) {
     <Screen>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
         <Text style={[text.headline, { color: colors.text }]}>
-          {`${practice ? 'Practice · ' : ''}${side === 'buy' ? 'Review buy' : `Sell ${symbol}`}`}
+          {`${practice ? 'Practice · ' : ''}${
+            isCustomSwap
+              ? side === 'buy'
+                ? `Swap ${paySym} → ${symbol}`
+                : `Sell ${symbol} → ${recSym}`
+              : side === 'buy'
+                ? 'Review buy'
+                : `Sell ${symbol}`
+          }`}
         </Text>
         <AppPressable
           accessibilityLabel="Close"
@@ -331,7 +394,7 @@ export function SwapFeatureReview(props: ReviewProps) {
         </View>
       ) : null}
 
-      {taker !== null && !practice ? (
+      {taker !== null && !practice && !isCustomSwap ? (
         <View style={{ gap: 8, paddingTop: 4 }}>
           <Text style={[text.caption, { color: colors.textMuted }]}>{side === 'buy' ? 'Pay with' : 'Receive in'}</Text>
           <ChoiceChips
@@ -395,16 +458,16 @@ export function SwapFeatureReview(props: ReviewProps) {
                 <View style={{ gap: 4 }}>
                   <Text style={[text.caption, { color: colors.textMuted }]}>You pay</Text>
                   <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    {data.quoteAsset === 'sol' ? `${formatTokenAmount(data.payAmount)} SOL` : formatUsd(data.amountUsd)}
+                    {paySym === 'USDC' ? formatUsd(data.amountUsd) : `${formatTokenAmount(data.payAmount)} ${paySym}`}
                   </Text>
                   <Text style={[text.caption, { color: colors.textFaint }]}>
-                    {data.quoteAsset === 'sol' ? `≈ ${formatUsd(data.amountUsd)}` : 'in USDC'}
+                    {paySym === 'USDC' ? 'in USDC' : `≈ ${formatUsd(data.amountUsd)}`}
                   </Text>
                 </View>
                 <View style={{ gap: 4 }}>
                   <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
                   <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    ≈ {formatTokenAmount(data.receiveAmount)} {symbol}
+                    ≈ {formatTokenAmount(data.receiveAmount)} {recSym}
                   </Text>
                 </View>
               </>
@@ -420,12 +483,12 @@ export function SwapFeatureReview(props: ReviewProps) {
                   <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
                   <Text style={[text.titleXl, tabular, { color: colors.text }]}>
                     ≈{' '}
-                    {data.quoteAsset === 'sol'
-                      ? `${formatTokenAmount(data.receiveAmount)} SOL`
-                      : formatUsd(data.amountUsd)}
+                    {recSym === 'USDC'
+                      ? formatUsd(data.amountUsd)
+                      : `${formatTokenAmount(data.receiveAmount)} ${recSym}`}
                   </Text>
                   <Text style={[text.caption, { color: colors.textFaint }]}>
-                    {data.quoteAsset === 'sol' ? `≈ ${formatUsd(data.amountUsd)}` : 'in USDC'}
+                    {recSym === 'USDC' ? 'in USDC' : `≈ ${formatUsd(data.amountUsd)}`}
                   </Text>
                 </View>
               </>
