@@ -2,6 +2,68 @@ import type { Holding, WalletPnl } from '../api-types'
 import { LAMPORTS_PER_SOL, rawToDecimal } from './amount'
 
 export const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
+export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+
+export interface ChainTokenBalance {
+  balance: string
+  decimals: number
+  mint: string
+  uiAmount: number
+}
+
+export interface TokenDisplayMeta {
+  name: string
+  priceUsd: number | null
+  symbol: string
+}
+
+/**
+ * Reconciles CoinGecko's indexed token list with live SPL + Token-2022 balances read from Solana RPC.
+ * - Live on-chain balances override stale CoinGecko amounts (and drop tokens sold down to 0).
+ * - Newly swapped tokens not yet indexed by CoinGecko appear immediately using `metaByMint` or fallback symbols.
+ * - When `chainTokens` is null (RPC unavailable), falls back to CoinGecko's list unchanged.
+ */
+export function reconcileChainHoldings(options: {
+  chainTokens: ChainTokenBalance[] | null
+  fromCoinGecko: Holding[]
+  metaByMint: Map<string, TokenDisplayMeta>
+  recentBoughtMints: Set<string>
+  tokenPnl: Map<string, number>
+}): Holding[] {
+  const { chainTokens, fromCoinGecko, metaByMint, recentBoughtMints, tokenPnl } = options
+  if (chainTokens === null) return fromCoinGecko
+
+  const cgByMint = new Map<string, Holding>()
+  for (const h of fromCoinGecko) {
+    if (h.mint !== WRAPPED_SOL) cgByMint.set(h.mint, h)
+  }
+
+  const out: Holding[] = []
+  for (const entry of chainTokens) {
+    if (entry.uiAmount <= 0 || entry.mint === WRAPPED_SOL) continue
+    const cg = cgByMint.get(entry.mint)
+    const meta = metaByMint.get(entry.mint)
+    const priceUsd = cg?.priceUsd ?? meta?.priceUsd ?? null
+    const valueUsd = priceUsd !== null ? entry.uiAmount * priceUsd : 0
+    const isFresh = recentBoughtMints.has(entry.mint) || entry.mint === USDC_MINT
+    // Hide unpriced dust unless it was just bought in Pulse; hide priced dust under $0.01 unless just bought.
+    if (priceUsd !== null && valueUsd < 0.01 && !isFresh) continue
+    if (priceUsd === null && !isFresh) continue
+
+    const fallbackSymbol = `${entry.mint.slice(0, 4)}…${entry.mint.slice(-4)}`
+    out.push({
+      balance: entry.balance,
+      change24hPct: cg?.change24hPct ?? null,
+      mint: entry.mint,
+      name: cg?.name ?? meta?.name ?? meta?.symbol ?? fallbackSymbol,
+      pnlUsd: cg?.pnlUsd ?? tokenPnl.get(entry.mint) ?? null,
+      priceUsd,
+      symbol: cg?.symbol ?? meta?.symbol ?? fallbackSymbol,
+      valueUsd,
+    })
+  }
+  return out
+}
 
 /** The wallet's SOL as a holding, read from the chain and priced by CoinGecko. Null when the wallet has none. */
 export function solHolding(lamports: bigint, priceUsd: number, change24hPct: number | null): Holding | null {
@@ -20,10 +82,10 @@ export function solHolding(lamports: bigint, priceUsd: number, change24hPct: num
 
 /**
  * CoinGecko's list plus the SOL read from the chain, biggest first. When the chain gave SOL it replaces CoinGecko's own
- * native entry, so SOL is never counted twice; when it did not, CoinGecko's entry stays.
+ * native entry, so SOL is never counted twice; when it did not, CoinGecko's entry stays unless `replaceSol` is true.
  */
-export function mergeHoldings(fromCoinGecko: Holding[], sol: Holding | null): Holding[] {
-  const rest = sol ? fromCoinGecko.filter((h) => h.mint !== WRAPPED_SOL) : fromCoinGecko
+export function mergeHoldings(fromCoinGecko: Holding[], sol: Holding | null, replaceSol = false): Holding[] {
+  const rest = sol || replaceSol ? fromCoinGecko.filter((h) => h.mint !== WRAPPED_SOL) : fromCoinGecko
   return [...rest, ...(sol ? [sol] : [])].sort((a, b) => b.valueUsd - a.valueUsd)
 }
 

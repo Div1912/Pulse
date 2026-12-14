@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Holding } from '../api-types'
-import { mergeHoldings, solHolding, tokenPnlByMint, walletPnlTotals, WRAPPED_SOL } from './holdings'
+import {
+  mergeHoldings,
+  reconcileChainHoldings,
+  solHolding,
+  tokenPnlByMint,
+  USDC_MINT,
+  walletPnlTotals,
+  WRAPPED_SOL,
+} from './holdings'
 
 const h = (mint: string, symbol: string, valueUsd: number): Holding => ({
   balance: '1',
@@ -36,6 +44,66 @@ describe('mergeHoldings', () => {
   })
   it('keeps CoinGecko’s SOL when the chain gave none', () => {
     expect(mergeHoldings([h(WRAPPED_SOL, 'SOL', 5)], null)).toHaveLength(1)
+  })
+  it('drops stale CoinGecko SOL when RPC confirms 0 lamports', () => {
+    expect(mergeHoldings([h(WRAPPED_SOL, 'SOL', 5)], null, true)).toHaveLength(0)
+  })
+})
+
+describe('reconcileChainHoldings', () => {
+  it('shows newly swapped on-chain tokens immediately even before CoinGecko wallet indexer catches up', () => {
+    const freshMint = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+    const out = reconcileChainHoldings({
+      chainTokens: [
+        { balance: '1000000', decimals: 5, mint: freshMint, uiAmount: 1_000_000 },
+        { balance: '25', decimals: 6, mint: USDC_MINT, uiAmount: 25 },
+      ],
+      fromCoinGecko: [],
+      metaByMint: new Map([
+        [USDC_MINT, { name: 'USD Coin', priceUsd: 1, symbol: 'USDC' }],
+        [freshMint, { name: 'Bonk', priceUsd: 0.00002, symbol: 'BONK' }],
+      ]),
+      recentBoughtMints: new Set([freshMint]),
+      tokenPnl: new Map([[freshMint, 1.5]]),
+    })
+    expect(out).toHaveLength(2)
+    expect(out.find((x) => x.mint === freshMint)).toMatchObject({
+      balance: '1000000',
+      pnlUsd: 1.5,
+      priceUsd: 0.00002,
+      symbol: 'BONK',
+      valueUsd: 20,
+    })
+    expect(out.find((x) => x.mint === USDC_MINT)).toMatchObject({ balance: '25', symbol: 'USDC', valueUsd: 25 })
+  })
+
+  it('overrides stale CoinGecko balances and drops tokens sold to 0 on-chain', () => {
+    const keptMint = 'MintKept11111111111111111111111111111111111'
+    const soldMint = 'MintSold11111111111111111111111111111111111'
+    const out = reconcileChainHoldings({
+      chainTokens: [{ balance: '4', decimals: 6, mint: keptMint, uiAmount: 4 }],
+      fromCoinGecko: [
+        { ...h(keptMint, 'KEPT', 20), balance: '2', priceUsd: 10 },
+        { ...h(soldMint, 'SOLD', 50), balance: '5', priceUsd: 10 },
+      ],
+      metaByMint: new Map(),
+      recentBoughtMints: new Set(),
+      tokenPnl: new Map(),
+    })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ balance: '4', mint: keptMint, valueUsd: 40 })
+  })
+
+  it('falls back to CoinGecko list when RPC chainTokens is null', () => {
+    const cg = [h('usdc', 'USDC', 10)]
+    const out = reconcileChainHoldings({
+      chainTokens: null,
+      fromCoinGecko: cg,
+      metaByMint: new Map(),
+      recentBoughtMints: new Set(),
+      tokenPnl: new Map(),
+    })
+    expect(out).toEqual(cg)
   })
 })
 

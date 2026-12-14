@@ -3,7 +3,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useMemo } from 'react'
 
 import { $session } from '@/features/auth/session-store'
-import { signOrderTransaction } from '@/features/swap/util/sign-order'
+import { isLocalPulseWallet, signOrderTransaction } from '@/features/swap/util/sign-order'
 import { signMessageWith } from '@/features/wallet/pulse-wallet/sign'
 import { getPulseSecret } from '@/features/wallet/pulse-wallet/vault'
 import { $walletKind, seekerSignMessage } from '@/features/wallet/seeker-connect'
@@ -23,7 +23,7 @@ export function useWalletSigner() {
       /** Signs UTF-8 text; returns the wallet's output (the 64-byte signature is at its end). */
       async signText(textToSign: string): Promise<Uint8Array> {
         const bytes = new TextEncoder().encode(textToSign)
-        if (kind === 'pulse') {
+        if (isLocalPulseWallet(wallet)) {
           const signature = signMessageWith(await getPulseSecret(), bytes)
           return new Uint8Array([...bytes, ...signature])
         }

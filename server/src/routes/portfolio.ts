@@ -6,13 +6,23 @@ import type { Holding, PortfolioResponse } from '../api-types'
 import { buildPositions } from '../rules/positions'
 import { tradesOf } from '../services/trade-store'
 import { walletFromRequest } from './auth'
-import { mergeHoldings, solHolding, tokenPnlByMint, walletPnlTotals, WRAPPED_SOL } from '../rules/holdings'
-import { solPriceUsd, walletBalances, walletPnl } from '../services/coingecko/rest'
-import { solBalanceLamports } from '../services/solana-rpc'
+import {
+  mergeHoldings,
+  reconcileChainHoldings,
+  solHolding,
+  tokenPnlByMint,
+  USDC_MINT,
+  walletPnlTotals,
+  WRAPPED_SOL,
+  type TokenDisplayMeta,
+} from '../rules/holdings'
+import { multiTokens, solPriceUsd, walletBalances, walletPnl } from '../services/coingecko/rest'
+import { solBalanceLamports, walletTokenAccounts } from '../services/solana-rpc'
 import { num } from '../services/token-safety'
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const SETTLE_MS = 3 * 60_000
+const RECENT_BUY_MS = 24 * 60 * 60_000
 
 export const portfolio = new Hono()
 
@@ -24,25 +34,30 @@ portfolio.get('/portfolio/:address', async (c) => {
   const isOwner = (await walletFromRequest(c.req.header('authorization'))) === address
 
   try {
-    // Tokens come from CoinGecko (priced pools only); SOL is read from the chain, so it shows even when CoinGecko's
-    // wallet list is empty, missing SOL, or not available on the plan.
-    const [balances, lamports, solPrice, pnlRes] = await Promise.allSettled([
+    // Read live SOL + SPL/Token-2022 balances directly from Solana RPC alongside CoinGecko pricing/PnL so newly
+    // swapped tokens show up in Pulse Portfolio immediately instead of waiting on CoinGecko's wallet indexer.
+    const [balances, lamports, chainTokensRes, solPrice, pnlRes] = await Promise.allSettled([
       walletBalances(address),
       solBalanceLamports(address),
+      walletTokenAccounts(address),
       solPriceUsd(),
       walletPnl(address),
     ])
     if (pnlRes.status === 'rejected') console.error('wallet pnl failed', String(pnlRes.reason))
     const pnlAttrs = pnlRes.status === 'fulfilled' ? pnlRes.value.value.data.attributes : null
     const tokenPnl = pnlAttrs ? tokenPnlByMint(pnlAttrs.token_stats ?? []) : new Map<string, number>()
-    if (balances.status === 'rejected' && lamports.status === 'rejected') throw balances.reason
+    if (balances.status === 'rejected' && lamports.status === 'rejected' && chainTokensRes.status === 'rejected') {
+      throw balances.reason
+    }
     if (balances.status === 'rejected') console.error('wallet balances failed', balances.reason)
     if (lamports.status === 'rejected') console.error('SOL balance (RPC) failed', lamports.reason)
+    if (chainTokensRes.status === 'rejected') console.error('SPL balances (RPC) failed', chainTokensRes.reason)
     if (solPrice.status === 'rejected') console.error('SOL price (CoinGecko) failed', solPrice.reason)
     console.log(
       `portfolio ${address.slice(0, 4)}...${address.slice(-4)}: coingecko=${balances.status}` +
         `${balances.status === 'fulfilled' ? `(${balances.value.value.data.attributes.balances.length} tokens)` : ''}` +
         ` rpc=${lamports.status}${lamports.status === 'fulfilled' ? `(${lamports.value} lamports)` : ''}` +
+        ` spl=${chainTokensRes.status}${chainTokensRes.status === 'fulfilled' ? `(${chainTokensRes.value.length} mints)` : ''}` +
         ` solPrice=${solPrice.status}${solPrice.status === 'fulfilled' ? `(${solPrice.value.value.solana?.usd ?? 'none'})` : ''}`,
     )
 
@@ -65,6 +80,44 @@ portfolio.get('/portfolio/:address', async (c) => {
             ]
           })
         : []
+
+    const trades = tradesOf(address)
+    const now = Date.now()
+    const recentBoughtMints = new Set(
+      trades.filter((t) => t.side === 'buy' && now - t.at < RECENT_BUY_MS).map((t) => t.mint),
+    )
+
+    const solUsd = solPrice.status === 'fulfilled' ? (solPrice.value.value.solana?.usd ?? null) : null
+    const metaByMint = new Map<string, TokenDisplayMeta>([
+      [USDC_MINT, { name: 'USD Coin', priceUsd: 1, symbol: 'USDC' }],
+      [WRAPPED_SOL, { name: 'Wrapped SOL', priceUsd: solUsd, symbol: 'WSOL' }],
+    ])
+    for (const t of trades) {
+      if (!metaByMint.has(t.mint)) {
+        metaByMint.set(t.mint, { name: t.symbol, priceUsd: null, symbol: t.symbol })
+      }
+    }
+
+    const chainTokens = chainTokensRes.status === 'fulfilled' ? chainTokensRes.value : null
+    if (chainTokens && chainTokens.length > 0) {
+      const cgMints = new Set(fromCoinGecko.map((h) => h.mint))
+      const missingMints = chainTokens
+        .map((t) => t.mint)
+        .filter((mint) => !cgMints.has(mint) && mint !== USDC_MINT && mint !== WRAPPED_SOL)
+      if (missingMints.length > 0) {
+        const fetched = await multiTokens(missingMints)
+        for (const [mint, meta] of fetched) metaByMint.set(mint, meta)
+      }
+    }
+
+    const reconciledSpl = reconcileChainHoldings({
+      chainTokens,
+      fromCoinGecko,
+      metaByMint,
+      recentBoughtMints,
+      tokenPnl,
+    })
+
     const sol =
       lamports.status === 'fulfilled' && solPrice.status === 'fulfilled' && solPrice.value.value.solana?.usd
         ? solHolding(
@@ -73,9 +126,9 @@ portfolio.get('/portfolio/:address', async (c) => {
             solPrice.value.value.solana.usd_24h_change ?? null,
           )
         : null
-    const holdings = mergeHoldings(fromCoinGecko, sol)
+    const holdings = mergeHoldings(reconciledSpl, sol, lamports.status === 'fulfilled')
     const note =
-      balances.status === 'rejected'
+      balances.status === 'rejected' && chainTokensRes.status === 'rejected'
         ? 'The token list is not available right now, so only SOL is shown.'
         : lamports.status === 'rejected' || solPrice.status === 'rejected'
           ? 'SOL could not be read right now, so it may be missing.'

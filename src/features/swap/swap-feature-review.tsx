@@ -3,26 +3,26 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
-import { Check, ChevronDown, X } from 'lucide-react-native'
+import { Check, ChevronDown, ShieldCheck, X } from 'lucide-react-native'
 import { useState } from 'react'
-import { Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, Modal, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
-import { createJupiterOrder } from '@/features/exits/data-access/jupiter-orders'
 import { useExits } from '@/features/exits/data-access/use-exits'
-import { useWalletSigner } from '@/features/wallet/use-wallet-signer'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { practiceFill, practiceOrder } from '@/features/practice/practice-api'
 import { usePracticeActive } from '@/features/practice/use-practice'
 import { executeSwap, requestOrder, requestSellOrder, requestTokenOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { USDC_MINT, WRAPPED_SOL } from '@/features/trade/trade-token'
+import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
+import { $walletKind } from '@/features/wallet/seeker-connect'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
 import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
-import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
@@ -88,9 +88,16 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [asset, setAsset] = useState<'usdc' | 'sol'>('usdc')
   const router = useRouter()
   const session = useStore($session)
+  const walletKind = useStore($walletKind)
   const { account, signTransactions } = useMobileWallet()
-  const taker = account?.address ?? session?.user.wallet ?? null
+  const isPulseWallet =
+    walletKind === 'pulse' || (session?.user.wallet != null && vaultAddress() === session.user.wallet)
+  const taker =
+    isPulseWallet || walletKind === 'seeker'
+      ? (session?.user.wallet ?? null)
+      : (account?.address ?? session?.user.wallet ?? null)
   const [phase, setPhase] = useState<Phase>({ kind: 'review' })
+  const [approveOpen, setApproveOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const exits = useExits()
@@ -114,35 +121,6 @@ export function SwapFeatureReview(props: ReviewProps) {
   const isCustomSwap = customBuy || customSell
   const isBaseOutput = mint === USDC_MINT || mint === WRAPPED_SOL
   const withExits = !practice && side === 'buy' && !isBaseOutput && exits.signedIn && exitMode !== 'off'
-  const signer = useWalletSigner()
-  // After the buy: turn the exits into a real Jupiter order (second signature, plan §07 trade flow 1).
-  const [jupiter, setJupiter] = useState<
-    { kind: 'idle' } | { kind: 'busy' } | { kind: 'live' } | { kind: 'failed'; message: string }
-  >({ kind: 'idle' })
-
-  async function makeJupiterOrder(outputAmountRaw: string | null) {
-    if (!session || session.user.local) return
-    setJupiter({ kind: 'busy' })
-    try {
-      const saved = await createJupiterOrder({
-        amountRaw: outputAmountRaw,
-        choice: exitMode === 'trail' ? { trailPct } : { slPct, tpPct },
-        mint,
-        pulseToken: session.token,
-        signer,
-        wallet: session.user.wallet,
-      })
-      exits.set(saved)
-      setJupiter({ kind: 'live' })
-    } catch (error) {
-      if (isWalletCancel(error)) return setJupiter({ kind: 'idle' })
-      setJupiter({
-        kind: 'failed',
-        message:
-          error instanceof ApiError ? error.message : 'Jupiter did not create the order. Your Pulse alerts still work.',
-      })
-    }
-  }
 
   const order = useQuery({
     enabled: practice || taker !== null,
@@ -194,39 +172,18 @@ export function SwapFeatureReview(props: ReviewProps) {
     data?.receiveSymbol ??
     (props.side === 'buy' ? symbol : (props.receiveSymbol ?? (data?.quoteAsset === 'sol' ? 'SOL' : 'USDC')))
 
-  async function confirm() {
+  async function executeRealSwap() {
     if (!data) return
-    setNotice(null)
-
-    // An old quote can be a worse price: get a fresh one first and let the person look at it again.
-    if (Date.now() > data.quoteExpiresAt - STALE_AFTER_MS) {
-      await order.refetch()
-      setNotice('The price moved, so Pulse got a fresh quote. Check it and confirm again.')
-      return
-    }
-
-    if (practice && session) {
-      try {
-        setPhase({ kind: 'sending' })
-        await practiceFill(data.requestId, session.token)
-        void queryClient.invalidateQueries({ queryKey: ['practice'] })
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        setPhase({ exits: null, kind: 'done', outputAmountRaw: null, signature: null })
-      } catch (error) {
-        setPhase({
-          kind: 'failed',
-          message: error instanceof ApiError ? error.message : 'The practice trade did not go through.',
-        })
-      }
-      return
-    }
-
+    setApproveOpen(false)
     try {
       setPhase({ kind: 'signing' })
       const signed = await signOrderTransaction(data.transaction, signTransactions)
       setPhase({ kind: 'sending' })
       const result = await executeSwap({ requestId: data.requestId, signedTransaction: signed })
       if (result.status === 'success') {
+        // Refresh portfolio immediately so newly swapped tokens appear in Pulse right away.
+        void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+        void queryClient.refetchQueries({ queryKey: ['portfolio'] })
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         let exitsSet: string | null = null
         if (withExits) {
@@ -262,6 +219,42 @@ export function SwapFeatureReview(props: ReviewProps) {
             : 'Something went wrong. Nothing was spent unless your wallet history shows it.',
       })
     }
+  }
+
+  async function confirm() {
+    if (!data) return
+    setNotice(null)
+
+    // An old quote can be a worse price: get a fresh one first and let the person look at it again.
+    if (Date.now() > data.quoteExpiresAt - STALE_AFTER_MS) {
+      await order.refetch()
+      setNotice('The price moved, so Pulse got a fresh quote. Check it and confirm again.')
+      return
+    }
+
+    if (practice && session) {
+      try {
+        setPhase({ kind: 'sending' })
+        await practiceFill(data.requestId, session.token)
+        void queryClient.invalidateQueries({ queryKey: ['practice'] })
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        setPhase({ exits: null, kind: 'done', outputAmountRaw: null, signature: null })
+      } catch (error) {
+        setPhase({
+          kind: 'failed',
+          message: error instanceof ApiError ? error.message : 'The practice trade did not go through.',
+        })
+      }
+      return
+    }
+
+    // Local Pulse Wallet: approve right inside Pulse without switching to an external wallet app.
+    if (isPulseWallet) {
+      setApproveOpen(true)
+      return
+    }
+
+    await executeRealSwap()
   }
 
   // ---- Result (S8) ----
@@ -306,43 +299,16 @@ export function SwapFeatureReview(props: ReviewProps) {
           </Text>
           {ok && practice ? (
             <Text style={[text.caption, { color: colors.riskyFg, textAlign: 'center' }]}>
-              Practice money at Jupiter’s real price. Nothing was signed or sent.
+              Practice money at live market price. Nothing was signed or sent.
+            </Text>
+          ) : null}
+          {ok && !practice ? (
+            <Text style={[text.caption, { color: colors.textMuted, textAlign: 'center' }]}>
+              Tokens stay in your wallet and update live in Pulse Portfolio.
             </Text>
           ) : null}
           {ok && phase.kind === 'done' && phase.exits ? (
             <Text style={[text.bodyStrong, { color: colors.accent, textAlign: 'center' }]}>Exits: {phase.exits}</Text>
-          ) : null}
-          {ok && phase.kind === 'done' && phase.exits && withExits && data && data.amountUsd >= 10 ? (
-            <View
-              style={{
-                alignSelf: 'stretch',
-                backgroundColor: colors.surface,
-                borderRadius: radius.card,
-                gap: 8,
-                padding: 16,
-              }}
-            >
-              <Text style={[text.bodyStrong, { color: colors.text }]}>
-                {jupiter.kind === 'live' ? 'Jupiter order is live' : 'Make it a real Jupiter order'}
-              </Text>
-              <Text style={[text.caption, { color: colors.textMuted }]}>
-                {jupiter.kind === 'live'
-                  ? `Jupiter sells your ${symbol} for USDC when a level is hit, even with Pulse closed.`
-                  : exitMode === 'trail'
-                    ? `Jupiter sells your ${symbol} for USDC if it falls ${trailPct}% from its high, even with Pulse closed. Your wallet signs a deposit into your own Jupiter vault; cancel any time to get it back.`
-                    : `Jupiter sells your ${symbol} for USDC at +${tpPct}% or −${slPct}%, even with Pulse closed. Your wallet signs a deposit into your own Jupiter vault; cancel any time to get it back.`}
-              </Text>
-              {jupiter.kind === 'failed' ? (
-                <Text style={[text.caption, { color: colors.dangerFg }]}>{jupiter.message}</Text>
-              ) : null}
-              {jupiter.kind !== 'live' ? (
-                <PrimaryButton
-                  label="Create Jupiter order · sign in wallet"
-                  loading={jupiter.kind === 'busy'}
-                  onPress={() => void makeJupiterOrder(phase.outputAmountRaw)}
-                />
-              ) : null}
-            </View>
           ) : null}
           {ok && phase.kind === 'done' && !practice ? (
             <TextButton label="Shadow Swap report in about 17 min" onPress={() => router.push(ROUTES.shadow)} />
@@ -354,7 +320,13 @@ export function SwapFeatureReview(props: ReviewProps) {
             />
           ) : null}
         </View>
-        <PrimaryButton label="Done" onPress={() => router.replace(ROUTES.discover)} />
+        <View style={{ gap: 6 }}>
+          <PrimaryButton
+            label={ok ? 'View in Portfolio' : 'Done'}
+            onPress={() => router.replace(ok ? ROUTES.portfolio : ROUTES.discover)}
+          />
+          {ok ? <TextButton label="Back to Discover" onPress={() => router.replace(ROUTES.discover)} /> : null}
+        </View>
       </Screen>
     )
   }
@@ -389,7 +361,7 @@ export function SwapFeatureReview(props: ReviewProps) {
       {practice ? (
         <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.card, padding: 12 }}>
           <Text style={[text.caption, { color: colors.riskyFg }]}>
-            Practice mode: real Jupiter price, practice USDC. No wallet signs and no real money moves.
+            Practice mode: live market price, practice USDC. No wallet signs and no real money moves.
           </Text>
         </View>
       ) : null}
@@ -522,7 +494,7 @@ export function SwapFeatureReview(props: ReviewProps) {
             ) : null}
 
             <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
-              <Row label="Jupiter fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
+              <Row label="Swap fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
               <Row label="Pulse fee" value="$0.00" />
               <Row label="Network fee" value={practice ? 'None (practice)' : 'Paid in SOL by your wallet'} />
               {data.priorityFeeSol !== null ? (
@@ -559,7 +531,7 @@ export function SwapFeatureReview(props: ReviewProps) {
             {notice ? <Text style={[text.caption, { color: colors.riskyFg }]}>{notice}</Text> : null}
           </ScrollView>
 
-          <View style={{ gap: 4 }}>
+          <View style={{ gap: 6 }}>
             <PrimaryButton
               label={
                 practice
@@ -569,22 +541,105 @@ export function SwapFeatureReview(props: ReviewProps) {
                       ? `Practice buy ${formatUsd(data.amountUsd)}`
                       : `Practice sell ${percent === 100 ? 'all' : `${percent}%`}`
                   : phase.kind === 'signing'
-                    ? 'Waiting for your wallet…'
+                    ? isPulseWallet
+                      ? 'Signing in Pulse…'
+                      : 'Waiting for your wallet…'
                     : phase.kind === 'sending'
                       ? 'Sending…'
                       : side === 'buy'
                         ? withExits
                           ? `Buy ${formatUsd(data.amountUsd)} · ${exitMode === 'trail' ? 'trailing stop on' : 'TP/SL on'}`
-                          : `Buy ${formatUsd(data.amountUsd)} · confirm in wallet`
-                        : `Sell ${percent === 100 ? 'all' : `${percent}%`} · confirm in wallet`
+                          : `Buy ${formatUsd(data.amountUsd)} · ${isPulseWallet ? 'approve in Pulse' : 'confirm in wallet'}`
+                        : `Sell ${percent === 100 ? 'all' : `${percent}%`} · ${isPulseWallet ? 'approve in Pulse' : 'confirm in wallet'}`
               }
               loading={busy}
               onPress={() => void confirm()}
             />
+            {!practice && !isPulseWallet ? (
+              <Text style={[text.micro, { color: colors.textMuted, textAlign: 'center' }]}>
+                External wallet connected — use Pulse Wallet in Account to approve swaps directly inside Pulse.
+              </Text>
+            ) : null}
             <Text style={[text.caption, { color: colors.textFaint, textAlign: 'center' }]}>
               Not financial advice. Prices can change before the swap lands.
             </Text>
           </View>
+
+          <Modal animationType="fade" onRequestClose={() => setApproveOpen(false)} transparent visible={approveOpen}>
+            <View
+              style={{
+                backgroundColor: 'rgba(0,0,0,0.72)',
+                flex: 1,
+                justifyContent: 'flex-end',
+                padding: 16,
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 24,
+                  borderWidth: 1,
+                  gap: 14,
+                  padding: 20,
+                }}
+              >
+                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+                  <View
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: colors.accentTint,
+                      borderRadius: 20,
+                      height: 40,
+                      justifyContent: 'center',
+                      width: 40,
+                    }}
+                  >
+                    <ShieldCheck color={colors.accent} size={20} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[text.bodyStrong, { color: colors.text }]}>Approve with Pulse Wallet</Text>
+                    <Text style={[text.caption, { color: colors.textMuted }]}>
+                      {taker ? `${shortAddress(taker)} · signs on this device` : 'Signs on this device'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ backgroundColor: colors.bg, borderRadius: radius.card, gap: 8, padding: 14 }}>
+                  <Row
+                    label={side === 'buy' ? 'You pay' : 'You sell'}
+                    value={
+                      side === 'buy'
+                        ? paySym === 'USDC'
+                          ? formatUsd(data.amountUsd)
+                          : `${formatTokenAmount(data.payAmount)} ${paySym}`
+                        : `${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
+                    }
+                  />
+                  <Row
+                    label="You receive"
+                    value={
+                      side === 'sell' && recSym === 'USDC'
+                        ? `≈ ${formatUsd(data.amountUsd)}`
+                        : `≈ ${formatTokenAmount(data.receiveAmount)} ${recSym}`
+                    }
+                  />
+                  <Row label="Destination" value="Your Pulse Portfolio" />
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  <PrimaryButton
+                    label="Approve & Sign Swap"
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+                      void executeRealSwap()
+                    }}
+                  />
+                  <SecondaryButton label="Cancel" onPress={() => setApproveOpen(false)} />
+                </View>
+              </View>
+            </View>
+          </Modal>
         </>
       )}
     </Screen>

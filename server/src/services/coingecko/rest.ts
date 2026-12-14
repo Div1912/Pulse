@@ -335,6 +335,59 @@ export function poolOhlcvLive(pool: string, aggregate: 1 | 5, limit: number) {
 
 const logoCache = new TtlCache<Record<string, string | null>>(60 * 60_000)
 
+interface MultiTokensResponse {
+  data?: {
+    attributes?: {
+      address?: string
+      name?: string
+      price_usd?: string | null
+      symbol?: string
+    }
+  }[]
+}
+
+const multiTokensCache = new TtlCache<Map<string, { name: string; priceUsd: number | null; symbol: string }>>(30_000)
+
+/**
+ * Batch lookup of Solana token name, symbol, and USD price from CoinGecko Onchain API (up to 30 mints per call).
+ * Used to enrich live RPC token accounts that CoinGecko's wallet indexer has not picked up yet. Never throws.
+ */
+export async function multiTokens(
+  mints: string[],
+): Promise<Map<string, { name: string; priceUsd: number | null; symbol: string }>> {
+  const unique = [...new Set(mints)].sort()
+  if (unique.length === 0) return new Map()
+  const out = new Map<string, { name: string; priceUsd: number | null; symbol: string }>()
+  for (let i = 0; i < unique.length; i += 30) {
+    const batch = unique.slice(i, i + 30)
+    const key = batch.join(',')
+    try {
+      const hit = await multiTokensCache.get(key, async () => {
+        const res = await cg<MultiTokensResponse>(
+          `/onchain/networks/solana/tokens/multi/${encodeURIComponent(batch.join(','))}`,
+        )
+        const map = new Map<string, { name: string; priceUsd: number | null; symbol: string }>()
+        for (const row of res.data ?? []) {
+          const a = row.attributes
+          if (!a?.address || !a.symbol) continue
+          const parsed =
+            a.price_usd !== null && a.price_usd !== undefined && a.price_usd !== '' ? Number(a.price_usd) : null
+          map.set(a.address, {
+            name: a.name ?? a.symbol,
+            priceUsd: parsed !== null && Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+            symbol: a.symbol,
+          })
+        }
+        return map
+      })
+      for (const [mint, meta] of hit.value) out.set(mint, meta)
+    } catch (error) {
+      console.error('multiTokens failed', String(error))
+    }
+  }
+  return out
+}
+
 /** CoinGecko logos for perp symbols (cached an hour). Never throws: a failed batch leaves its logos null. */
 export async function perpLogos(symbols: string[]): Promise<Record<string, string | null>> {
   const wanted = [...new Set(symbols)].sort()
