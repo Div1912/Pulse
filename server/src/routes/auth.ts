@@ -159,7 +159,13 @@ auth.post('/auth/siws/verify', async (c) => {
   // Seeker bonus: Genesis Token (2x Predict points, badge) and the .skr name, checked on chain at every sign-in.
   const user =
     setSeekerIdentity(body.address, await lookupSeekerIdentity(body.address)) ?? upsertUser(body.address).user
-  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  const flushStoreNow = (persist as { flushStoreNow?: (store: string) => Promise<boolean> }).flushStoreNow
+  if (flushStoreNow) {
+    await flushStoreNow('users')
+    if (googleSub) await flushStoreNow('google-links')
+  } else {
+    await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  }
   return c.json({ isNew, token: await issueToken(body.address), user })
 })
 
@@ -183,5 +189,7 @@ auth.patch('/me', async (c) => {
   }
   const user = updateUser(wallet, patch)
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const flushStoreNow = (persist as { flushStoreNow?: (store: string) => Promise<boolean> }).flushStoreNow
+  if (flushStoreNow) await flushStoreNow('users')
   return c.json({ user })
 })

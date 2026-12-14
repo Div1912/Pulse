@@ -82,7 +82,12 @@ googleAuth.put('/wallet-backup', async (c) => {
   saveBackup(id.sub, { address: body.address, blob: body.blob })
   linkWallet(id.sub, body.address)
   upsertUser(body.address)
-  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  const flushStoreNow = (persist as { flushStoreNow?: (store: string) => Promise<boolean> }).flushStoreNow
+  if (flushStoreNow) {
+    await Promise.all([flushStoreNow('wallet-backups'), flushStoreNow('google-links'), flushStoreNow('users')])
+  } else {
+    await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  }
   return c.json({ address: body.address, saved: true })
 })
 
@@ -96,6 +101,11 @@ googleAuth.put('/auth/google/link', async (c) => {
   const check = validateGoogleWalletBinding(id.sub, wallet)
   if (!check.ok) return fail(c, 409, check.code, check.message)
   linkWallet(id.sub, wallet)
-  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  const flushStoreNow = (persist as { flushStoreNow?: (store: string) => Promise<boolean> }).flushStoreNow
+  if (flushStoreNow) {
+    await flushStoreNow('google-links')
+  } else {
+    await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  }
   return c.json({ linked: true })
 })

@@ -3,7 +3,7 @@ import { atom } from 'nanostores'
 import { useEffect, useRef, useState } from 'react'
 
 import { needsUsername } from '@/features/auth/next-step'
-import { fetchMe } from '@/features/auth/auth-api'
+import { fetchMe, saveHandle } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, hydrateSession, patchUser } from '@/features/auth/session-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
@@ -22,6 +22,16 @@ async function restoreSession() {
 
   try {
     const { user } = await fetchMe(session.token)
+    // If the phone already saved a handle and the server lost it across a restart, re-sync instead of wiping it.
+    if (!user.handle && session.user.handle) {
+      try {
+        const resynced = await saveHandle(session.token, session.user.handle)
+        patchUser(resynced.user)
+        return
+      } catch {
+        // Fall through to server truth if the handle is no longer available.
+      }
+    }
     patchUser(user)
   } catch (error) {
     // Only an explicit "not signed in" ends the session; a slow or offline server keeps the cached one.

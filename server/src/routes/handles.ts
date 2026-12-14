@@ -52,6 +52,13 @@ handles.put('/me/handle', async (c) => {
   if (!handleFreeFor(name, wallet)) return fail(c, 409, 'handle_taken', handleProblemText.taken)
   const user = setHandle(wallet, name, HANDLE_HOLD_MS)
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
-  await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.()
+  const flushStoreNow = (persist as { flushStoreNow?: (store: string) => Promise<boolean> }).flushStoreNow
+  const saved = flushStoreNow
+    ? await flushStoreNow('users')
+    : await (persist as { flushPersistence?: () => Promise<void> }).flushPersistence?.().then(() => true)
+  if (saved === false) {
+    return fail(c, 503, 'storage_unavailable', 'Could not save your username right now. Please try again.')
+  }
+  void flushStoreNow?.('handle-holds')
   return c.json({ user })
 })

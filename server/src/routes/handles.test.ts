@@ -8,6 +8,7 @@ vi.mock('./auth', () => ({
 }))
 vi.mock('../persist', () => ({
   flushPersistence: async () => undefined,
+  flushStoreNow: async () => true,
   readJson: () => {
     throw new Error('none')
   },

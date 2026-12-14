@@ -166,6 +166,50 @@ export function writeJson(file: string, data: unknown) {
   }, FLUSH_DELAY_MS)
 }
 
+async function writeKvRow(url: string, key: string, name: string): Promise<boolean> {
+  const response = await fetch(`${url}/rest/v1/kv?on_conflict=name`, {
+    body: JSON.stringify([{ data: cache.get(name), name, updated_at: new Date().toISOString() }]),
+    headers: { ...headers(key), prefer: 'resolution=merge-duplicates,return=minimal' },
+    method: 'POST',
+    signal: AbortSignal.timeout(15_000),
+  }).catch((error: unknown) => {
+    console.error('supabase write failed', name, error)
+    return null
+  })
+  if (!response?.ok) {
+    if (response) {
+      const detail = typeof response.text === 'function' ? (await response.text().catch(() => '')).slice(0, 200) : ''
+      console.error('supabase write failed', name, response.status, detail)
+    }
+    return false
+  }
+  return true
+}
+
+/**
+ * Immediately persists one `kv` store (e.g. `users`, `google-links`, `wallet-backups`) to Supabase with one retry.
+ * Returns true when confirmed written (or in local file mode), false if Supabase rejected or timed out.
+ */
+export async function flushStoreNow(name: string): Promise<boolean> {
+  if (!remote) return true
+  if (!cache.has(name)) return true
+  const { key, url } = remote
+  dirty.delete(name)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (await writeKvRow(url, key, name)) {
+      console.log(`supabase saved ${name}`)
+      return true
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  dirty.add(name)
+  timer ??= setTimeout(() => {
+    timer = null
+    void flushPersistence()
+  }, 5000)
+  return false
+}
+
 /** Send every changed store to Supabase. A failure keeps the store marked as changed, so the next flush retries it. */
 export function flushPersistence(): Promise<void> {
   if (!remote) return Promise.resolve()
@@ -183,17 +227,7 @@ export function flushPersistence(): Promise<void> {
             }
             continue
           }
-          const response = await fetch(`${url}/rest/v1/kv?on_conflict=name`, {
-            body: JSON.stringify([{ data: cache.get(name), name, updated_at: new Date().toISOString() }]),
-            headers: { ...headers(key), prefer: 'resolution=merge-duplicates,return=minimal' },
-            method: 'POST',
-            signal: AbortSignal.timeout(15_000),
-          }).catch((error: unknown) => {
-            console.error('supabase write failed', name, error)
-            return null
-          })
-          if (!response?.ok) {
-            if (response) console.error('supabase write failed', name, response.status)
+          if (!(await writeKvRow(url, key, name))) {
             dirty.add(name)
             failed = true
           }
