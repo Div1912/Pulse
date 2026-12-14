@@ -1,4 +1,5 @@
 import type { SignInOutput, SignInPayload } from '@wallet-ui/react-native-kit'
+import { AppState } from 'react-native'
 
 import { requestSiwsPayload, verifySiws } from '@/features/auth/auth-api'
 import { walletBytes } from '@/features/auth/wallet-bytes'
@@ -9,6 +10,23 @@ import { ApiError, isBackendConfigured } from '@/shared/api/client'
 type SignInFn = (payload: SignInPayload) => Promise<SignInOutput>
 
 export type SignInResult = { isNew: boolean }
+
+async function waitForForegroundResume() {
+  if (AppState.currentState === 'active') return
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      sub.remove()
+      resolve()
+    }, 600)
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearTimeout(timer)
+        sub.remove()
+        resolve()
+      }
+    })
+  })
+}
 
 /**
  * Single-step Sign-in-with-Solana: opens the wallet ONCE (authorize + sign_in_payload in a single MWA session),
@@ -27,6 +45,7 @@ export async function signInToPulse({
     const issued = await requestSiwsPayload()
     const payload: SignInPayload = expectedAddress ? { ...issued, address: expectedAddress } : issued
     const output = await signIn(payload)
+    await waitForForegroundResume()
     const address = output.account.address.toString()
     const result = await verifySiws({
       address,

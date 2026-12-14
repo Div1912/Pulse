@@ -18,6 +18,7 @@ import { TradeTokenPicker } from '@/features/trade/trade-token-picker'
 import { formatChange, formatTokenAmount, formatUsd, formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, TAB_BAR_HEIGHT, tabular, text } from '@/shared/tokens'
+import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton } from '@/shared/ui/button'
 import { GLASS_EDGE, GLASS_FILL, glass, GlassFill, GlassSurface, Sheen } from '@/shared/ui/glass'
@@ -29,6 +30,7 @@ import { TokenAvatar } from '@/shared/ui/token-avatar'
 const MIN_USD = 1
 const MAX_USD = 10_000
 const PERCENTS = [25, 50, 75, 100] as const
+const TRADE_HEADER_IMG = require('../../../assets/images/trade-header.jpg') as number
 
 function TokenChip({ label, onPress, token }: { label?: string; onPress?: () => void; token: TradeToken | null }) {
   return (
@@ -250,6 +252,16 @@ export function TradeFeature() {
 
   return (
     <Screen tabbed>
+      <AnimatedHeaderBg
+        accentColor={side === 'sell' ? colors.down : colors.accent}
+        contentPosition={{ left: '88%', top: '34%' }}
+        driftRange={10}
+        glowCenter={{ cx: '72%', cy: '44%' }}
+        heightOffset={238}
+        idPrefix="trade"
+        source={TRADE_HEADER_IMG}
+        topScrimOpacity={0.62}
+      />
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
       <ScrollView
@@ -266,8 +278,8 @@ export function TradeFeature() {
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
           <View
             style={{
-              backgroundColor: glass.fillCard,
-              borderColor: glass.edgeSubtle,
+              backgroundColor: 'rgba(13,15,19,0.8)',
+              borderColor: 'rgba(255,255,255,0.12)',
               borderRadius: radius.pill,
               borderWidth: 1,
               flexDirection: 'row',
@@ -306,8 +318,8 @@ export function TradeFeature() {
 
           <View
             style={{
-              backgroundColor: glass.fillCard,
-              borderColor: glass.edgeSubtle,
+              backgroundColor: 'rgba(13,15,19,0.8)',
+              borderColor: 'rgba(255,255,255,0.12)',
               borderRadius: radius.pill,
               borderWidth: 1,
               flexDirection: 'row',

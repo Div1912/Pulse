@@ -220,7 +220,7 @@ function SnowFlake({ active, flake, reducedMotion }: { active: boolean; flake: F
 }
 
 /** Gentle falling square snow pixels hovering directly above the floating Receive & Send buttons. */
-export const FrostSnowfall = memo(function FrostSnowfall() {
+export const FrostSnowfall = memo(function FrostSnowfall({ active = true }: { active?: boolean }) {
   const reducedMotion = Boolean(useReducedMotion())
   const [focused, setFocused] = useState(true)
 
@@ -244,7 +244,7 @@ export const FrostSnowfall = memo(function FrostSnowfall() {
       }}
     >
       {FLAKES.map((flake, index) => (
-        <SnowFlake active={focused} flake={flake} key={index} reducedMotion={reducedMotion} />
+        <SnowFlake active={focused && active} flake={flake} key={index} reducedMotion={reducedMotion} />
       ))}
     </View>
   )

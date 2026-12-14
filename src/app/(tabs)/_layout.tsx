@@ -52,7 +52,7 @@ export default function TabsLayout() {
         </Tabs>
       </BlurTargetView>
       {tabBarProps ? <BottomNav {...tabBarProps} blurTarget={blurTarget} /> : null}
-      <AppDrawer />
+      <AppDrawer blurTarget={blurTarget} />
     </View>
   )
 }

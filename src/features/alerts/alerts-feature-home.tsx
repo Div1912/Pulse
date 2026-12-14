@@ -1,7 +1,8 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
-import { BellRing, ShieldCheck } from 'lucide-react-native'
-import { Alert, Text, View } from 'react-native'
+import { BellRing, ShieldAlert, ShieldCheck } from 'lucide-react-native'
+import { useState } from 'react'
+import { Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
@@ -11,6 +12,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
 import { glass, GlassSurface } from '@/shared/ui/glass'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
@@ -20,12 +22,20 @@ import { Screen } from '@/shared/ui/screen'
 export function AlertsFeatureHome() {
   const router = useRouter()
   const { query, readAll, signedIn, turnOn } = useAlerts()
+  const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const data = query.data
 
   function onTurnOn() {
     turnOn.mutate(undefined, {
       onError: (error) =>
-        Alert.alert("Couldn't turn on alerts", error instanceof ApiError ? error.message : 'Please try again.'),
+        setDialog({
+          body: error instanceof ApiError ? error.message : 'Please try again.',
+          confirmLabel: 'OK',
+          eyebrow: 'Alerts',
+          Icon: ShieldAlert,
+          title: "Couldn't turn on alerts",
+          tone: 'danger',
+        }),
     })
   }
 
@@ -170,6 +180,7 @@ export function AlertsFeatureHome() {
           </Animated.View>
         </PulseRefresh>
       )}
+      <ConfirmModal onClose={() => setDialog(null)} state={dialog} />
     </Screen>
   )
 }

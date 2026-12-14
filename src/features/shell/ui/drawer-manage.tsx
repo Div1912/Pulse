@@ -1,9 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { ChevronLeft } from 'lucide-react-native'
+import { ArrowLeftRight, ChevronLeft, LogOut, ShieldAlert, SlidersHorizontal, X } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
-import { Alert, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 
 import { patchMe, saveHandle } from '@/features/auth/auth-api'
 import { $prefs, $session, clearSession, patchUser, updatePrefs } from '@/features/auth/session-store'
@@ -13,10 +13,13 @@ import { disconnectSeeker } from '@/features/wallet/seeker-connect'
 import { isBackendConfigured } from '@/shared/api/client'
 import { type Currency } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, text } from '@/shared/tokens'
-import { PrimaryButton, TextButton } from '@/shared/ui/button'
+import { colors, fonts, text } from '@/shared/tokens'
+import { PrimaryButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
-import { AppPressable } from '@/shared/ui/pressable'
+import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
+import { glass } from '@/shared/ui/glass'
+import { GlassButton, GlassIconButton } from '@/shared/ui/glass-button'
+import { GroupCard } from '@/shared/ui/group-card'
 
 const CURRENCIES: readonly Choice<Currency>[] = [
   { id: 'inr', label: '₹  Rupees', value: 'INR' },
@@ -30,11 +33,22 @@ const LIMITS: readonly Choice<number | null>[] = [
   { id: '100', label: '$100', value: 100 },
 ]
 
-const Label = ({ children }: { children: string }) => (
-  <Text style={[text.label, { color: colors.textMuted, marginTop: 20 }]}>{children}</Text>
+const CardLabel = ({ children }: { children: string }) => (
+  <Text
+    style={{
+      color: colors.textMuted,
+      fontFamily: fonts.bold,
+      fontSize: 10.5,
+      letterSpacing: 1.3,
+      marginBottom: 10,
+      textTransform: 'uppercase',
+    }}
+  >
+    {children}
+  </Text>
 )
 
-/** The quick "Manage" view inside the drawer: the few settings people change often. Everything else is on the full Account page. */
+/** Quick "Manage" view inside the sidebar drawer with obsidian bento cards and themed Pulse popups. */
 export function DrawerManage({ onBack }: { onBack: () => void }) {
   const router = useRouter()
   const session = useStore($session)
@@ -42,12 +56,12 @@ export function DrawerManage({ onBack }: { onBack: () => void }) {
   const { disconnect } = useMobileWallet()
   const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
   const [saving, setSaving] = useState(false)
+  const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const onHandle = useCallback((state: HandleState) => setHandle(state), [])
 
   const user = session?.user
   const synced = !!session && !session.user.local && isBackendConfigured
 
-  /** Saved on the phone first; the server copy is best-effort and never blocks the person. */
   function save(patch: { currency?: Currency; lossLimitUsd?: number | null }) {
     updatePrefs(patch)
     patchUser(patch)
@@ -61,7 +75,14 @@ export function DrawerManage({ onBack }: { onBack: () => void }) {
       const { user: saved } = await saveHandle(session.token, handle.name)
       patchUser({ handle: saved.handle })
     } catch (error) {
-      Alert.alert('Couldn’t save your Pulse ID', error instanceof Error ? error.message : 'Please try again.')
+      setDialog({
+        body: error instanceof Error ? error.message : 'Please try again.',
+        confirmLabel: 'OK',
+        eyebrow: 'Pulse ID',
+        Icon: ShieldAlert,
+        title: "Couldn't save your Pulse ID",
+        tone: 'danger',
+      })
     } finally {
       setSaving(false)
     }
@@ -69,10 +90,16 @@ export function DrawerManage({ onBack }: { onBack: () => void }) {
 
   function changeLimit(value: number | null) {
     if (value !== null || prefs.lossLimitUsd === null) return save({ lossLimitUsd: value })
-    Alert.alert('Turn off the daily loss limit?', 'Pulse will stop warning you when your losses for the day add up.', [
-      { style: 'cancel', text: 'Keep it' },
-      { onPress: () => save({ lossLimitUsd: null }), style: 'destructive', text: 'Turn off' },
-    ])
+    setDialog({
+      body: 'Pulse will stop warning you when your losses for the day add up.',
+      cancelLabel: 'Keep it',
+      confirmLabel: 'Turn off',
+      eyebrow: 'Safety guard',
+      Icon: ShieldAlert,
+      onConfirm: () => save({ lossLimitUsd: null }),
+      title: 'Turn off the daily loss limit?',
+      tone: 'danger',
+    })
   }
 
   async function signOut() {
@@ -88,77 +115,111 @@ export function DrawerManage({ onBack }: { onBack: () => void }) {
     router.replace(ROUTES.welcome)
   }
 
-  function confirm(title: string, body: string, action: string) {
-    Alert.alert(title, body, [
-      { style: 'cancel', text: 'Cancel' },
-      { onPress: () => void signOut(), style: 'destructive', text: action },
-    ])
-  }
-
   return (
     <View style={{ flex: 1 }}>
-      <AppPressable
-        accessibilityLabel="Back"
-        onPress={onBack}
-        style={{ alignItems: 'center', flexDirection: 'row', gap: 4, minHeight: 48 }}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          marginBottom: 14,
+          minHeight: 40,
+        }}
       >
-        <ChevronLeft color={colors.text} size={24} />
-        <Text style={[text.titleXl, { color: colors.text }]}>Manage</Text>
-      </AppPressable>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <GlassIconButton
+            accessibilityLabel="Back"
+            icon={<ChevronLeft color={colors.text} size={19} strokeWidth={2} />}
+            onPress={onBack}
+            size={36}
+          />
+          <Text style={[text.title, { color: colors.text }]}>Manage</Text>
+        </View>
+        <GlassIconButton
+          accessibilityLabel="Close menu"
+          icon={<X color={colors.text} size={18} strokeWidth={2} />}
+          onPress={closeDrawer}
+          size={36}
+        />
+      </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
         {synced ? (
-          <>
-            <Label>Pulse ID</Label>
-            <View style={{ gap: 12, marginTop: 10 }}>
-              <HandleField current={user?.handle} onState={onHandle} />
-              {handle.status === 'ok' ? (
-                <PrimaryButton label="Save Pulse ID" loading={saving} onPress={() => void saveId()} />
-              ) : null}
-            </View>
-          </>
+          <GroupCard style={{ borderRadius: 20, gap: 10, padding: 14 }}>
+            <CardLabel>Pulse ID</CardLabel>
+            <HandleField current={user?.handle} onState={onHandle} />
+            {handle.status === 'ok' ? (
+              <PrimaryButton label="Save Pulse ID" loading={saving} onPress={() => void saveId()} />
+            ) : null}
+          </GroupCard>
         ) : null}
 
-        <Label>Currency</Label>
-        <View style={{ marginTop: 10 }}>
+        <GroupCard style={{ borderRadius: 20, padding: 14 }}>
+          <CardLabel>Currency</CardLabel>
           <ChoiceChips choices={CURRENCIES} onChange={(currency) => save({ currency })} value={prefs.currency} />
-        </View>
+        </GroupCard>
 
-        <Label>Daily loss limit</Label>
-        <View style={{ marginTop: 10 }}>
+        <GroupCard style={{ borderRadius: 20, padding: 14 }}>
+          <CardLabel>Daily loss limit</CardLabel>
           <ChoiceChips choices={LIMITS} onChange={changeLimit} value={prefs.lossLimitUsd} />
-        </View>
+        </GroupCard>
 
-        <View style={{ gap: 4, marginTop: 24 }}>
-          <TextButton
+        <View style={{ gap: 10, marginTop: 6 }}>
+          <GlassButton
+            icon={<SlidersHorizontal color={colors.text} size={16} strokeWidth={1.9} />}
             label="All settings"
             onPress={() => {
               closeDrawer()
               router.push(ROUTES.account)
             }}
+            style={{ height: 48 }}
+            variant="secondary"
           />
-          <TextButton
+          <GlassButton
+            icon={<ArrowLeftRight color={colors.text} size={16} strokeWidth={1.9} />}
             label="Switch wallet"
             onPress={() =>
-              confirm(
-                'Switch wallet?',
-                'Pulse disconnects this wallet, then you pick another one. Your funds stay in your wallet.',
-                'Switch',
-              )
+              setDialog({
+                body: 'Pulse disconnects this wallet, then you pick another one. Your funds stay safely in your wallet.',
+                cancelLabel: 'Cancel',
+                confirmLabel: 'Switch',
+                eyebrow: 'Wallet',
+                Icon: ArrowLeftRight,
+                onConfirm: () => void signOut(),
+                title: 'Switch wallet?',
+                tone: 'accent',
+              })
             }
+            style={{ backgroundColor: '#16171C', borderColor: glass.edgeSubtle, height: 48 }}
+            variant="secondary"
           />
-          <TextButton
+          <GlassButton
+            icon={<LogOut color={colors.dangerFg} size={16} strokeWidth={1.9} />}
             label="Sign out"
+            labelStyle={{ color: colors.dangerFg }}
             onPress={() =>
-              confirm(
-                'Sign out?',
-                'Pulse forgets this wallet on your phone. Your funds stay in your wallet.',
-                'Sign out',
-              )
+              setDialog({
+                body: 'Pulse forgets this wallet on your phone. Your funds stay safely in your wallet.',
+                cancelLabel: 'Cancel',
+                confirmLabel: 'Sign out',
+                eyebrow: 'Session',
+                Icon: LogOut,
+                onConfirm: () => void signOut(),
+                title: 'Sign out?',
+                tone: 'danger',
+              })
             }
+            style={{
+              backgroundColor: 'rgba(248,98,116,0.12)',
+              borderColor: 'rgba(248,98,116,0.28)',
+              height: 48,
+            }}
+            variant="secondary"
           />
         </View>
       </ScrollView>
+
+      <ConfirmModal onClose={() => setDialog(null)} state={dialog} />
     </View>
   )
 }

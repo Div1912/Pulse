@@ -10,6 +10,7 @@ import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FEED_TABS, FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
+import { MarketsHeaderBg } from '@/features/feed/ui/markets-header-bg'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
@@ -124,12 +125,38 @@ export function FeedFeatureMarkets() {
 
   return (
     <Screen tabbed>
+      <MarketsHeaderBg heightOffset={searching ? 196 : 254} />
       <AppHeader connected={signedIn} />
       <PracticeBanner />
-      <View style={{ gap: 10, paddingBottom: 8 }}>
-        <GlassSurface radius={18}>
+      <View style={{ gap: 10, paddingBottom: 10 }}>
+        {searching ? null : (
+          <View style={{ gap: 2, paddingHorizontal: 2, paddingTop: 2 }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+              <View style={{ backgroundColor: colors.accent, borderRadius: 3, height: 6, width: 6 }} />
+              <Text
+                style={{
+                  color: colors.accent,
+                  fontFamily: fonts.bold,
+                  fontSize: 10,
+                  letterSpacing: 1.4,
+                  textTransform: 'uppercase',
+                }}
+              >
+                SOLANA MARKETS · LIVE
+              </Text>
+            </View>
+            <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Read the board early</Text>
+          </View>
+        )}
+        <GlassSurface
+          radius={18}
+          style={{
+            backgroundColor: 'rgba(13,15,19,0.78)',
+            borderColor: 'rgba(255,255,255,0.14)',
+          }}
+        >
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, height: 46, paddingHorizontal: 14 }}>
-            <Search color={colors.cyan} size={18} />
+            <Search color={colors.accent} size={18} />
             <TextInput
               accessibilityLabel="Search tokens"
               autoCapitalize="none"
@@ -157,7 +184,11 @@ export function FeedFeatureMarkets() {
               accessibilityLabel="Explore all markets"
               icon={<Compass color={colors.text} size={20} />}
               onPress={() => router.push(ROUTES.explore)}
-              size={40}
+              size={42}
+              style={{
+                backgroundColor: 'rgba(13,15,19,0.78)',
+                borderColor: 'rgba(255,255,255,0.14)',
+              }}
             />
           </View>
         )}

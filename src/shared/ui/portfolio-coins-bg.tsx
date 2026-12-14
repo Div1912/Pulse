@@ -1,5 +1,6 @@
 import type * as ExpoVideo from 'expo-video'
-import { memo, useEffect } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -19,6 +20,8 @@ const PORTFOLIO_COINS = require('../../../assets/videos/portfolio-coins.mp4') as
 
 function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
   const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
+  const [surfaceKey, setSurfaceKey] = useState(0)
+  const wasBackgroundedRef = useRef(false)
 
   const player = useVideoPlayer(PORTFOLIO_COINS, (p) => {
     p.loop = true
@@ -27,23 +30,37 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
     p.play()
   })
 
-  useEffect(() => {
-    const ensurePlaying = () => {
-      try {
-        if (!player.playing && player.status === 'readyToPlay') player.play()
-      } catch {
-        // Ignore if native player is releasing
-      }
+  const ensurePlaying = useCallback(() => {
+    try {
+      if (!player.playing && player.status === 'readyToPlay') player.play()
+    } catch {
+      // Ignore if native player is releasing
     }
+  }, [player])
 
+  useFocusEffect(
+    useCallback(() => {
+      ensurePlaying()
+    }, [ensurePlaying]),
+  )
+
+  useEffect(() => {
     const playSub = player.addListener('playingChange', (payload) => {
-      if (!payload.isPlaying) ensurePlaying()
+      if (!payload.isPlaying && AppState.currentState === 'active') ensurePlaying()
     })
     const statusSub = player.addListener('statusChange', (payload) => {
-      if (payload.status === 'readyToPlay') ensurePlaying()
+      if (payload.status === 'readyToPlay' && AppState.currentState === 'active') ensurePlaying()
     })
     const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') ensurePlaying()
+      if (state === 'background' || state === 'inactive') {
+        wasBackgroundedRef.current = true
+      } else if (state === 'active') {
+        if (wasBackgroundedRef.current) {
+          wasBackgroundedRef.current = false
+          setSurfaceKey((k) => k + 1)
+        }
+        ensurePlaying()
+      }
     })
 
     return () => {
@@ -51,7 +68,7 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
       statusSub.remove()
       appSub.remove()
     }
-  }, [player])
+  }, [ensurePlaying, player])
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#111214', overflow: 'hidden' }]}>
@@ -68,6 +85,7 @@ function CoinsVideoLayer({ dimmed }: { dimmed: boolean }) {
         <VideoView
           allowsPictureInPicture={false}
           contentFit="contain"
+          key={surfaceKey}
           nativeControls={false}
           player={player}
           pointerEvents="none"

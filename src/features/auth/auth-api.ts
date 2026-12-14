@@ -16,7 +16,7 @@ export function verifySiws(input: { address: string; nonce: string; signature: n
 }
 
 export function fetchMe(token: string, timeoutMs = 1500) {
-  return api<{ user: User }>('/me', { timeoutMs, token })
+  return api<{ user: User }>('/me', { retries: 0, timeoutMs, token })
 }
 
 export function patchMe(token: string, body: Partial<Pick<User, 'currency' | 'lossLimitUsd'>>) {

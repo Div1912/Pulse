@@ -1,6 +1,6 @@
 import { Image } from 'expo-image'
 import { useStore } from '@nanostores/react'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -14,9 +14,17 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { useState } from 'react'
-import { Linking, ScrollView, Text, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import { useCallback, useState } from 'react'
+import { Linking, Text, View } from 'react-native'
+import Animated, {
+  Easing,
+  FadeInDown,
+  runOnJS,
+  useAnimatedScrollHandler,
+  useReducedMotion,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
@@ -36,6 +44,16 @@ import { AllocationBar } from '@/shared/ui/allocation-bar'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { FloatingActions } from '@/shared/ui/floating-actions'
+import {
+  animateHomeDock,
+  DOCK_POP_IN_Y,
+  DOCK_SPRING,
+  DOCK_TUCK_OUT_Y,
+  homeDockProgress,
+  homeDockScrollY,
+  homeDockTarget,
+  setHomeDockOpen,
+} from '@/shared/ui/floating-dock-state'
 import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
@@ -270,6 +288,36 @@ export function HomeFeature() {
   const [showMoreNews, setShowMoreNews] = useState(false)
   const news = useNews(newsTab)
   const [promoGone, setPromoGone] = useState(kv.getBoolean(PROMO_KEY) === true)
+  const reducedMotion = Boolean(useReducedMotion())
+
+  useFocusEffect(
+    useCallback(() => {
+      animateHomeDock(homeDockScrollY.get() > DOCK_POP_IN_Y, reducedMotion)
+      return () => {
+        animateHomeDock(false, reducedMotion)
+      }
+    }, [reducedMotion]),
+  )
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      const y = event.contentOffset.y
+      homeDockScrollY.value = y
+      if (homeDockTarget.value === 0 && y > DOCK_POP_IN_Y) {
+        homeDockTarget.value = 1
+        homeDockProgress.value = reducedMotion
+          ? withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) })
+          : withSpring(1, DOCK_SPRING)
+        runOnJS(setHomeDockOpen)(true)
+      } else if (homeDockTarget.value === 1 && y < DOCK_TUCK_OUT_Y) {
+        homeDockTarget.value = 0
+        homeDockProgress.value = reducedMotion
+          ? withTiming(0, { duration: 120, easing: Easing.out(Easing.quad) })
+          : withSpring(0, DOCK_SPRING)
+        runOnJS(setHomeDockOpen)(false)
+      }
+    },
+  })
 
   const data = portfolio.data
   const holdingImages = useTokenImages((data?.holdings ?? []).slice(0, 6).map((h) => h.mint))
@@ -300,6 +348,7 @@ export function HomeFeature() {
             label: 'Send',
             onPress: () => router.push(wallet ? ROUTES.send : ROUTES.start),
           }}
+          scrollDocked
           secondary={{
             icon: <ScanLine color={colors.text} size={17} strokeWidth={2} />,
             label: 'Receive',
@@ -311,8 +360,10 @@ export function HomeFeature() {
     >
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
-      <ScrollView
+      <Animated.ScrollView
         contentContainerStyle={{ gap: 16, paddingBottom: 175, paddingTop: 2 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View entering={FadeInDown.duration(260)}>
@@ -606,7 +657,7 @@ export function HomeFeature() {
         <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
           Data by CoinGecko · Not financial advice
         </Text>
-      </ScrollView>
+      </Animated.ScrollView>
     </Screen>
   )
 }

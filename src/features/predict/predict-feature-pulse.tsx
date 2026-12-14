@@ -10,6 +10,7 @@ import { formatUsd } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
+import { glass } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -187,14 +188,16 @@ function StakeSheet({
   }
 
   return (
-    <GlassModal onClose={onClose} visible>
+    <GlassModal
+      eyebrow="Pulse Exclusive · Pool"
+      onClose={onClose}
+      showClose
+      subtitle={market.question}
+      title={`Back ${o?.label ?? ''}`}
+      tone="accent"
+      visible
+    >
       <View style={{ gap: 14 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={[text.title, { color: colors.text }]}>{`Back ${o?.label ?? ''}`}</Text>
-          <Text numberOfLines={2} style={[text.body, { color: colors.textMuted }]}>
-            {market.question}
-          </Text>
-        </View>
         <ChoiceChips
           choices={AMOUNTS}
           onChange={(v) => {
@@ -212,8 +215,10 @@ function StakeSheet({
           style={[
             text.body,
             {
-              backgroundColor: colors.surface2,
+              backgroundColor: '#15171C',
+              borderColor: glass.edgeSubtle,
               borderRadius: radius.button,
+              borderWidth: 1,
               color: colors.text,
               height: 48,
               paddingHorizontal: 14,

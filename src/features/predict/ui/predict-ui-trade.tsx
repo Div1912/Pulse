@@ -9,7 +9,9 @@ import { formatUsd } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
+import { glass } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
+import { GroupCard } from '@/shared/ui/group-card'
 
 const MIN = 5
 const AMOUNTS: readonly Choice<number>[] = [5, 10, 25, 50].map((n) => ({ id: String(n), label: `$${n}`, value: n }))
@@ -57,17 +59,16 @@ export function TradeSheet({
   }
 
   return (
-    <GlassModal onClose={onClose} visible={side !== null}>
+    <GlassModal
+      eyebrow="Practice · No real money"
+      onClose={onClose}
+      showClose
+      subtitle={market.title}
+      title={`Buy ${side === 'yes' ? 'YES' : 'NO'} · ${cents(price)}`}
+      tone="accent"
+      visible={side !== null}
+    >
       <View style={{ gap: 14 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={[text.caption, { color: colors.accent }]}>PRACTICE · no real money</Text>
-          <Text style={[text.title, { color: colors.text }]}>
-            {`Buy ${side === 'yes' ? 'YES' : 'NO'} · ${cents(price)}`}
-          </Text>
-          <Text numberOfLines={2} style={[text.body, { color: colors.textMuted }]}>
-            {market.title}
-          </Text>
-        </View>
         <ChoiceChips
           choices={AMOUNTS}
           onChange={(v) => {
@@ -85,8 +86,10 @@ export function TradeSheet({
           style={[
             text.body,
             {
-              backgroundColor: colors.surface2,
+              backgroundColor: '#15171C',
+              borderColor: glass.edgeSubtle,
               borderRadius: radius.button,
+              borderWidth: 1,
               color: colors.text,
               height: 48,
               paddingHorizontal: 14,
@@ -94,7 +97,7 @@ export function TradeSheet({
           ]}
           value={custom}
         />
-        <View style={{ backgroundColor: colors.surface2, borderRadius: radius.card, gap: 6, padding: 14 }}>
+        <GroupCard style={{ borderRadius: radius.card, gap: 8, padding: 14 }}>
           <Row label="Contracts" value={contracts === null ? '—' : contracts.toFixed(2)} />
           <Row label="Pays if right" value={contracts === null ? '—' : formatUsd(contracts)} />
           <Row
@@ -105,7 +108,7 @@ export function TradeSheet({
             }
           />
           {cashUsd !== null ? <Row label="Practice cash" value={formatUsd(cashUsd)} /> : null}
-        </View>
+        </GroupCard>
         {error ? <Text style={[text.body, { color: colors.dangerFg }]}>{error}</Text> : null}
         <PrimaryButton
           disabled={!amountOk || price === null}

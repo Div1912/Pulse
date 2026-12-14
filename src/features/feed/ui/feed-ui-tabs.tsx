@@ -25,8 +25,8 @@ export function FeedTabs({ onChange, value }: { onChange: (tab: FeedTab) => void
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{
-        backgroundColor: glass.fillCard,
-        borderColor: glass.edgeSubtle,
+        backgroundColor: 'rgba(13,15,19,0.78)',
+        borderColor: 'rgba(255,255,255,0.12)',
         borderRadius: radius.pill,
         borderWidth: 1,
         flexGrow: 0,

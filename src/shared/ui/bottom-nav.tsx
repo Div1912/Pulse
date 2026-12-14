@@ -14,6 +14,8 @@ import {
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import Animated, {
   Easing,
+  Extrapolation,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -23,6 +25,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, fonts, TAB_BAR_HEIGHT } from '@/shared/tokens'
+import { homeDockProgress } from '@/shared/ui/floating-dock-state'
 import { glass, GlassFill, hasNativeLiquidGlass, Sheen } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
 
@@ -167,6 +170,21 @@ export function GlassTabBar({
     }
   })
 
+  const dockSinkStyle = useAnimatedStyle(() => {
+    const p = homeDockProgress.value
+    if (reducedMotion) {
+      return {
+        transform: [{ translateY: p > 0.5 ? 6 : 0 }],
+      }
+    }
+    return {
+      transform: [
+        { translateY: interpolate(p, [0, 1], [0, 7], Extrapolation.EXTEND) },
+        { scale: interpolate(p, [0, 1], [1, 0.968], Extrapolation.CLAMP) },
+      ],
+    }
+  })
+
   const onLayout = (e: LayoutChangeEvent) => setBarWidth(e.nativeEvent.layout.width)
 
   const content = (
@@ -211,11 +229,11 @@ export function GlassTabBar({
   )
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: insets.bottom + 8 }]}>
+    <Animated.View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: insets.bottom + 8 }, dockSinkStyle]}>
       <TabBarHost blurTarget={blurTarget} onLayout={onLayout}>
         {content}
       </TabBarHost>
-    </View>
+    </Animated.View>
   )
 }
 

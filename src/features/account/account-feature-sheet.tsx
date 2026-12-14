@@ -1,9 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { X } from 'lucide-react-native'
+import { ArrowLeftRight, LogOut, ShieldAlert, X } from 'lucide-react-native'
 import { useCallback, useState, type ReactNode } from 'react'
-import { Alert, ScrollView, Share, Switch, Text, View } from 'react-native'
+import { ScrollView, Share, Switch, Text, View } from 'react-native'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
 import { patchMe, saveHandle } from '@/features/auth/auth-api'
@@ -17,6 +17,8 @@ import { ROUTES } from '@/shared/routes'
 import { colors, radius, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
+import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
+import { glass, Sheen } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { Screen } from '@/shared/ui/screen'
 
@@ -40,6 +42,7 @@ export function AccountFeatureSheet() {
   const practiceOn = useStore($practiceOn)
   const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
   const [savingHandle, setSavingHandle] = useState(false)
+  const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const onHandle = useCallback((state: HandleState) => setHandle(state), [])
   const { disconnect } = useMobileWallet()
   const { query, setPrefs, turnOn } = useAlerts()
@@ -64,7 +67,14 @@ export function AccountFeatureSheet() {
       const { user: saved } = await saveHandle(session.token, handle.name)
       patchUser({ handle: saved.handle })
     } catch (error) {
-      Alert.alert('Couldn’t save your Pulse ID', error instanceof Error ? error.message : 'Please try again.')
+      setDialog({
+        body: error instanceof Error ? error.message : 'Please try again.',
+        confirmLabel: 'OK',
+        eyebrow: 'Pulse ID',
+        Icon: ShieldAlert,
+        title: 'Couldn’t save your Pulse ID',
+        tone: 'danger',
+      })
     } finally {
       setSavingHandle(false)
     }
@@ -72,38 +82,45 @@ export function AccountFeatureSheet() {
 
   function changeLimit(value: number | null) {
     if (value !== null || prefs.lossLimitUsd === null) return save({ lossLimitUsd: value })
-    Alert.alert('Turn off the daily loss limit?', 'Pulse will stop warning you when your losses for the day add up.', [
-      { style: 'cancel', text: 'Keep it' },
-      { onPress: () => save({ lossLimitUsd: null }), style: 'destructive', text: 'Turn off' },
-    ])
+    setDialog({
+      body: 'Pulse will stop warning you when your losses for the day add up.',
+      cancelLabel: 'Keep it',
+      confirmLabel: 'Turn off',
+      eyebrow: 'Safety guard',
+      Icon: ShieldAlert,
+      onConfirm: () => save({ lossLimitUsd: null }),
+      title: 'Turn off the daily loss limit?',
+      tone: 'danger',
+    })
   }
 
   function confirmSignOut() {
-    Alert.alert(
-      'Sign out?',
-      $walletKind.get() === 'pulse'
-        ? 'You are signed out of Pulse. Your wallet and its recovery phrase stay on this phone, and your funds are untouched.'
-        : 'Pulse forgets this wallet on your phone. Your funds stay in your wallet.',
-      [
-        { style: 'cancel', text: 'Cancel' },
-        {
-          onPress: () => void signOut(),
-          style: 'destructive',
-          text: 'Sign out',
-        },
-      ],
-    )
+    setDialog({
+      body:
+        $walletKind.get() === 'pulse'
+          ? 'You are signed out of Pulse. Your wallet and its recovery phrase stay on this phone, and your funds are untouched.'
+          : 'Pulse forgets this wallet on your phone. Your funds stay in your wallet.',
+      cancelLabel: 'Cancel',
+      confirmLabel: 'Sign out',
+      eyebrow: 'Session',
+      Icon: LogOut,
+      onConfirm: () => void signOut(),
+      title: 'Sign out?',
+      tone: 'danger',
+    })
   }
 
   function confirmSwitchWallet() {
-    Alert.alert(
-      'Switch wallet?',
-      'Pulse disconnects this wallet, then you pick another one. Your funds stay in your wallet.',
-      [
-        { style: 'cancel', text: 'Cancel' },
-        { onPress: () => void signOut(), text: 'Switch' },
-      ],
-    )
+    setDialog({
+      body: 'Pulse disconnects this wallet, then you pick another one. Your funds stay in your wallet.',
+      cancelLabel: 'Cancel',
+      confirmLabel: 'Switch',
+      eyebrow: 'Wallet',
+      Icon: ArrowLeftRight,
+      onConfirm: () => void signOut(),
+      title: 'Switch wallet?',
+      tone: 'accent',
+    })
   }
 
   async function signOut() {
@@ -192,7 +209,15 @@ export function AccountFeatureSheet() {
                 loading={turnOn.isPending}
                 onPress={() =>
                   turnOn.mutate(undefined, {
-                    onError: () => Alert.alert("Couldn't turn on alerts", 'Please try again.'),
+                    onError: () =>
+                      setDialog({
+                        body: 'Please try again.',
+                        confirmLabel: 'OK',
+                        eyebrow: 'Alerts',
+                        Icon: ShieldAlert,
+                        title: "Couldn't turn on alerts",
+                        tone: 'danger',
+                      }),
                   })
                 }
               />
@@ -255,13 +280,30 @@ export function AccountFeatureSheet() {
         <TextButton label="Switch wallet" onPress={confirmSwitchWallet} />
         <PrimaryButton label="Sign out" onPress={confirmSignOut} />
       </ScrollView>
+      <ConfirmModal onClose={() => setDialog(null)} state={dialog} />
     </Screen>
   )
 }
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 12, padding: 16 }}>{children}</View>
+    <View
+      style={[
+        {
+          backgroundColor: colors.surface,
+          borderColor: glass.edgeSubtle,
+          borderRadius: radius.group,
+          borderWidth: 1,
+          gap: 12,
+          overflow: 'hidden',
+          padding: 16,
+        },
+        glass.shadow,
+      ]}
+    >
+      <Sheen strength={0.14} />
+      {children}
+    </View>
   )
 }
 
