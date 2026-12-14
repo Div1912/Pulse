@@ -17,3 +17,4 @@ CLAUDE.md
 .env.example
 /server/node_modules
 google-services.json
+/contracts/target

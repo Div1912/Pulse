@@ -42,3 +42,18 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  program:
+    name: Program (pulse_markets unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - run: cargo test --locked
