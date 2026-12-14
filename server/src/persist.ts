@@ -22,7 +22,12 @@ const snapshots = new Map<string, Map<string, string>>()
 const PAGE = 1000
 
 const nameOf = (file: string) => basename(file).replace(/\.json$/, '')
-const headers = (key: string) => ({ apikey: key, 'content-type': 'application/json' })
+const headers = (key: string): Record<string, string> => ({
+  apikey: key,
+  // Legacy service_role JWTs require Bearer auth alongside apikey for PostgREST to bypass RLS.
+  ...(key.startsWith('eyJ') ? { authorization: `Bearer ${key}` } : {}),
+  'content-type': 'application/json',
+})
 
 /** Load every store from Supabase. Throws when it is configured but cannot be read: starting empty would lose data. */
 export async function startPersistence(): Promise<'supabase' | 'files'> {

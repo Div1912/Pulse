@@ -35,7 +35,20 @@ describe('persistence', () => {
     const [url, init] = fetchMock.mock.calls.at(-1) as [string, { body: string; headers: Record<string, string> }]
     expect(url).toBe('https://example.supabase.co/rest/v1/kv?on_conflict=name')
     expect(init.headers.apikey).toBe('sb_secret_test')
+    expect(init.headers.authorization).toBeUndefined()
     expect(JSON.parse(init.body)[0]).toMatchObject({ data: { trades: [] }, name: 'trades' })
+  })
+
+  it('sends Authorization Bearer when SUPABASE_SECRET_KEY is a service_role JWT', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_SECRET_KEY = 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig'
+    const fetchMock = vi.fn().mockResolvedValue(ok([]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await startPersistence()
+    const [, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string> }]
+    expect(init.headers.apikey).toBe(process.env.SUPABASE_SECRET_KEY)
+    expect(init.headers.authorization).toBe(`Bearer ${process.env.SUPABASE_SECRET_KEY}`)
   })
 
   it('refuses to start empty when Supabase is configured but unreadable', async () => {
