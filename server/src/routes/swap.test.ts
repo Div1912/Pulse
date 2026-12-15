@@ -13,6 +13,9 @@ const mintDecimals = vi.fn()
 const solBalanceLamports = vi.fn()
 const tokenBalanceRaw = vi.fn()
 const buildFastSell = vi.fn()
+const submitSigned = vi.fn()
+const waitForConfirmation = vi.fn()
+const sendSigned = vi.fn()
 
 vi.mock('../services/coingecko/rest', () => ({ solPriceUsd, tokenPools }))
 vi.mock('../services/jupiter', () => ({
@@ -28,7 +31,8 @@ vi.mock('../services/jupiter', () => ({
   USDC_MINT: USDC,
   execute: vi.fn(),
 }))
-vi.mock('../services/jupiter-build', () => ({ buildFastSell, submitSigned: vi.fn(), waitForConfirmation: vi.fn() }))
+vi.mock('../services/jupiter-build', () => ({ buildFastSell, submitSigned, waitForConfirmation }))
+vi.mock('../services/transfer-build', () => ({ sendSigned }))
 vi.mock('../services/solana-rpc', () => ({ mintDecimals, solBalanceLamports, tokenBalanceRaw }))
 vi.mock('../services/trade-store', () => ({ logTrade: vi.fn(), tradesOf: () => [] }))
 vi.mock('../services/user-store', () => ({ findUser: () => null }))
@@ -149,5 +153,46 @@ describe('POST /swap/token-order', () => {
       sellAmount: '1',
       side: 'sell',
     })
+  })
+
+  it('uses Jupiter Ultra order instead of fast-sell when seller has low SOL (<0.005 SOL)', async () => {
+    tokenBalanceRaw.mockResolvedValue(53_280_000_000n) // 532,800 BONK
+    solBalanceLamports.mockResolvedValue(2_900_000n) // 0.0029 SOL < 0.005 SOL
+    getOrder.mockResolvedValue({
+      feeBps: 10,
+      outAmount: '10656000',
+      requestId: 'req-bonk-sell',
+      router: 'metis',
+      transaction: 'txBonkSell',
+    })
+
+    const res = await swap.request('/swap/sell-order', {
+      body: JSON.stringify({ mint: BONK, percent: 100, receiveIn: 'usdc', taker: TAKER }),
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+    })
+    expect(res.status).toBe(200)
+    expect(buildFastSell).not.toHaveBeenCalled()
+    expect(getOrder).toHaveBeenCalledWith({
+      amount: '53280000000',
+      inputMint: BONK,
+      outputMint: USDC,
+      taker: TAKER,
+    })
+  })
+
+  it('falls back to direct Solana RPC when Jupiter /tx/v1/submit refuses a fast sell', async () => {
+    submitSigned.mockRejectedValue(new Error('Jupiter 400: failed'))
+    sendSigned.mockResolvedValue('sigRpcFallback123')
+    waitForConfirmation.mockResolvedValue(true)
+
+    const res = await swap.request('/swap/execute', {
+      body: JSON.stringify({ requestId: 'fast:test-1', signedTransaction: 'signedB64' }),
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+    })
+    expect(res.status).toBe(200)
+    expect(sendSigned).toHaveBeenCalledWith('signedB64')
+    expect(await res.json()).toMatchObject({ signature: 'sigRpcFallback123', status: 'success' })
   })
 })

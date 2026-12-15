@@ -8,6 +8,7 @@ import { effectiveBuyPrice, effectiveSellPrice, priceCheck } from '../rules/pric
 import { solPriceUsd, tokenPools } from '../services/coingecko/rest'
 import { execute, getOrder, JupiterError, USDC_MINT, type JupiterExecute } from '../services/jupiter'
 import { buildFastSell, submitSigned, waitForConfirmation } from '../services/jupiter-build'
+import { sendSigned } from '../services/transfer-build'
 import { mintDecimals, solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
 import { lossLimitReached } from '../rules/loss-limit'
 import { limitPriceFor } from '../rules/shadow'
@@ -22,6 +23,8 @@ const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const QUOTE_LIFETIME_MS = 30_000
 const MIN_USD = 1
 const MAX_USD = 10_000
+/** Minimum SOL needed for fast-sell priority fees + temporary WSOL rent; below this use Jupiter Ultra order (supports gasless). */
+const MIN_FAST_SELL_SOL_LAMPORTS = 5_000_000n
 
 export const swap = new Hono()
 
@@ -183,7 +186,9 @@ swap.post('/swap/token-order', async (c) => {
       router?: string
     }
     let priorityFeeSol: number | null = null
-    const useFastSell = hasPercent && isExitToBase && inputMint !== USDC_MINT && inputMint !== WRAPPED_SOL
+    const wantsFastSell = hasPercent && isExitToBase && inputMint !== USDC_MINT && inputMint !== WRAPPED_SOL
+    const solForFastSell = wantsFastSell ? await solBalanceLamports(taker).catch(() => 0n) : 0n
+    const useFastSell = wantsFastSell && solForFastSell >= MIN_FAST_SELL_SOL_LAMPORTS
     if (useFastSell) {
       try {
         const fast = await buildFastSell({ amount: amountRaw.toString(), inputMint, outputMint, taker })
@@ -446,8 +451,9 @@ swap.post('/swap/sell-order', async (c) => {
       }
       solUsd = sol
     }
-    // Sells use a high priority fee so they land in a crash (plan §07). If the fast build fails, Jupiter's normal
-    // order (its own fee strategy) is used instead, so a sell is never blocked by it.
+    // Sells with enough SOL use a high priority fee so they land in a crash (plan §07).
+    // Wallets with < 0.005 SOL (or if the fast build fails) use Jupiter's normal Ultra order, which handles
+    // rent/gas automatically (including gasless swaps) and executes via Jupiter's native landing engine.
     const outputMint = toSol ? WRAPPED_SOL : USDC_MINT
     let order: {
       outAmount: string
@@ -458,17 +464,26 @@ swap.post('/swap/sell-order', async (c) => {
       router?: string
     }
     let priorityFeeSol: number | null = null
-    try {
-      const fast = await buildFastSell({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
-      order = {
-        outAmount: fast.outAmount,
-        requestId: `fast:${randomUUID()}`,
-        router: 'Jupiter (fast)',
-        transaction: fast.transaction,
+    const sellerSol = await solBalanceLamports(taker).catch(() => 0n)
+    if (sellerSol >= MIN_FAST_SELL_SOL_LAMPORTS) {
+      try {
+        const fast = await buildFastSell({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
+        order = {
+          outAmount: fast.outAmount,
+          requestId: `fast:${randomUUID()}`,
+          router: 'Jupiter (fast)',
+          transaction: fast.transaction,
+        }
+        priorityFeeSol = Number(fast.priorityLamports) / 1e9
+      } catch (error) {
+        console.error('fast sell build failed, using a normal order', String(error))
+        const normal = await getOrder({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
+        if (!normal.transaction) {
+          return fail(c, 422, 'no_route', normal.errorMessage ?? 'No route found for this swap right now.')
+        }
+        order = { ...normal, transaction: normal.transaction }
       }
-      priorityFeeSol = Number(fast.priorityLamports) / 1e9
-    } catch (error) {
-      console.error('fast sell build failed, using a normal order', String(error))
+    } else {
       const normal = await getOrder({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
       if (!normal.transaction) {
         return fail(c, 422, 'no_route', normal.errorMessage ?? 'No route found for this swap right now.')
@@ -536,9 +551,41 @@ swap.post('/swap/sell-order', async (c) => {
   }
 })
 
-/** A fast sell: send through Jupiter's landing service, then wait for the chain to confirm it. */
+/** Plain-words reason for a failed send, so the person knows whether to just retry. */
+export function sendFailureMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  if (/slippage|0x1771|6001|price moved|exceeded/i.test(raw)) {
+    return 'The price moved too fast while signing, so the swap was stopped. Nothing was spent. Tap Sell again for a fresh price.'
+  }
+  if (/blockhash|expired|not found/i.test(raw)) {
+    return 'The quote expired before it landed. Nothing was spent. Tap Sell again for a fresh quote.'
+  }
+  if (/insufficient|0x1|lamports/i.test(raw)) {
+    return 'Not enough SOL for the network fee. Add a little SOL (about $0.10) and try again.'
+  }
+  if (/signature/i.test(raw)) {
+    return 'The wallet signature was not accepted. Nothing was spent. Please try again.'
+  }
+  return 'Could not send the swap. Nothing was spent. Please try again in a moment.'
+}
+
+/**
+ * A fast sell: send through Jupiter's landing service, then wait for the chain to confirm it.
+ * If Jupiter's landing service refuses or is down, the same signed transaction goes straight to the Solana RPC.
+ */
 async function executeFast(signedTransaction: string): Promise<JupiterExecute> {
-  const { signature } = await submitSigned(signedTransaction)
+  let signature: string | undefined
+  try {
+    signature = (await submitSigned(signedTransaction)).signature
+  } catch (jupError) {
+    console.error('fast sell: jupiter submit refused, trying RPC', String(jupError))
+    try {
+      signature = await sendSigned(signedTransaction)
+    } catch (rpcError) {
+      // Surface the most useful reason to the caller.
+      throw rpcError instanceof Error ? rpcError : jupError
+    }
+  }
   if (!signature) return { status: 'Failed' }
   const landed = await waitForConfirmation(signature)
   // Unknown after 30 s: report it with the signature so the person can check the explorer instead of retrying blind.
@@ -612,6 +659,6 @@ swap.post('/swap/execute', async (c) => {
     } satisfies SwapResult)
   } catch (error) {
     console.error('swap execute failed', error)
-    return fail(c, 502, 'execute_failed', 'Could not send the swap. Check your wallet history before trying again.')
+    return fail(c, 502, 'execute_failed', sendFailureMessage(error))
   }
 })

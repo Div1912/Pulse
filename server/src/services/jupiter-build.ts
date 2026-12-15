@@ -144,7 +144,14 @@ async function jup<T>(url: string, init?: RequestInit): Promise<T> {
     signal: AbortSignal.timeout(15_000),
   })
   const body = (await response.json().catch(() => null)) as T | null
-  if (!response.ok || body === null) throw new JupiterError(response.status, `Jupiter ${response.status}`)
+  if (!response.ok || body === null) {
+    // Keep Jupiter's own reason (slippage, expired blockhash, bad signature…) so the app can show it.
+    const reason = (body as { error?: unknown } | null)?.error
+    throw new JupiterError(
+      response.status,
+      typeof reason === 'string' && reason ? `Jupiter ${response.status}: ${reason}` : `Jupiter ${response.status}`,
+    )
+  }
   return body
 }
 
