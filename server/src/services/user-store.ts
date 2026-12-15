@@ -89,8 +89,63 @@ function loadHolds() {
 }
 
 export function walletOfHandle(name: string): string | null {
-  for (const user of Object.values(load())) if (user.handle === name) return user.wallet
+  const needle = name.trim().toLowerCase()
+  for (const user of Object.values(load())) {
+    if (user.handle?.toLowerCase() === needle) return user.wallet
+  }
   return null
+}
+
+/** Bounded 1-edit distance check so minor typos like `ujwal2421` still find `ujjwal2421`. */
+function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+    } else {
+      if (++edits > 1) return false
+      if (a.length > b.length) i++
+      else if (b.length > a.length) j++
+      else {
+        i++
+        j++
+      }
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}
+
+/** Live prefix, substring, and typo-tolerant search across registered Pulse usernames. */
+export function searchHandles(
+  rawQuery: string,
+  limit = 6,
+): { handle: string; skrName: string | null; wallet: string }[] {
+  const q = rawQuery
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '')
+    .replace(/@pulse$/, '')
+    .replace(/\s+/g, '')
+  if (q.length < 2) return []
+
+  const scored: { handle: string; score: number; skrName: string | null; wallet: string }[] = []
+  for (const user of Object.values(load())) {
+    if (!user.handle) continue
+    const h = user.handle.toLowerCase()
+    let score = 0
+    if (h === q) score = 100
+    else if (h.startsWith(q)) score = 70 - Math.min(20, h.length - q.length)
+    else if (h.includes(q)) score = 40
+    else if (q.length >= 4 && withinOneEdit(q, h)) score = 25
+    if (score > 0) scored.push({ handle: user.handle, score, skrName: user.skrName ?? null, wallet: user.wallet })
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.handle.localeCompare(b.handle))
+  return scored.slice(0, limit).map(({ handle, skrName, wallet }) => ({ handle, skrName, wallet }))
 }
 
 /** Whether `wallet` may take `name`: free, or already its own, or held for it. */

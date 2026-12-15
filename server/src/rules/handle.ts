@@ -28,13 +28,16 @@ const RESERVED = new Set([
   'wallet',
 ])
 
-/** "Zack@Pulse " → "zack". Returns the bare name without checking it. */
+/** "Zack@Pulse ", "zack @pulse", "pulse:zack" → "zack". Returns the bare name without checking it. */
 export const normalizeHandle = (input: string) =>
   input
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .trim()
     .toLowerCase()
+    .replace(/^pulse:/, '')
     .replace(/^@/, '')
-    .replace(/@pulse$/, '')
+    .replace(/\s*@\s*pulse\.?$/, '')
+    .trim()
 
 export type HandleProblem = 'short' | 'long' | 'chars' | 'reserved'
 

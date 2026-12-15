@@ -70,4 +70,20 @@ describe('username routes', () => {
   it('answers 404 for an unknown name', async () => {
     expect((await handles.request('/handles/nobody')).status).toBe(404)
   })
+
+  it('searches handles by prefix, substring, and 1-char typo', async () => {
+    await put('Bearer a', 'bkbh')
+    await put('Bearer b', 'ujjwal2421')
+
+    const prefix = (await (await handles.request('/handles/search?q=ujjwal')).json()) as {
+      handles: { handle: string; wallet: string }[]
+    }
+    expect(prefix.handles[0]?.handle).toBe('ujjwal2421')
+    expect(prefix.handles[0]?.wallet).toBe(B)
+
+    const typo = (await (await handles.request('/handles/search?q=ujwal2421')).json()) as {
+      handles: { handle: string }[]
+    }
+    expect(typo.handles[0]?.handle).toBe('ujjwal2421')
+  })
 })

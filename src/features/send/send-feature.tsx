@@ -11,8 +11,15 @@ import { $session } from '@/features/auth/session-store'
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { $practiceOn } from '@/features/practice/practice-store'
-import { recipientKind } from '@/features/send/recipient'
-import { buildSend, fetchContacts, lookupHandle, lookupWallet, submitSend } from '@/features/send/send-api'
+import { handleSearchQuery, recipientKind } from '@/features/send/recipient'
+import {
+  buildSend,
+  fetchContacts,
+  lookupHandle,
+  lookupWallet,
+  searchHandles,
+  submitSend,
+} from '@/features/send/send-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { pressKey } from '@/features/trade/keypad-input'
 import { TradeKeypad, type Shortcut } from '@/features/trade/trade-keypad'
@@ -104,18 +111,31 @@ export function SendFeature() {
   const attempt = useRef(0)
 
   const target = recipientKind(to)
+  const searchPrefix = handleSearchQuery(to)
   const [debounced, setDebounced] = useState(target)
+  const [debouncedSearch, setDebouncedSearch] = useState(searchPrefix)
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(recipientKind(to)), 350)
+    const t = setTimeout(() => {
+      setDebounced(recipientKind(to))
+      setDebouncedSearch(handleSearchQuery(to))
+    }, 220)
     return () => clearTimeout(t)
   }, [to])
 
   const lookup = useQuery({
     enabled: debounced !== null,
+    gcTime: 0,
     queryFn: () => (debounced!.kind === 'handle' ? lookupHandle(debounced!.value) : lookupWallet(debounced!.value)),
     queryKey: ['send-lookup', debounced?.kind, debounced?.value],
-    retry: false,
-    staleTime: 60_000,
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+    staleTime: 0,
+  })
+  const handleSuggestions = useQuery({
+    enabled: !pay && debouncedSearch !== null,
+    queryFn: () => searchHandles(debouncedSearch!),
+    queryKey: ['send-handle-search', debouncedSearch],
+    retry: 1,
+    staleTime: 15_000,
   })
   const contacts = useQuery({
     enabled: session !== null && !session.user.local,
@@ -143,11 +163,23 @@ export function SendFeature() {
   }, [mint, portfolio.data])
   const asset = assets.find((a) => a.mint === mint) ?? assets[0]!
 
-  // A handle that does not exist yet is a typo, not an address: say so before anything is built.
-  const handleMissing = debounced?.kind === 'handle' && lookup.isError
-  const resolvedName = lookup.data ? `${lookup.data.handle}@pulse` : null
+  // Only flag "not found" for a genuine 404 on the current typed handle (never stale errors or network blips).
+  const lookupMatchesCurrent =
+    target !== null && debounced !== null && target.kind === debounced.kind && target.value === debounced.value
+  const lookupIs404 = lookup.error instanceof ApiError && lookup.error.status === 404
+  const handleMissing =
+    lookupMatchesCurrent && debounced.kind === 'handle' && !lookup.isFetching && lookup.isError && lookupIs404
+  const lookupNetworkError =
+    lookupMatchesCurrent && debounced.kind === 'handle' && !lookup.isFetching && lookup.isError && !lookupIs404
+  const resolved = lookupMatchesCurrent && lookup.data ? lookup.data : null
+  const resolvedName = resolved ? `${resolved.handle}@pulse` : null
+  const suggestions = useMemo(() => {
+    const list = handleSuggestions.data?.handles ?? []
+    if (!resolved) return list
+    return list.filter((h) => h.handle.toLowerCase() !== resolved.handle.toLowerCase())
+  }, [handleSuggestions.data?.handles, resolved])
   const amountNum = Number(typed)
-  const canReview = target !== null && !handleMissing && amountNum > 0 && !building
+  const canReview = target !== null && !handleMissing && !lookupNetworkError && amountNum > 0 && !building
 
   function onShortcut(s: Shortcut) {
     if (s === 'CLEAR') return setTyped('')
@@ -438,22 +470,57 @@ export function SendFeature() {
             ]}
             value={to}
           />
-          {target && lookup.isFetching ? <PulseLoader color={colors.textMuted} size="small" /> : null}
-          {resolvedName && lookup.data ? (
+          {target && (!lookupMatchesCurrent || lookup.isFetching) ? (
+            <PulseLoader color={colors.textMuted} size="small" />
+          ) : null}
+          {resolvedName && resolved ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-              <Avatar name={lookup.data.handle} size={32} />
+              <Avatar name={resolved.handle} size={32} />
               <View style={{ flex: 1 }}>
                 <Text style={[text.bodyStrong, { color: colors.text }]}>{resolvedName}</Text>
                 <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                  {shortAddress(lookup.data.wallet, 6, 6)}
+                  {shortAddress(resolved.wallet, 6, 6)}
                 </Text>
               </View>
               <Check color={colors.accent} size={18} />
             </View>
           ) : handleMissing ? (
             <Text style={[text.caption, { color: colors.dangerFg }]}>No one has {debounced?.value}@pulse.</Text>
-          ) : target?.kind === 'address' && !lookup.isFetching ? (
+          ) : lookupNetworkError ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={[text.caption, { color: colors.riskyFg }]}>Could not verify handle right now.</Text>
+              <TextButton label="Try again" onPress={() => void lookup.refetch()} />
+            </View>
+          ) : target?.kind === 'address' && lookupMatchesCurrent && !lookup.isFetching ? (
             <Text style={[text.caption, { color: colors.textMuted }]}>Wallet address · no Pulse ID</Text>
+          ) : null}
+          {!pay && suggestions.length > 0 && !resolved ? (
+            <View style={{ gap: 4 }}>
+              <Text style={[text.caption, { color: colors.textFaint }]}>
+                {handleMissing ? 'Did you mean' : 'Matching Pulse IDs'}
+              </Text>
+              {suggestions.map((s) => (
+                <AppPressable
+                  key={s.wallet}
+                  onPress={() => {
+                    const nextTo = `${s.handle}@pulse`
+                    setTo(nextTo)
+                    setDebounced({ kind: 'handle', value: s.handle.toLowerCase() })
+                    setDebouncedSearch(s.handle.toLowerCase())
+                    queryClient.setQueryData(['send-lookup', 'handle', s.handle.toLowerCase()], s)
+                  }}
+                  style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 }}
+                >
+                  <Avatar name={s.handle} size={28} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>{s.handle}@pulse</Text>
+                    <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                      {shortAddress(s.wallet, 6, 6)}
+                    </Text>
+                  </View>
+                </AppPressable>
+              ))}
+            </View>
           ) : null}
           {!to && (contacts.data?.contacts.length ?? 0) > 0 ? (
             <View style={{ gap: 4 }}>

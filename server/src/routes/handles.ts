@@ -4,12 +4,18 @@ import type { HandleCheck, HandleLookup } from '../api-types'
 import { fail } from '../http'
 import * as persist from '../persist'
 import { HANDLE_HOLD_MS, handleProblem, handleProblemText, normalizeHandle } from '../rules/handle'
-import { findUser, handleFreeFor, setHandle, walletOfHandle } from '../services/user-store'
+import { findUser, handleFreeFor, searchHandles, setHandle, walletOfHandle } from '../services/user-store'
 import { walletFromRequest } from './auth'
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
 export const handles = new Hono()
+
+/** Live prefix/fuzzy search for Pulse usernames while typing in Send (`GET /handles/search?q=ujjwal`). */
+handles.get('/handles/search', (c) => {
+  const q = c.req.query('q') ?? ''
+  return c.json({ handles: searchHandles(q, 6) })
+})
 
 /** zack@pulse → wallet. Public, like a UPI id: anyone paying you needs it. */
 handles.get('/handles/:name', (c) => {
