@@ -12,10 +12,12 @@ import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { useChart, useToken } from '@/features/token/data-access/use-token'
 import { TokenBuy } from '@/features/token/ui/token-ui-buy'
 import { TokenChart, type ChartLevelLine } from '@/features/token/ui/token-ui-chart'
+import { TokenLinksRow } from '@/features/token/ui/token-ui-links'
 import { useStore } from '@nanostores/react'
 import { TokenSmart } from '@/features/token/ui/token-ui-smart'
 import { TokenPosition } from '@/features/token/ui/token-ui-position'
 import { TokenStats } from '@/features/token/ui/token-ui-stats'
+import { TokenTrades } from '@/features/token/ui/token-ui-trades'
 import { LimitOrderSheet } from '@/features/trade/limit-order-sheet'
 import { ApiError } from '@/shared/api/client'
 import type { ChartRange } from '@/shared/api/types'
@@ -203,8 +205,10 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
             times={times}
           />
           <TokenStats token={token.data} />
+          <TokenLinksRow links={token.data.links} />
           <TokenPosition token={token.data} />
           <TokenSmart mint={token.data.mint} />
+          <TokenTrades mint={token.data.mint} />
           <TokenBuy token={token.data} />
           <GlassSurface radius={18} style={{ padding: 15 }}>
             <AppPressable

@@ -9,6 +9,7 @@ import {
   MIN_HELD_USD,
   priceDrop,
 } from '../rules/alerts'
+import { evaluateEntryWatch } from '../rules/lens-check'
 import { evaluatePriceAlert } from '../rules/price-alerts'
 import { evaluateWatchedWalletTrade } from '../rules/watched-wallet-alerts'
 import { shortAddress } from '../rules/format'
@@ -17,6 +18,7 @@ import { followedBuys, smartTokensNow } from './smart-money'
 import { skrNameOf } from './seeker-identity'
 import { listFollows } from './user-store'
 import { multiTokens, tokenPools, walletBalances } from './coingecko/rest'
+import { allActiveEntryWatches, updateEntryWatch } from './lens-store'
 import { allPriceAlertUsers, listPriceAlerts, updatePriceAlert, watchedPriceAlertMints } from './price-alert-store'
 import { allWatchedAlertSubscribers } from './watched-wallet-store'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
@@ -206,10 +208,47 @@ async function pollPriceAlerts() {
   }
 }
 
+/** L4: Checks active Watch-entry subscriptions for `mint` on each price tick (fires once, never auto-trades). */
+export function checkLensEntryWatches(mint: string, priceUsd: number, now = Date.now()) {
+  if (!Number.isFinite(priceUsd) || priceUsd <= 0) return
+  for (const watch of allActiveEntryWatches()) {
+    if (watch.mint !== mint) continue
+    const stopOk =
+      watch.draft.stopLoss === null ||
+      (watch.side === 'long' ? watch.draft.stopLoss < priceUsd : watch.draft.stopLoss > priceUsd)
+    const verdict = evaluateEntryWatch(watch, priceUsd, stopOk, now)
+    if (verdict.expired) {
+      updateEntryWatch(watch.user, watch.id, (cur) => ({ ...cur, active: false }))
+      continue
+    }
+    if (verdict.fire) {
+      updateEntryWatch(watch.user, watch.id, (cur) => ({ ...cur, active: false, firedAt: now }))
+      const title = `${watch.symbol} entered your entry zone`
+      const caption = `Price reached $${priceUsd >= 1 ? priceUsd.toFixed(2) : priceUsd.toPrecision(4)}. Tap to review fresh plan.`
+      addAlert({ at: now, caption, mint, symbol: watch.symbol, title, type: 'price_alert', user: watch.user })
+      const to = pushTokenOf(watch.user)
+      if (to) {
+        void sendPush({
+          body: caption,
+          data: {
+            mint,
+            route: `/lens?watch=${encodeURIComponent(watch.id)}`,
+            symbol: watch.symbol,
+            type: 'lens_entry',
+          },
+          title,
+          to,
+        })
+      }
+    }
+  }
+}
+
 /** A live price from the CoinGecko stream: check every user who holds that token, right away. */
 export function onTick(tick: TokenTick) {
   recordPrice(tick.mint, tick.priceUsd, tick.at)
   checkPriceAlertsForMint(tick.mint, tick.priceUsd, tick.at)
+  checkLensEntryWatches(tick.mint, tick.priceUsd, tick.at)
   let pullPct: number | null = null
   if (tick.pool && tick.reserveUsd !== null) {
     pullPct = liquidityChangeLive(tick.pool, tick.reserveUsd, tick.at)

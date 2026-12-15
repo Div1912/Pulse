@@ -1,4 +1,4 @@
-import type { LensCallerScore, LensJournalEntry, LensShareSnapshot } from '../api-types'
+import type { LensCallerScore, LensEntryWatch, LensJournalEntry, LensShareSnapshot } from '../api-types'
 import { dataFile } from '../data-dir'
 import { readJson, writeJson } from '../persist'
 
@@ -10,6 +10,7 @@ export const MIN_CALLER_RESOLVED = 5
 interface LensDb {
   journals: Record<string, LensJournalEntry[]>
   shares: LensShareSnapshot[]
+  watches?: Record<string, LensEntryWatch[]>
 }
 
 let db: LensDb | null = null
@@ -21,9 +22,10 @@ function load(): LensDb {
     db = {
       journals: parsed.journals ?? {},
       shares: Array.isArray(parsed.shares) ? parsed.shares : [],
+      watches: parsed.watches ?? {},
     }
   } catch {
-    db = { journals: {}, shares: [] }
+    db = { journals: {}, shares: [], watches: {} }
   }
   return db
 }
@@ -33,7 +35,7 @@ function save() {
 }
 
 export function resetLensStore() {
-  db = { journals: {}, shares: [] }
+  db = { journals: {}, shares: [], watches: {} }
 }
 
 export function journalOf(wallet: string): LensJournalEntry[] {
@@ -77,6 +79,56 @@ export function saveShareSnapshot(snapshot: LensShareSnapshot): LensShareSnapsho
 
 export function findShareSnapshot(id: string): LensShareSnapshot | null {
   return load().shares.find((s) => s.id === id) ?? null
+}
+
+/** L4: Watch-entry CRUD helpers (max 30 active watches per user). */
+export function listEntryWatches(wallet: string): LensEntryWatch[] {
+  return [...(load().watches?.[wallet] ?? [])].sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export function addEntryWatch(wallet: string, watch: LensEntryWatch): LensEntryWatch {
+  const state = load()
+  state.watches ??= {}
+  const list = state.watches[wallet] ?? []
+  state.watches[wallet] = [...list.filter((w) => w.id !== watch.id), watch].slice(-30)
+  save()
+  return watch
+}
+
+export function updateEntryWatch(
+  wallet: string,
+  id: string,
+  patch: (current: LensEntryWatch) => LensEntryWatch,
+): LensEntryWatch | null {
+  const state = load()
+  const list = state.watches?.[wallet]
+  if (!list) return null
+  const idx = list.findIndex((w) => w.id === id)
+  if (idx < 0) return null
+  const updated = patch(list[idx]!)
+  list[idx] = updated
+  save()
+  return updated
+}
+
+export function deleteEntryWatch(wallet: string, id: string): boolean {
+  const state = load()
+  const list = state.watches?.[wallet]
+  if (!list) return false
+  const next = list.filter((w) => w.id !== id)
+  if (next.length === list.length) return false
+  state.watches![wallet] = next
+  save()
+  return true
+}
+
+export function allActiveEntryWatches(): LensEntryWatch[] {
+  const watches = load().watches ?? {}
+  const out: LensEntryWatch[] = []
+  for (const list of Object.values(watches)) {
+    for (const w of list) if (w.active && w.firedAt === null) out.push(w)
+  }
+  return out
 }
 
 function medianOf(values: number[]): number | null {

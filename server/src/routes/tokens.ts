@@ -2,11 +2,21 @@ import { Hono } from 'hono'
 
 import { fail, upstreamDown } from '../http'
 
-import type { ChartRange, ChartResponse, ResolveLinkResponse, TokenDetail, TokenImagesResponse } from '../api-types'
+import type {
+  ChartRange,
+  ChartResponse,
+  ResolveLinkResponse,
+  TokenDetail,
+  TokenImagesResponse,
+  TokenTradesResponse,
+} from '../api-types'
 import { buildChecklist } from '../rules/checklist'
 import { parseSolanaLink } from '../rules/link-parse'
-import { poolOhlcv, searchPools, tokenInfo, tokenPools } from '../services/coingecko/rest'
+import { buildTokenLinks } from '../rules/token-links'
+import { mapTokenTrades } from '../rules/token-trades'
+import { poolOhlcv, searchPools, tokenInfo, tokenPools, tokenTrades } from '../services/coingecko/rest'
 import { pickMainPool } from '../rules/main-pool'
+import { smartWalletAddressesNow } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
 
 // Solana mints are base58, 32–44 characters.
@@ -144,6 +154,7 @@ tokens.get('/tokens/:mint', async (c) => {
       holders: attrs?.holders?.count ?? null,
       imageUrl: attrs?.image_url ?? null,
       label: result.label,
+      links: buildTokenLinks(mint, attrs),
       liquidityUsd: input.liquidityUsd,
       mint,
       name: attrs?.name ?? main.pool.name,
@@ -179,6 +190,29 @@ tokens.get('/tokens/:mint/ohlcv', async (c) => {
     return c.json({ candles, range, updatedAt: new Date(ohlcv.at).toISOString() } satisfies ChartResponse)
   } catch (error) {
     console.error('ohlcv failed', error)
+    return upstreamDown(c)
+  }
+})
+
+/** Recent token trades feed with smart-wallet markers (R3, 10s response cache). */
+const tokenTradesViewCache = new Map<string, { at: number; value: TokenTradesResponse }>()
+
+tokens.get('/tokens/:mint/trades', async (c) => {
+  const mint = c.req.param('mint')
+  if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
+  const hit = tokenTradesViewCache.get(mint)
+  if (hit && Date.now() - hit.at < 10_000) return c.json(hit.value)
+  try {
+    const res = await tokenTrades(mint)
+    const value: TokenTradesResponse = {
+      mint,
+      trades: mapTokenTrades(res.value.data, smartWalletAddressesNow()),
+      updatedAt: new Date(res.at).toISOString(),
+    }
+    tokenTradesViewCache.set(mint, { at: Date.now(), value })
+    return c.json(value)
+  } catch (error) {
+    console.error('token trades failed', error)
     return upstreamDown(c)
   }
 })

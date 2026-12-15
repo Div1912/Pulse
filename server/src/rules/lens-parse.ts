@@ -83,6 +83,28 @@ export function extractSourceTag(text: string): string | null {
   return handle?.[1] ?? null
 }
 
+/** L3: Extracts relative ("posted 20 min ago", "2h ago") or ISO signal timestamps from text; null if absent. */
+export function extractSignalTimestamp(text: string, nowMs = Date.now()): number | null {
+  const iso = text.match(/\b(20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)\b/)
+  if (iso?.[1]) {
+    const parsed = Date.parse(iso[1].includes('T') || iso[1].endsWith('Z') ? iso[1] : `${iso[1].replace(' ', 'T')}Z`)
+    if (Number.isFinite(parsed) && parsed <= nowMs + 5 * 60_000) return parsed
+  }
+  const rel = text.match(
+    /\b(?:posted|sent|called|shared)?\s*(\d{1,3})\s*(min(?:ute)?s?|m|hrs?|hours?|h|days?|d)\s+ago\b/i,
+  )
+  if (rel?.[1] && rel[2]) {
+    const qty = Number(rel[1])
+    const unit = rel[2].toLowerCase()
+    if (Number.isFinite(qty) && qty >= 0) {
+      const mult = unit.startsWith('d') ? 86_400_000 : unit.startsWith('h') ? 3_600_000 : 60_000
+      return nowMs - qty * mult
+    }
+  }
+  if (/\bjust now\b/i.test(text)) return nowMs
+  return null
+}
+
 function extractSymbolOrMint(text: string): string | null {
   // Strip URLs before scanning for Base58 mints or tickers.
   const withoutUrls = text.replace(/https?:\/\/\S+/gi, ' ')
@@ -125,7 +147,7 @@ function extractLeverage(lines: string[]): number | null {
 /**
  * Deterministic 0-ms parser for structured Telegram / WhatsApp / X trading setups and `pulse://lens` URLs.
  */
-export function parseSignalText(rawInput: string): ParseResult {
+export function parseSignalText(rawInput: string, nowMs = Date.now()): ParseResult {
   const warnings: string[] = []
   const trimmed = rawInput.trim()
   if (!trimmed) return { draft: null, warnings: ['Empty input.'] }
@@ -297,7 +319,7 @@ export function parseSignalText(rawInput: string): ParseResult {
       parseConfidence,
       rawText: trimmed,
       side,
-      signalTimestampMs: null,
+      signalTimestampMs: extractSignalTimestamp(trimmed, nowMs),
       sourceTag: extractSourceTag(trimmed),
       stopLoss,
       symbolOrMint,

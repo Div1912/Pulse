@@ -6,6 +6,7 @@ import type { ExploreItem, ExploreResponse, FeedCard, FeedResponse, FeedTab } fr
 import { getSmartMoney, smartHoldersNow } from '../services/smart-money'
 import { assess, num } from '../services/token-safety'
 import { feedContext } from '../rules/feed-context'
+import { applyScreenerFilter, parseScreenerQuery } from '../rules/feed-filter'
 import { CATEGORIES, cleanSearch, isCategory, isXStock, MAJOR_MINTS, sameSymbol } from '../rules/majors'
 import { perpMarkets } from '../services/phoenix'
 import {
@@ -291,10 +292,21 @@ market.get('/search', async (c) => {
 
 market.get('/feed', async (c) => {
   const tab = (c.req.query('tab') ?? 'trending') as FeedTab
+  const screener = parseScreenerQuery({
+    maxLiqUsd: c.req.query('maxLiqUsd'),
+    minChange1hPct: c.req.query('minChange1hPct'),
+    minLiqUsd: c.req.query('minLiqUsd'),
+    safety: c.req.query('safety'),
+    sort: c.req.query('sort'),
+  })
   if (isCategory(tab) || tab === 'stocks') {
     try {
       const { at, cards } = tab === 'stocks' ? await stockCards() : await curatedCards(tab, CATEGORIES[tab].tokens)
-      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+      return c.json({
+        cards: applyScreenerFilter(cards, screener),
+        tab,
+        updatedAt: new Date(at).toISOString(),
+      } satisfies FeedResponse)
     } catch (error) {
       console.error('category feed failed', error)
       return upstreamDown(c)
@@ -307,7 +319,11 @@ market.get('/feed', async (c) => {
   if (tab === 'top') {
     try {
       const { at, cards } = await topCards()
-      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+      return c.json({
+        cards: applyScreenerFilter(cards, screener),
+        tab,
+        updatedAt: new Date(at).toISOString(),
+      } satisfies FeedResponse)
     } catch (error) {
       console.error('top feed failed', error)
       return upstreamDown(c)
@@ -317,7 +333,11 @@ market.get('/feed', async (c) => {
   if (tab === 'smart') {
     try {
       const { at, cards } = await smartCards()
-      return c.json({ cards, tab, updatedAt: new Date(at).toISOString() } satisfies FeedResponse)
+      return c.json({
+        cards: applyScreenerFilter(cards, screener),
+        tab,
+        updatedAt: new Date(at).toISOString(),
+      } satisfies FeedResponse)
     } catch (error) {
       console.error('smart feed failed', error)
       return upstreamDown(c)
@@ -338,7 +358,11 @@ market.get('/feed', async (c) => {
         console.error('SKR pool failed', error)
       }
     }
-    return c.json({ cards, tab, updatedAt: new Date(pools.at).toISOString() } satisfies FeedResponse)
+    return c.json({
+      cards: applyScreenerFilter(cards, screener),
+      tab,
+      updatedAt: new Date(pools.at).toISOString(),
+    } satisfies FeedResponse)
   } catch (error) {
     console.error('feed failed', error)
     return upstreamDown(c)

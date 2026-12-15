@@ -22,6 +22,7 @@ import {
   type OpenRequest,
   type RiskOpenRequest,
 } from '@/features/perps/perps-api'
+import { PerpBookCard } from '@/features/perps/ui/perp-book-card'
 import { RISK_DISCLAIMER, RiskFirstForm, RiskPlanRows } from '@/features/perps/ui/risk-first-form'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { $practiceOn } from '@/features/practice/practice-store'
@@ -535,6 +536,24 @@ export function PerpTradeFeature() {
         <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
           {`24h ${signedPct(now?.change24h ?? m.change24hPct)} · funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)}`}
         </Text>
+        {m.fundingPerInterval !== null && m.fundingIntervalHours > 0
+          ? (() => {
+              const estNotional =
+                sizing === 'risk' && previewData?.ok ? previewData.plan.notionalUsd : okMargin ? marginUsd * lev : 0
+              if (!(estNotional > 0)) return null
+              const signedRate = side === 'long' ? m.fundingPerInterval : -m.fundingPerInterval
+              const cost8h = estNotional * signedRate * (8 / m.fundingIntervalHours)
+              return (
+                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                  {cost8h >= 0
+                    ? `Holding 8h costs ≈ ${money(Math.abs(cost8h))} (estimate)`
+                    : `Holding 8h receives ≈ ${money(Math.abs(cost8h))} (estimate)`}
+                </Text>
+              )
+            })()
+          : null}
+
+        <PerpBookCard symbol={m.symbol} />
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {(['long', 'short'] as const).map((s) => (

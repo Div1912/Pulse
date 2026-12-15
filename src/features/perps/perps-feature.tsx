@@ -303,6 +303,13 @@ export function PerpsFeature() {
                   ]}
                 />
               ) : null}
+              {p.fundingEstimate ? (
+                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                  {p.fundingEstimate.direction === 'receive'
+                    ? `Holding 8h receives ≈ ${money(Math.abs(p.fundingEstimate.cost8hUsd))} (estimate · 24h ${p.fundingEstimate.rate24hPct.toFixed(3)}%)`
+                    : `Holding 8h costs ≈ ${money(Math.abs(p.fundingEstimate.cost8hUsd))} (estimate · 24h ${p.fundingEstimate.rate24hPct.toFixed(3)}%)`}
+                </Text>
+              ) : null}
               {p.funding?.alert ? (
                 <Text style={[text.micro, tabular, { color: colors.riskyFg }]}>
                   {`Funding ${p.funding.against ? 'costs' : 'pays'} about ${money(Math.abs(p.funding.dailyUsd))} a day · over your alert line`}

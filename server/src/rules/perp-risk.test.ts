@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { entryDrifted, parseRiskRequest, type RiskContext, sizeRiskOrder, type RiskRequest } from './perp-risk'
+import {
+  entryDrifted,
+  estimateFundingHoldCost,
+  formatPerpBook,
+  parseRiskRequest,
+  type RiskContext,
+  sizeRiskOrder,
+  type RiskRequest,
+} from './perp-risk'
 
 const ctx: RiskContext = {
   baseLotsDecimals: 2,
@@ -189,5 +197,62 @@ describe('entryDrifted', () => {
   it('treats unreadable prices as drift', () => {
     expect(entryDrifted('market', 0, 100, 2)).toBe(true)
     expect(entryDrifted('market', 100, Number.NaN, 2)).toBe(true)
+  })
+})
+
+describe('estimateFundingHoldCost (T7)', () => {
+  it('computes 8h and 24h pay estimate for long when funding is positive, and receive for short', () => {
+    const longEst = estimateFundingHoldCost({
+      fundingIntervalHours: 1,
+      fundingPerInterval: 0.0001, // 0.01% per hour
+      notionalUsd: 1000,
+      side: 'long',
+    })
+    expect(longEst).toEqual({ cost24hUsd: 2.4, cost8hUsd: 0.8, direction: 'pay', rate24hPct: 0.24 })
+
+    const shortEst = estimateFundingHoldCost({
+      fundingIntervalHours: 1,
+      fundingPerInterval: 0.0001,
+      notionalUsd: 1000,
+      side: 'short',
+    })
+    expect(shortEst).toEqual({ cost24hUsd: -2.4, cost8hUsd: -0.8, direction: 'receive', rate24hPct: 0.24 })
+  })
+
+  it('returns null when funding rate is missing or notional is zero', () => {
+    expect(
+      estimateFundingHoldCost({ fundingIntervalHours: 1, fundingPerInterval: null, notionalUsd: 500, side: 'long' }),
+    ).toBeNull()
+  })
+})
+
+describe('formatPerpBook (T6)', () => {
+  it('computes cumulative depth, spread %, and marks stale books cleanly', () => {
+    const now = 1_700_000_000_000
+    const fresh = formatPerpBook(
+      'SOL',
+      {
+        asks: [
+          [100.1, 5],
+          [100.2, 10],
+        ],
+        at: now - 500,
+        bids: [
+          [99.9, 4],
+          [99.8, 6],
+        ],
+        mid: 100,
+      },
+      [{ at: now - 1000, price: 100, size: 2 }],
+      now,
+    )
+    expect(fresh.stale).toBe(false)
+    expect(fresh.spreadPct).toBeCloseTo(0.2, 4)
+    expect(fresh.bids[1]?.cumSize).toBe(10)
+    expect(fresh.asks[1]?.cumSize).toBe(15)
+
+    const stale = formatPerpBook('SOL', { asks: [[100.1, 1]], at: now - 120_000, bids: [[99.9, 1]], mid: 100 }, [], now)
+    expect(stale.stale).toBe(true)
+    expect(stale.spreadPct).toBeNull()
   })
 })

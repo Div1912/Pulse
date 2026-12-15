@@ -7,13 +7,18 @@ import { Alert, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import {
+  approveLensPlan,
   evaluateLensSetup,
   fetchLensShare,
   parseLensSignal,
+  planHeldPosition,
   recordLensJournal,
+  watchLensEntry,
 } from '@/features/lens/data-access/lens-api'
+import { usePriceAlerts } from '@/features/alerts/data-access/use-price-alerts'
 import { LensCameraModal, LensEditModal } from '@/features/lens/ui/lens-edit-modal'
 import { LensPerpReceiptModal } from '@/features/lens/ui/lens-perp-receipt-modal'
+import { LensPlanCheckCard } from '@/features/lens/ui/lens-plan-check-card'
 import { LensShareCardModal } from '@/features/lens/ui/lens-share-card'
 import { LensVerdictCard } from '@/features/lens/ui/lens-verdict-card'
 import { useIncomingSharedImage } from '@/features/lens/use-incoming-share'
@@ -79,6 +84,12 @@ export function LensFeature() {
   const [cameraOpen, setCameraOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [actionBusy, setActionBusy] = useState<string | null>(null)
+  const [holdModeOpen, setHoldModeOpen] = useState(false)
+  const [holdSymbol, setHoldSymbol] = useState('')
+  const [holdEntry, setHoldEntry] = useState('')
+  const [holdQty, setHoldQty] = useState('')
+  const [holdSide, setHoldSide] = useState<'long' | 'short'>('long')
+  const priceAlerts = usePriceAlerts()
   /** Set once the user starts over, so a shared link or share-sheet import does not come back. */
   const [cleared, setCleared] = useState(false)
   const sol = useToken(WRAPPED_SOL)
@@ -196,6 +207,118 @@ export function LensFeature() {
       }
     } catch (error) {
       Alert.alert('Action failed', error instanceof ApiError ? error.message : 'Please try again.')
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  async function handleWatchEntry() {
+    if (!activeDraft || !ev) return
+    if (!signedIn || !session) {
+      router.push(ROUTES.start)
+      return
+    }
+    setActionBusy('watch')
+    try {
+      await watchLensEntry(session.token, { draft: activeDraft, riskBudgetUsd: effectiveRisk, venue: venuePref })
+      Alert.alert(
+        'Watching entry zone',
+        `Pulse will notify you once when ${ev.asset.symbol} enters your entry band and the plan still passes.`,
+      )
+    } catch (error) {
+      Alert.alert('Watch entry failed', error instanceof ApiError ? error.message : 'Please try again.')
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  async function handleApprovedMarketExecute() {
+    if (!ev || !activeDraft || !execute?.onMarketExecute) return
+    if (ev.planCheck?.tradeNowBlocked) {
+      Alert.alert('Blocked by Plan Check', ev.planCheck.blockReason ?? 'Fix failing checks before trading.')
+      return
+    }
+    setActionBusy('approve')
+    try {
+      const check = await approveLensPlan(
+        {
+          draft: activeDraft,
+          mode: perpMode,
+          reviewedPriceUsd: ev.asset.priceUsd,
+          riskBudgetUsd: effectiveRisk,
+          venue: venuePref,
+        },
+        session?.token,
+      )
+      if (!check.ok) {
+        Alert.alert(
+          'Quote changed — re-confirm',
+          check.changes.join('\n') || 'Price or Plan Check changed since you reviewed. Check the refreshed numbers.',
+        )
+        void evaluation.refetch()
+        return
+      }
+      execute.onMarketExecute(check.freshEvaluation)
+    } catch (error) {
+      Alert.alert('Fresh quote check failed', error instanceof ApiError ? error.message : 'Please try again.')
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  async function handleExtraTargetAlerts() {
+    if (!ev || !ev.asset.mint || ev.draft.targets.length < 2) return
+    if (!signedIn || !session) {
+      router.push(ROUTES.start)
+      return
+    }
+    const extras = ev.draft.targets.slice(1)
+    setActionBusy('targets')
+    try {
+      for (const targetPrice of extras) {
+        await priceAlerts.create.mutateAsync({
+          direction: ev.draft.side === 'long' ? 'above' : 'below',
+          kind: 'spot',
+          mint: ev.asset.mint,
+          repeat: false,
+          symbol: ev.asset.symbol,
+          targetPriceUsd: targetPrice,
+        })
+      }
+      Alert.alert(
+        'Target alerts created',
+        `Added ${extras.length} price alert(s) for your extra targets on ${ev.asset.symbol}.`,
+      )
+    } catch (error) {
+      Alert.alert('Could not create target alerts', error instanceof ApiError ? error.message : 'Please try again.')
+    } finally {
+      setActionBusy(null)
+    }
+  }
+
+  async function handleHeldPositionPlan() {
+    const entryNum = Number(holdEntry)
+    const qtyNum = Number(holdQty)
+    if (!holdSymbol.trim() || !(entryNum > 0) || !(qtyNum > 0)) {
+      Alert.alert('Enter your holding', 'Provide token symbol/mint, average entry price, and quantity.')
+      return
+    }
+    setActionBusy('hold')
+    try {
+      const res = await planHeldPosition(
+        {
+          entryPriceUsd: entryNum,
+          quantity: qtyNum,
+          riskBudgetUsd: effectiveRisk,
+          side: holdSide,
+          symbolOrMint: holdSymbol.trim(),
+        },
+        session?.token,
+      )
+      setDraft(res.evaluation.draft)
+      setHoldModeOpen(false)
+    } catch (error) {
+      Alert.alert('Could not size position', error instanceof ApiError ? error.message : 'Please try again.')
     } finally {
       setActionBusy(null)
     }
@@ -457,6 +580,104 @@ export function LensFeature() {
                 }}
               />
             ) : null}
+            <TextButton
+              label={holdModeOpen ? 'Hide position sizing' : 'I already hold this · size SL & TP'}
+              onPress={() => setHoldModeOpen((v) => !v)}
+            />
+            {holdModeOpen ? (
+              <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
+                <Text style={[text.caption, { color: colors.textMuted }]}>
+                  Compute exact stop-loss & take-profit for a spot or perp position you already hold.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {(['long', 'short'] as const).map((s) => (
+                    <AppPressable
+                      key={s}
+                      onPress={() => setHoldSide(s)}
+                      style={{
+                        alignItems: 'center',
+                        backgroundColor: holdSide === s ? colors.accentTint : colors.surface2,
+                        borderColor: holdSide === s ? colors.accent : colors.hairline,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        paddingVertical: 7,
+                      }}
+                      wrapperStyle={{ flex: 1 }}
+                    >
+                      <Text style={[text.micro, { color: holdSide === s ? colors.accent : colors.textMuted }]}>
+                        {s === 'long' ? 'Long / Spot' : 'Short Perp'}
+                      </Text>
+                    </AppPressable>
+                  ))}
+                </View>
+                <TextInput
+                  autoCapitalize="characters"
+                  onChangeText={setHoldSymbol}
+                  placeholder="Symbol or mint (e.g. SOL)"
+                  placeholderTextColor={colors.textFaint}
+                  style={[
+                    text.body,
+                    {
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.hairline,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      color: colors.text,
+                      height: 40,
+                      paddingHorizontal: 10,
+                    },
+                  ]}
+                  value={holdSymbol}
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput
+                    keyboardType="decimal-pad"
+                    onChangeText={setHoldEntry}
+                    placeholder="Entry $"
+                    placeholderTextColor={colors.textFaint}
+                    style={[
+                      text.body,
+                      {
+                        backgroundColor: colors.surface2,
+                        borderColor: colors.hairline,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        color: colors.text,
+                        flex: 1,
+                        height: 40,
+                        paddingHorizontal: 10,
+                      },
+                    ]}
+                    value={holdEntry}
+                  />
+                  <TextInput
+                    keyboardType="decimal-pad"
+                    onChangeText={setHoldQty}
+                    placeholder="Quantity"
+                    placeholderTextColor={colors.textFaint}
+                    style={[
+                      text.body,
+                      {
+                        backgroundColor: colors.surface2,
+                        borderColor: colors.hairline,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        color: colors.text,
+                        flex: 1,
+                        height: 40,
+                        paddingHorizontal: 10,
+                      },
+                    ]}
+                    value={holdQty}
+                  />
+                </View>
+                <PrimaryButton
+                  label="Build SL/TP plan"
+                  loading={actionBusy === 'hold'}
+                  onPress={() => void handleHeldPositionPlan()}
+                />
+              </View>
+            ) : null}
           </GroupCard>
         ) : null}
 
@@ -492,6 +713,43 @@ export function LensFeature() {
         {ev ? (
           <>
             <LensVerdictCard ev={ev} header={assetHeader} />
+
+            {activeDraft && activeDraft.signalTimestampMs === null ? (
+              <GroupCard style={{ gap: 8 }}>
+                <Text style={[text.micro, { color: colors.riskyFg }]}>
+                  Signal time unknown · when was this call posted?
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {(
+                    [
+                      { label: 'Just now', ms: 0 },
+                      { label: '15m ago', ms: 15 * 60_000 },
+                      { label: '1h ago', ms: 60 * 60_000 },
+                      { label: 'Today', ms: 6 * 3_600_000 },
+                    ] as const
+                  ).map((opt) => (
+                    <AppPressable
+                      key={opt.label}
+                      onPress={() => setDraft({ ...activeDraft, signalTimestampMs: Date.now() - opt.ms })}
+                      style={{
+                        backgroundColor: colors.surface2,
+                        borderColor: colors.hairline,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={[text.micro, { color: colors.text }]}>{opt.label}</Text>
+                    </AppPressable>
+                  ))}
+                </View>
+              </GroupCard>
+            ) : null}
+
+            {ev.planCheck ? (
+              <LensPlanCheckCard fundingEstimate={ev.fundingEstimate} money={money} planCheck={ev.planCheck} />
+            ) : null}
 
             {showSizing ? (
               <GroupCard style={{ gap: 12 }}>
@@ -623,6 +881,13 @@ export function LensFeature() {
                       onPress={() => execute?.onLimitExecute?.(ev)}
                     />
                   ) : null}
+                  {ev.math.entryBand ? (
+                    <SecondaryButton
+                      disabled={actionBusy !== null}
+                      label={actionBusy === 'watch' ? 'Setting watch…' : 'Watch entry zone'}
+                      onPress={() => void handleWatchEntry()}
+                    />
+                  ) : null}
                   {practiceSkip}
                   {activeDraft ? (
                     <TextButton
@@ -643,11 +908,18 @@ export function LensFeature() {
                     loading={execute?.busyLabel === 'limit'}
                     onPress={() => execute?.onLimitExecute?.(ev)}
                   />
+                  {ev.math.entryBand ? (
+                    <SecondaryButton
+                      disabled={actionBusy !== null}
+                      label={actionBusy === 'watch' ? 'Setting watch…' : 'Watch entry zone'}
+                      onPress={() => void handleWatchEntry()}
+                    />
+                  ) : null}
                   {practiceSkip}
-                  {ev.marketSizing.ok && execute?.onMarketExecute ? (
+                  {ev.marketSizing.ok && !ev.planCheck?.tradeNowBlocked ? (
                     <TextButton
                       label={`Enter now at ${formatPerpPrice(ev.asset.priceUsd)} anyway`}
-                      onPress={() => execute.onMarketExecute?.(ev)}
+                      onPress={() => void handleApprovedMarketExecute()}
                     />
                   ) : null}
                 </>
@@ -655,14 +927,25 @@ export function LensFeature() {
                 <>
                   {ev.marketSizing.ok ? (
                     <PrimaryButton
-                      disabled={!execute?.onMarketExecute}
-                      label={`Review ${ev.draft.side === 'long' ? 'long' : 'short'} · ${money(
-                        ev.asset.activeVenue === 'perp'
-                          ? (ev.marketSizing.marginUsd ?? 0)
-                          : (ev.marketSizing.notionalUsd ?? 0),
-                      )}`}
-                      loading={execute?.busyLabel === 'market'}
-                      onPress={() => execute?.onMarketExecute?.(ev)}
+                      disabled={!execute?.onMarketExecute || Boolean(ev.planCheck?.tradeNowBlocked)}
+                      label={
+                        ev.planCheck?.tradeNowBlocked
+                          ? 'Trade now blocked by Plan Check'
+                          : `Review ${ev.draft.side === 'long' ? 'long' : 'short'} · ${money(
+                              ev.asset.activeVenue === 'perp'
+                                ? (ev.marketSizing.marginUsd ?? 0)
+                                : (ev.marketSizing.notionalUsd ?? 0),
+                            )}`
+                      }
+                      loading={execute?.busyLabel === 'market' || actionBusy === 'approve'}
+                      onPress={() => void handleApprovedMarketExecute()}
+                    />
+                  ) : null}
+                  {ev.asset.activeVenue === 'spot' && ev.draft.targets.length > 1 ? (
+                    <SecondaryButton
+                      disabled={actionBusy !== null}
+                      label={`Set alerts for ${ev.draft.targets.length - 1} extra target(s)`}
+                      onPress={() => void handleExtraTargetAlerts()}
                     />
                   ) : null}
                   {practiceSkip}

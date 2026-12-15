@@ -1,4 +1,4 @@
-import type { PerpRiskPlan } from '../api-types'
+import type { PerpBookLevel, PerpBookResponse, PerpFundingEstimate, PerpRecentTrade, PerpRiskPlan } from '../api-types'
 import {
   liquidationPrice,
   MAX_MARGIN_USD,
@@ -241,4 +241,87 @@ export function entryDrifted(
   if (execution === 'limit') return reviewedEntry !== currentEntry
   const stopDistance = (reviewedEntry * stopPct) / 100
   return Math.abs(currentEntry - reviewedEntry) > stopDistance * DRIFT_SHARE_OF_STOP
+}
+
+/**
+ * Pure T7 rule: estimates the 8h and 24h funding cost (or credit) for holding a perp position.
+ * Positive `fundingPerInterval` means longs pay shorts; negative means shorts pay longs.
+ */
+export function estimateFundingHoldCost(input: {
+  side: PerpSide
+  notionalUsd: number
+  fundingPerInterval: number | null
+  fundingIntervalHours: number
+}): PerpFundingEstimate | null {
+  const { fundingIntervalHours, fundingPerInterval, notionalUsd, side } = input
+  if (
+    fundingPerInterval === null ||
+    !Number.isFinite(fundingPerInterval) ||
+    !(fundingIntervalHours > 0) ||
+    !Number.isFinite(notionalUsd) ||
+    !(notionalUsd > 0)
+  ) {
+    return null
+  }
+  const intervals8h = 8 / fundingIntervalHours
+  const intervals24h = 24 / fundingIntervalHours
+  // Positive rate => longs pay (+), shorts receive (-).
+  const signedRate = side === 'long' ? fundingPerInterval : -fundingPerInterval
+  const cost8hUsd = Math.round(notionalUsd * signedRate * intervals8h * 10_000) / 10_000
+  const cost24hUsd = Math.round(notionalUsd * signedRate * intervals24h * 10_000) / 10_000
+  const direction: PerpFundingEstimate['direction'] =
+    Math.abs(cost8hUsd) < 1e-6 ? 'flat' : cost8hUsd > 0 ? 'pay' : 'receive'
+  return {
+    cost24hUsd,
+    cost8hUsd,
+    direction,
+    rate24hPct: Math.round(fundingPerInterval * intervals24h * 100 * 10_000) / 10_000,
+  }
+}
+
+const BOOK_STALE_MS = 60_000
+
+/** Pure T6 formatter: builds cumulative bid/ask levels, spread %, and stale marker from a book snapshot + prints. */
+export function formatPerpBook(
+  symbol: string,
+  book: { asks: [number, number][]; at: number; bids: [number, number][]; mid: number } | null,
+  trades: readonly PerpRecentTrade[],
+  now = Date.now(),
+  depth = 8,
+): PerpBookResponse {
+  if (!book || now - book.at > BOOK_STALE_MS || book.bids.length === 0 || book.asks.length === 0) {
+    return {
+      asks: [],
+      bids: [],
+      mid: null,
+      spreadPct: null,
+      stale: true,
+      symbol,
+      trades: [...trades].sort((a, b) => b.at - a.at).slice(0, 15),
+      updatedAt: new Date(book?.at ?? now).toISOString(),
+    }
+  }
+  const accumulate = (rows: [number, number][]): PerpBookLevel[] => {
+    let cum = 0
+    return rows.slice(0, depth).map(([price, size]) => {
+      cum += size
+      return { cumSize: Number(cum.toFixed(4)), price, size }
+    })
+  }
+  const bids = accumulate(book.bids)
+  const asks = accumulate(book.asks)
+  const bestBid = bids[0]!.price
+  const bestAsk = asks[0]!.price
+  const mid = book.mid > 0 ? book.mid : (bestBid + bestAsk) / 2
+  const spreadPct = mid > 0 && bestAsk >= bestBid ? Number((((bestAsk - bestBid) / mid) * 100).toFixed(4)) : null
+  return {
+    asks,
+    bids,
+    mid,
+    spreadPct,
+    stale: false,
+    symbol,
+    trades: [...trades].sort((a, b) => b.at - a.at).slice(0, 15),
+    updatedAt: new Date(book.at).toISOString(),
+  }
 }

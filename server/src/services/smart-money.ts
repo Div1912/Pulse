@@ -319,6 +319,11 @@ export async function getWalletProfile(address: string): Promise<WalletProfile> 
   }
 }
 
+/** Cached set of ranked smart wallet addresses for O(1) trade-feed badges (zero extra API calls). */
+export function smartWalletAddressesNow(): Set<string> {
+  return new Set((cache?.value.wallets ?? []).map((w) => w.address))
+}
+
 export interface FollowedBuy {
   wallet: string
   walletLabel: string | null

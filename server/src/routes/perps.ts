@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import type {
   ChartResponse,
   PerpAccountResponse,
+  PerpBookResponse,
   PerpMarketsResponse,
   PerpMarketView,
   PerpOpenQuote,
@@ -17,7 +18,14 @@ import type {
 } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { lossLimitReached } from '../rules/loss-limit'
-import { entryDrifted, parseRiskRequest, sizeRiskOrder, type RiskRequest } from '../rules/perp-risk'
+import {
+  entryDrifted,
+  estimateFundingHoldCost,
+  formatPerpBook,
+  parseRiskRequest,
+  sizeRiskOrder,
+  type RiskRequest,
+} from '../rules/perp-risk'
 import { bookOf } from '../services/practice-store'
 import { advisePerps, scorePerpShadow, type PerpShadowRecord } from '../rules/perp-shadow'
 import {
@@ -58,6 +66,7 @@ import {
   perpMarket,
   perpMarkets,
   PhoenixInputError,
+  printsBetween,
   sendRegister,
   traderState,
   type PerpMarket,
@@ -172,6 +181,30 @@ perps.get('/perps/candles', async (c) => {
   }
 })
 
+/** T6: Live L2 order book + recent prints for a Phoenix perp market (1s cache). */
+const perpBookCache = new Map<string, { at: number; value: PerpBookResponse }>()
+
+perps.get('/perps/book/:symbol', async (c) => {
+  const symbol = c.req.param('symbol').trim()
+  const key = symbol.toLowerCase()
+  const hit = perpBookCache.get(key)
+  if (hit && Date.now() - hit.at < 1_000) return c.json(hit.value)
+  try {
+    const market = await perpMarket(symbol)
+    if (!market) return fail(c, 404, 'unknown_market', 'Unknown Phoenix market.')
+    const now = Date.now()
+    const [book, fills] = await Promise.all([
+      bookNow(market).catch(() => null),
+      printsBetween(market.symbol, now - 30 * 60_000, now).catch(() => ({ complete: false, prints: [] })),
+    ])
+    const value = formatPerpBook(market.symbol, book, fills.prints, now)
+    perpBookCache.set(key, { at: now, value })
+    return c.json(value)
+  } catch (error) {
+    return phoenixDown(c, error)
+  }
+})
+
 perps.get('/perps/markets', async (c) => {
   try {
     const markets = await perpMarkets()
@@ -203,7 +236,16 @@ export async function accountFor(wallet: string, mode: PerpMode): Promise<PerpAc
     positions: a.positions.map(({ baseLots: _lots, ...p }) => {
       const m = markets.find((x) => x.symbol.toLowerCase() === p.symbol.toLowerCase())
       const f = m ? fundingAlert(mode, p, m.fundingPerInterval, m.fundingIntervalHours, m.markPrice) : null
-      return { ...p, funding: f }
+      const notional = Math.abs(p.size) * (p.markPrice ?? m?.markPrice ?? p.entryPrice)
+      const fundingEstimate = m
+        ? estimateFundingHoldCost({
+            fundingIntervalHours: m.fundingIntervalHours,
+            fundingPerInterval: m.fundingPerInterval,
+            notionalUsd: notional,
+            side: p.side,
+          })
+        : null
+      return { ...p, funding: f, fundingEstimate }
     }),
     prefs: prefsView(wallet),
     registered: a.registered,

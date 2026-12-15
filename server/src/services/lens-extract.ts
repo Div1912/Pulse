@@ -1,6 +1,6 @@
 import { env } from '../env'
 import type { EntrySpec, SetupDraft, SetupSide } from '../rules/lens'
-import { extractSourceTag, parseSignalText } from '../rules/lens-parse'
+import { extractSignalTimestamp, extractSourceTag, parseSignalText } from '../rules/lens-parse'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
@@ -99,7 +99,7 @@ function sanitizeModelDraft(raw: unknown, fallbackText?: string): { draft: Setup
       parseConfidence: present === 3 ? 'high' : present === 2 ? 'medium' : 'low',
       ...(fallbackText ? { rawText: fallbackText } : {}),
       side,
-      signalTimestampMs: null,
+      signalTimestampMs: fallbackText ? extractSignalTimestamp(fallbackText) : null,
       sourceTag,
       stopLoss,
       symbolOrMint,

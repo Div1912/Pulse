@@ -149,6 +149,9 @@ export interface TokenInfoResponse {
       name?: string
       symbol?: string
       image_url?: string | null
+      websites?: string[] | null
+      twitter_handle?: string | null
+      telegram_handle?: string | null
       gt_score: number | null
       holders: { count: number | null; distribution_percentage: { top_10: string | null } | null } | null
       mint_authority: string | null

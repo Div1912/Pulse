@@ -1,13 +1,15 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Compass, Search, TrendingDown, TrendingUp, X } from 'lucide-react-native'
+import { Compass, Search, SlidersHorizontal, TrendingDown, TrendingUp, X } from 'lucide-react-native'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
+import { $screenerFilter, applyClientScreener, isScreenerActive } from '@/features/feed/screener-store'
+import { ScreenerSheet } from '@/features/feed/ui/screener-sheet'
 import { useWatchlist } from '@/features/feed/watchlist-store'
 import {
   addRecentSearch,
@@ -101,6 +103,9 @@ export function FeedFeatureMarkets() {
   const setTab = (next: FeedTab) => setChoice((c) => ({ ...c, tab: next }))
   const [query, setQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
+  const [screenerOpen, setScreenerOpen] = useState(false)
+  const screener = useStore($screenerFilter)
+  const screenerActive = isScreenerActive(screener)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const feed = useFeed(tab)
   const watchlist = useWatchlist(tab === 'watchlist')
@@ -128,10 +133,10 @@ export function FeedFeatureMarkets() {
     [openToken, watchlist.mints, watchlist.toggle],
   )
 
-  const cards = useMemo(
-    () => (searching ? search.cards : tab === 'watchlist' ? watchlist.cards : (feed.data?.cards ?? [])),
-    [feed.data?.cards, search.cards, searching, tab, watchlist.cards],
-  )
+  const cards = useMemo(() => {
+    const base = searching ? search.cards : tab === 'watchlist' ? watchlist.cards : (feed.data?.cards ?? [])
+    return searching ? base : applyClientScreener(base, screener)
+  }, [feed.data?.cards, screener, search.cards, searching, tab, watchlist.cards])
 
   const movers = useMemo(() => {
     if (searching || cards.length < 3) return null
@@ -266,6 +271,16 @@ export function FeedFeatureMarkets() {
               <FeedTabs onChange={setTab} value={tab} />
             </View>
             <GlassIconButton
+              accessibilityLabel="Screener filters"
+              icon={<SlidersHorizontal color={screenerActive ? colors.accent : colors.text} size={18} />}
+              onPress={() => setScreenerOpen(true)}
+              size={40}
+              style={{
+                backgroundColor: screenerActive ? colors.accentTint : 'rgba(13,15,19,0.78)',
+                borderColor: screenerActive ? colors.accent : 'rgba(255,255,255,0.12)',
+              }}
+            />
+            <GlassIconButton
               accessibilityLabel="Explore all markets"
               icon={<Compass color={colors.text} size={19} />}
               onPress={() => router.push(ROUTES.explore)}
@@ -370,6 +385,7 @@ export function FeedFeatureMarkets() {
           </PulseRefresh>
         )}
       </View>
+      <ScreenerSheet current={screener} onClose={() => setScreenerOpen(false)} visible={screenerOpen} />
     </Screen>
   )
 }

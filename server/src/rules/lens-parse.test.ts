@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractSourceTag, parseSignalText } from './lens-parse'
+import { extractSignalTimestamp, extractSourceTag, parseSignalText } from './lens-parse'
 
 describe('parseSignalText', () => {
   it('parses the multi-line reference SOL LONG message cleanly', () => {
@@ -99,5 +99,15 @@ https://x.com/sol_chartist/status/189999999`
   it('extracts Telegram and forwarded source tags', () => {
     expect(extractSourceTag('Check https://t.me/solana_alpha_vip/442')).toBe('t.me/solana_alpha_vip')
     expect(extractSourceTag('Forwarded from Whale Sniper Desk\nSOL LONG')).toBe('Whale Sniper Desk')
+  })
+
+  it('L3: extracts relative and ISO signal timestamps, and returns null when absent', () => {
+    const now = 1_700_000_000_000
+    expect(extractSignalTimestamp('SOL LONG Entry 100 TP 110 SL 95 (posted 20 min ago)', now)).toBe(now - 20 * 60_000)
+    expect(extractSignalTimestamp('2h ago · ETH SHORT Entry 3500', now)).toBe(now - 2 * 3_600_000)
+    expect(extractSignalTimestamp('2023-11-14T22:00:00Z SOL LONG', now)).toBe(Date.parse('2023-11-14T22:00:00Z'))
+    expect(extractSignalTimestamp('SOL LONG Entry 100 TP 110 SL 95', now)).toBeNull()
+    const { draft } = parseSignalText('SOL LONG Entry 100 TP 110 SL 95 · posted 15 min ago', now)
+    expect(draft?.signalTimestampMs).toBe(now - 15 * 60_000)
   })
 })

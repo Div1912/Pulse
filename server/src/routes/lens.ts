@@ -2,8 +2,10 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 
 import type {
+  LensApproveResponse,
   LensDecision,
   LensDraftView,
+  LensEntryWatch,
   LensEvaluateResponse,
   LensJournalEntry,
   LensJournalResponse,
@@ -22,6 +24,8 @@ import {
   type RiskSizePlan,
   sizeForRisk,
 } from '../rules/lens'
+import { buildPlanV2, compareApprovalSnapshot, computePositionPlan, runPlanCheck } from '../rules/lens-check'
+import { estimateFundingHoldCost } from '../rules/perp-risk'
 import { baseSymbol } from '../rules/logos'
 import { realizedToday } from '../rules/loss-limit'
 import { pickMainPool } from '../rules/main-pool'
@@ -33,10 +37,13 @@ import type { SpotCostRates } from '../rules/lens-costs'
 import { quoteSpotCosts } from '../services/lens-costs'
 import { extractSetup, LensExtractError } from '../services/lens-extract'
 import {
+  addEntryWatch,
   addJournalEntry,
   buildCallerScorecards,
+  deleteEntryWatch,
   findShareSnapshot,
   journalOf,
+  listEntryWatches,
   saveShareSnapshot,
   updateJournalEntry,
 } from '../services/lens-store'
@@ -364,33 +371,50 @@ async function runEvaluation(
       ? `${smartHolders} ranked smart ${smartHolders === 1 ? 'wallet holds' : 'wallets hold'} ${resolved.symbol}`
       : null
 
+  const fundingEstimate =
+    activeVenue === 'perp' && resolved.perp && marketSizing.notionalUsd
+      ? estimateFundingHoldCost({
+          fundingIntervalHours: resolved.perp.fundingIntervalHours,
+          fundingPerInterval: resolved.perp.fundingPerInterval,
+          notionalUsd: marketSizing.notionalUsd,
+          side: draft.side,
+        })
+      : null
+
+  const baseValue = {
+    asset: {
+      activeVenue,
+      availableVenues,
+      imageUrl: resolved.imageUrl,
+      mint: resolved.mint,
+      name: resolved.name,
+      perpSymbol: resolved.perp?.symbol ?? null,
+      priceUsd,
+      symbol: resolved.symbol,
+      updatedAt,
+    },
+    draft,
+    fundingEstimate,
+    lifecycle,
+    limitSizing,
+    marketSizing,
+    math,
+    onChain: {
+      estimatedExitSlippagePct,
+      liquidityUsd: liqUsd,
+      safetyLabel: resolved.spot?.safetyLabel ?? null,
+      safetyReason: resolved.spot?.safetyReason ?? null,
+      smartHolders,
+      smartMoneyNote,
+    },
+  }
+
   return {
     ok: true,
     value: {
-      asset: {
-        activeVenue,
-        availableVenues,
-        imageUrl: resolved.imageUrl,
-        mint: resolved.mint,
-        name: resolved.name,
-        perpSymbol: resolved.perp?.symbol ?? null,
-        priceUsd,
-        symbol: resolved.symbol,
-        updatedAt,
-      },
-      draft,
-      lifecycle,
-      limitSizing,
-      marketSizing,
-      math,
-      onChain: {
-        estimatedExitSlippagePct,
-        liquidityUsd: liqUsd,
-        safetyLabel: resolved.spot?.safetyLabel ?? null,
-        safetyReason: resolved.spot?.safetyReason ?? null,
-        smartHolders,
-        smartMoneyNote,
-      },
+      ...baseValue,
+      plan: buildPlanV2(baseValue, riskBudgetUsd, nowMs),
+      planCheck: runPlanCheck({ ev: baseValue, fundingEstimate, nowMs }),
     },
   }
 }
@@ -703,4 +727,139 @@ lens.get('/lens/share/:id', async (c) => {
     evaluation: res.value,
     snapshot,
   } satisfies LensShareDetailResponse)
+})
+
+/** L4: Watch entry — notify once when live price enters the setup entry band and the plan still passes. */
+lens.get('/lens/watch-entry', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to view your watched entries.')
+  return c.json({ watches: listEntryWatches(wallet) })
+})
+
+lens.post('/lens/watch-entry', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to watch an entry zone.')
+  const body = (await c.req.json().catch(() => null)) as {
+    draft?: unknown
+    riskBudgetUsd?: unknown
+    venue?: unknown
+  } | null
+  const draft = parseDraftBody(body?.draft)
+  if (!draft) return fail(c, 400, 'bad_draft', 'Provide a valid setup to watch.')
+  const riskBudgetUsd =
+    typeof body?.riskBudgetUsd === 'number' && Number.isFinite(body.riskBudgetUsd) && body.riskBudgetUsd > 0
+      ? Math.min(body.riskBudgetUsd, 1_000)
+      : 10
+  const venuePref: 'auto' | LensVenue = body?.venue === 'perp' || body?.venue === 'spot' ? body.venue : 'auto'
+  const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+  const ev = res.value
+  const band = ev.math.entryBand
+  if (!band) return fail(c, 422, 'no_entry_band', 'Add an entry price or range before watching entry.')
+  const now = Date.now()
+  const watch: LensEntryWatch = {
+    active: true,
+    createdAt: now,
+    draft: ev.draft,
+    entryHigh: band[1],
+    entryLow: band[0],
+    expiresAt: now + 48 * 3_600_000,
+    firedAt: null,
+    id: randomUUID(),
+    mint: ev.asset.mint,
+    perpSymbol: ev.asset.perpSymbol,
+    riskBudgetUsd,
+    side: ev.draft.side,
+    symbol: ev.asset.symbol,
+    user: wallet,
+  }
+  addEntryWatch(wallet, watch)
+  return c.json({ watch }, 201)
+})
+
+lens.delete('/lens/watch-entry/:id', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  const ok = deleteEntryWatch(wallet, c.req.param('id'))
+  if (!ok) return fail(c, 404, 'not_found', 'Watched entry not found.')
+  return c.json({ ok: true })
+})
+
+/** L5: Fresh-quote approval gate — re-evaluates live price & Plan Check right before wallet approval. */
+lens.post('/lens/approve', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    draft?: unknown
+    maxDriftPct?: unknown
+    mode?: unknown
+    reviewedPriceUsd?: unknown
+    riskBudgetUsd?: unknown
+    venue?: unknown
+  } | null
+  const draft = parseDraftBody(body?.draft)
+  const reviewedPriceUsd =
+    typeof body?.reviewedPriceUsd === 'number' && Number.isFinite(body.reviewedPriceUsd) ? body.reviewedPriceUsd : 0
+  if (!draft || !(reviewedPriceUsd > 0)) {
+    return fail(c, 400, 'bad_request', 'Provide the draft and reviewed price.')
+  }
+  const riskBudgetUsd =
+    typeof body?.riskBudgetUsd === 'number' && Number.isFinite(body.riskBudgetUsd) && body.riskBudgetUsd > 0
+      ? Math.min(body.riskBudgetUsd, 1_000)
+      : 10
+  const venuePref: 'auto' | LensVenue = body?.venue === 'perp' || body?.venue === 'spot' ? body.venue : 'auto'
+  const mode = body?.mode === 'smart' || body?.mode === 'pro' ? body.mode : 'protect'
+  const maxDriftPct =
+    typeof body?.maxDriftPct === 'number' && Number.isFinite(body.maxDriftPct) && body.maxDriftPct > 0
+      ? Math.min(body.maxDriftPct, 10)
+      : 1.5
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet, mode)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+  const cmp = compareApprovalSnapshot(reviewedPriceUsd, res.value, maxDriftPct)
+  return c.json({
+    changes: cmp.changes,
+    driftExceeded: cmp.driftExceeded,
+    freshEvaluation: res.value,
+    ok: cmp.ok,
+  } satisfies LensApproveResponse)
+})
+
+/** L8: Lens my position — computes exact SL & TP for an already-held spot or perp position from a risk budget. */
+lens.post('/lens/position-plan', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    entryPriceUsd?: unknown
+    quantity?: unknown
+    riskBudgetUsd?: unknown
+    rrMultiple?: unknown
+    side?: unknown
+    symbolOrMint?: unknown
+    venue?: unknown
+  } | null
+  const symbolOrMint = typeof body?.symbolOrMint === 'string' ? body.symbolOrMint.trim() : ''
+  const side = body?.side === 'short' ? 'short' : 'long'
+  const entryPriceUsd = typeof body?.entryPriceUsd === 'number' ? body.entryPriceUsd : 0
+  const quantity = typeof body?.quantity === 'number' ? body.quantity : 0
+  const riskBudgetUsd = typeof body?.riskBudgetUsd === 'number' ? body.riskBudgetUsd : 10
+  const rrMultiple = typeof body?.rrMultiple === 'number' && body.rrMultiple > 0 ? Math.min(body.rrMultiple, 10) : 2
+  if (!symbolOrMint) return fail(c, 400, 'bad_request', 'Specify the token symbol or mint address.')
+
+  const computed = computePositionPlan({ entryPriceUsd, quantity, riskBudgetUsd, rrMultiple, side })
+  if (!computed.ok) return fail(c, 422, 'invalid_position', computed.reason)
+
+  const draft: SetupDraft = {
+    activeTargetIndex: 0,
+    callerLeverage: null,
+    entry: entryPriceUsd,
+    parseConfidence: 'high',
+    side,
+    signalTimestampMs: Date.now(),
+    sourceTag: 'My position',
+    stopLoss: computed.stopLoss,
+    symbolOrMint,
+    targets: [computed.takeProfit],
+  }
+  const venuePref: 'auto' | LensVenue = body?.venue === 'perp' || body?.venue === 'spot' ? body.venue : 'auto'
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet)
+  if (!res.ok) return fail(c, res.status, res.code, res.message)
+  return c.json({ computed, evaluation: res.value })
 })

@@ -42,6 +42,38 @@ export interface ChecklistItem {
   status: ChecklistStatus
 }
 
+export interface TokenLinks {
+  website: string | null
+  twitter: string | null
+  telegram: string | null
+  dexscreener: string
+  solscan: string
+}
+
+export interface TokenTradeRow {
+  txHash: string
+  side: 'buy' | 'sell'
+  volumeUsd: number | null
+  priceUsd: number | null
+  wallet: string
+  smart: boolean
+  at: number
+}
+
+export interface TokenTradesResponse {
+  mint: string
+  trades: TokenTradeRow[]
+  updatedAt: string
+}
+
+export interface ScreenerFilter {
+  minLiquidityUsd?: number | null
+  maxLiquidityUsd?: number | null
+  minChange1hPct?: number | null
+  safety?: 'all' | 'safe' | 'safe_risky'
+  sort?: 'default' | 'liquidity' | 'change1h' | 'score'
+}
+
 export interface TokenDetail {
   mint: string
   symbol: string
@@ -60,6 +92,7 @@ export interface TokenDetail {
   reason: string | null
   score: number | null
   checklist: ChecklistItem[]
+  links?: TokenLinks
   updatedAt: string
 }
 
@@ -809,6 +842,39 @@ export interface PerpPrefsView {
   budgets: number[]
 }
 
+export interface PerpFundingEstimate {
+  /** Signed USD for 8h hold: positive means you pay, negative means you receive (estimate). */
+  cost8hUsd: number
+  /** Signed USD for 24h hold (estimate). */
+  cost24hUsd: number
+  direction: 'pay' | 'receive' | 'flat'
+  /** Projected 24h funding rate in percent (e.g. 0.03 = 0.03%/day). */
+  rate24hPct: number
+}
+
+export interface PerpBookLevel {
+  price: number
+  size: number
+  cumSize: number
+}
+
+export interface PerpRecentTrade {
+  at: number
+  price: number
+  size: number
+}
+
+export interface PerpBookResponse {
+  symbol: string
+  mid: number | null
+  spreadPct: number | null
+  bids: PerpBookLevel[]
+  asks: PerpBookLevel[]
+  trades: PerpRecentTrade[]
+  updatedAt: string
+  stale: boolean
+}
+
 export interface PerpPositionView {
   symbol: string
   side: PerpSide
@@ -822,6 +888,7 @@ export interface PerpPositionView {
   subaccountIndex: number
   marginUsd: number | null
   funding: PerpFundingView | null
+  fundingEstimate?: PerpFundingEstimate | null
 }
 
 export interface PerpAccountResponse {
@@ -1271,6 +1338,85 @@ export interface LensSizeView {
   netRR: number | null
 }
 
+export interface LensPlanTarget {
+  price: number
+  splitPct: number
+}
+
+/** Canonical Trade Lens plan object v2 (L1). */
+export interface LensPlanV2 {
+  version: 2
+  instrument: string
+  mint: string | null
+  perpSymbol: string | null
+  venue: LensVenue
+  side: LensSide
+  entryType: 'market' | 'limit' | 'band'
+  entryBand: [number, number] | null
+  expiresAt: number
+  stopLoss: number | null
+  targets: LensPlanTarget[]
+  riskBudgetUsd: number
+  quantity: number | null
+  notionalUsd: number | null
+  leverage: number | null
+  signalTimestampMs: number | null
+}
+
+export type LensCheckStatus = 'pass' | 'warn' | 'fail'
+export type LensPlanGrade = 'A' | 'B' | 'C' | 'D'
+
+export interface LensCheckItem {
+  id:
+    | 'geometry'
+    | 'net_rr'
+    | 'drift'
+    | 'liquidity_vs_size'
+    | 'exit_slippage'
+    | 'stop_vs_liq'
+    | 'safety_label'
+    | 'smart_money'
+    | 'funding'
+    | 'freshness'
+  label: string
+  status: LensCheckStatus
+  valueText: string
+  detail: string
+}
+
+/** Pure rule-based Plan Check verdict (L2). Any `fail` blocks Trade now; AI never decides. */
+export interface LensPlanCheck {
+  grade: LensPlanGrade
+  checks: LensCheckItem[]
+  tradeNowBlocked: boolean
+  blockReason: string | null
+}
+
+/** Watch-entry subscription (L4): notifies once when price enters band and plan still passes. */
+export interface LensEntryWatch {
+  id: string
+  user: string
+  symbol: string
+  mint: string | null
+  perpSymbol: string | null
+  side: LensSide
+  entryLow: number
+  entryHigh: number
+  expiresAt: number
+  createdAt: number
+  firedAt: number | null
+  active: boolean
+  draft: LensDraftView
+  riskBudgetUsd: number
+}
+
+export interface LensApproveResponse {
+  ok: boolean
+  driftExceeded: boolean
+  changes: string[]
+  freshEvaluation: LensEvaluateResponse
+}
+
 export interface LensEvaluateResponse {
   draft: LensDraftView
   asset: LensAssetInfo
@@ -1296,6 +1442,9 @@ export interface LensEvaluateResponse {
   marketSizing: LensSizeView
   limitSizing: LensSizeView | null
   onChain: LensOnChainTruth
+  plan?: LensPlanV2
+  planCheck?: LensPlanCheck
+  fundingEstimate?: PerpFundingEstimate | null
 }
 
 export interface LensShadowLeg {
