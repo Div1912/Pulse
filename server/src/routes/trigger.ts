@@ -39,9 +39,28 @@ const pending = new Map<
   { at: number; amount: string; choice: ExitChoice; mint: string; priceUsd: number; symbol: string; user: string }
 >()
 
+/** Pending spot limit orders crafted via Jupiter Trigger V2 (`POST /trigger/limit/craft`). */
+const pendingLimits = new Map<
+  string,
+  {
+    amount: string
+    at: number
+    condition: 'above' | 'below'
+    expiryDays: number
+    inputMint: string
+    mint: string
+    outputMint: string
+    side: 'buy' | 'sell'
+    symbol: string
+    triggerPriceUsd: number
+    user: string
+  }
+>()
+
 function sweep() {
   const now = Date.now()
   for (const [id, p] of pending) if (now - p.at > PENDING_MS) pending.delete(id)
+  for (const [id, p] of pendingLimits) if (now - p.at > PENDING_MS) pendingLimits.delete(id)
 }
 
 const jupToken = (header: string | undefined) => (header && header.length > 20 ? header : null)
@@ -303,5 +322,128 @@ trigger.post('/trigger/orders/:mint/confirm-cancel', async (c) => {
     return c.json({ exits: exitsOf(user) } satisfies ExitsResponse)
   } catch (error) {
     return triggerFail(c, error, 'The withdrawal did not go through. Try cancelling again.')
+  }
+})
+
+/** Spot Limit Buy or Sell via Jupiter Trigger V2 single price order (T3). */
+trigger.post('/trigger/limit/craft', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const token = jupToken(c.req.header('x-jupiter-token'))
+  if (!token) return fail(c, 401, 'jupiter_session', 'Your Jupiter session expired. Please try again.')
+  const body = (await c.req.json().catch(() => null)) as {
+    amountUsd?: unknown
+    expiryDays?: unknown
+    mint?: unknown
+    side?: unknown
+    triggerPriceUsd?: unknown
+  } | null
+
+  const mint = typeof body?.mint === 'string' ? body.mint.trim() : ''
+  if (!MINT.test(mint) || mint === USDC_MINT) return fail(c, 400, 'bad_mint', 'Choose a valid Solana token.')
+  const side = body?.side === 'sell' ? 'sell' : body?.side === 'buy' ? 'buy' : null
+  if (!side) return fail(c, 400, 'bad_side', 'Choose buy or sell.')
+  const triggerPriceUsd = Number(body?.triggerPriceUsd)
+  const amountUsd = Number(body?.amountUsd)
+  if (!Number.isFinite(triggerPriceUsd) || triggerPriceUsd <= 0) {
+    return fail(c, 400, 'bad_price', 'Enter a positive limit price.')
+  }
+  if (!Number.isFinite(amountUsd) || amountUsd < MIN_ORDER_USD) {
+    return fail(c, 422, 'too_small', `Jupiter limit orders require at least $${MIN_ORDER_USD}.`)
+  }
+  const rawDays = Number(body?.expiryDays ?? 30)
+  const expiryDays = Number.isFinite(rawDays) && rawDays >= 1 ? Math.min(ORDER_DAYS, Math.round(rawDays)) : 30
+
+  try {
+    const { price, symbol } = await priceOf(mint)
+    if (price === null) return fail(c, 422, 'no_price', 'Could not read live price for this token.')
+
+    const inputMint = side === 'buy' ? USDC_MINT : mint
+    const outputMint = side === 'buy' ? mint : USDC_MINT
+    const condition: 'above' | 'below' = triggerPriceUsd < price ? 'below' : 'above'
+
+    const [held, decimals] = await Promise.all([tokenBalanceRaw(user, inputMint), mintDecimals(inputMint)])
+    const desiredRaw =
+      side === 'buy'
+        ? BigInt(Math.floor(amountUsd * 10 ** decimals))
+        : BigInt(Math.floor((amountUsd / price) * 10 ** decimals))
+    const amount = desiredRaw < held ? desiredRaw : held
+    if (amount <= 0n) {
+      return fail(c, 422, 'low_balance', `Not enough ${side === 'buy' ? 'USDC' : symbol} in this wallet.`)
+    }
+    const actualUsd = side === 'buy' ? Number(amount) / 10 ** decimals : (Number(amount) / 10 ** decimals) * price
+    if (actualUsd < MIN_ORDER_USD) {
+      return fail(
+        c,
+        422,
+        'too_small',
+        `Available balance is $${actualUsd.toFixed(2)}, below Jupiter's $${MIN_ORDER_USD} minimum.`,
+      )
+    }
+
+    sweep()
+    const res = await craftDeposit(token, {
+      amount: amount.toString(),
+      inputMint,
+      outputMint,
+      subType: 'single',
+      userAddress: user,
+    })
+    pendingLimits.set(res.requestId, {
+      amount: amount.toString(),
+      at: Date.now(),
+      condition,
+      expiryDays,
+      inputMint,
+      mint,
+      outputMint,
+      side,
+      symbol,
+      triggerPriceUsd,
+      user,
+    })
+    const summary =
+      side === 'buy'
+        ? `Limit buy $${actualUsd.toFixed(2)} of ${symbol} when price crosses ${condition} $${triggerPriceUsd.toPrecision(4)} (expires in ${expiryDays}d).`
+        : `Limit sell ~$${actualUsd.toFixed(2)} of ${symbol} when price crosses ${condition} $${triggerPriceUsd.toPrecision(4)} (expires in ${expiryDays}d).`
+    return c.json({ requestId: res.requestId, summary, transaction: res.transaction } satisfies TriggerCraft)
+  } catch (error) {
+    return triggerFail(c, error, 'Could not prepare the Jupiter limit order right now.')
+  }
+})
+
+trigger.post('/trigger/limit/create', async (c) => {
+  const user = await walletFromRequest(c.req.header('authorization'))
+  if (!user) return fail(c, 401, 'unauthorized', 'Please sign in again.')
+  const token = jupToken(c.req.header('x-jupiter-token'))
+  if (!token) return fail(c, 401, 'jupiter_session', 'Your Jupiter session expired. Please try again.')
+  const body = (await c.req.json().catch(() => null)) as { requestId?: unknown; signedTransaction?: unknown } | null
+  if (typeof body?.requestId !== 'string' || typeof body.signedTransaction !== 'string') {
+    return fail(c, 400, 'bad_request', 'Missing signed deposit.')
+  }
+  const p = pendingLimits.get(body.requestId)
+  if (!p || p.user !== user)
+    return fail(c, 410, 'expired', 'That limit order request expired. Please prepare it again.')
+  pendingLimits.delete(body.requestId)
+
+  try {
+    const order = await createPriceOrder(token, {
+      depositRequestId: body.requestId,
+      depositSignedTx: body.signedTransaction,
+      expiresAt: Date.now() + p.expiryDays * 24 * 60 * 60_000,
+      inputAmount: p.amount,
+      inputMint: p.inputMint,
+      order: {
+        condition: p.condition,
+        kind: 'limit',
+        triggerMint: p.mint,
+        triggerPriceUsd: p.triggerPriceUsd,
+      },
+      outputMint: p.outputMint,
+      userPubkey: user,
+    })
+    return c.json({ id: order.id, ok: true, txSignature: order.txSignature })
+  } catch (error) {
+    return triggerFail(c, error, 'Jupiter did not create the limit order.')
   }
 })

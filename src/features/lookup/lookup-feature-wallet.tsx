@@ -15,7 +15,7 @@ import {
   POPULAR_SOLANA_SEARCHES,
   readRecentSearches,
 } from '@/features/feed/util/elastic-search'
-import { $watched, unwatch, watch } from '@/features/lookup/watched-store'
+import { $watched, $watchedPrefs, setWatchedAlertPref, unwatch, watch } from '@/features/lookup/watched-store'
 import { PortfolioView } from '@/features/portfolio/portfolio-feature-view'
 import { looksLikeSolanaLink, resolveSolanaLink } from '@/shared/api/resolve-link'
 import type { FeedCard } from '@/shared/api/types'
@@ -48,6 +48,7 @@ export function LookupFeatureWallet() {
   const [walletError, setWalletError] = useState<string | null>(null)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const watched = useStore($watched)
+  const watchedPrefs = useStore($watchedPrefs)
 
   const topFeed = useFeed('top')
   const trimmed = query.trim()
@@ -481,6 +482,55 @@ export function LookupFeatureWallet() {
                   label={watched.includes(walletAddress) ? 'Stop watching' : 'Watch'}
                   onPress={() => (watched.includes(walletAddress) ? unwatch(walletAddress) : watch(walletAddress))}
                 />
+              </View>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 6, marginTop: 4 }}>
+                <Text style={[text.micro, { color: colors.textMuted }]}>Trade alerts:</Text>
+                {(
+                  [
+                    { enabled: false, label: 'Off', minUsd: 500 },
+                    { enabled: true, label: '>$500', minUsd: 500 },
+                    { enabled: true, label: '>$1k', minUsd: 1000 },
+                    { enabled: true, label: '>$5k', minUsd: 5000 },
+                  ] as const
+                ).map((opt) => {
+                  const pref = watchedPrefs[walletAddress]
+                  const active = opt.enabled
+                    ? Boolean(pref?.alertsEnabled && pref.minUsd === opt.minUsd)
+                    : !pref?.alertsEnabled
+                  return (
+                    <AppPressable
+                      accessibilityLabel={`Wallet alerts ${opt.label}`}
+                      key={opt.label}
+                      onPress={() =>
+                        void setWatchedAlertPref(walletAddress, {
+                          alertsEnabled: opt.enabled,
+                          minUsd: opt.minUsd,
+                          sides: 'both',
+                        })
+                      }
+                      style={{
+                        backgroundColor: active ? colors.accentTint : colors.surface,
+                        borderColor: active ? colors.accent : colors.hairline,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        paddingHorizontal: 9,
+                        paddingVertical: 4,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          text.micro,
+                          {
+                            color: active ? colors.accent : colors.textMuted,
+                            fontFamily: active ? fonts.semibold : fonts.medium,
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </AppPressable>
+                  )
+                })}
               </View>
               <PortfolioView address={walletAddress} readOnly />
             </View>

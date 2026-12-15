@@ -22,7 +22,7 @@ export interface FeedCard {
   context: string
   liquidityUsd: number | null
   poolAddress: string
-  /** SKR, the Seeker token, pinned at the top of Trending (plan Â§07 Seeker bonus). */
+  /** SKR, the Seeker token, pinned at the top of Trending (plan §07 Seeker bonus). */
   seeker: boolean
 }
 
@@ -86,7 +86,7 @@ export interface Holding {
   pnlUsd: number | null
 }
 
-/** All-time profit of a wallet on Solana, from CoinGecko wallet PnL (plan Â§06). */
+/** All-time profit of a wallet on Solana, from CoinGecko wallet PnL (plan §06). */
 export interface WalletPnl {
   realizedUsd: number
   unrealizedUsd: number
@@ -102,7 +102,7 @@ export interface Position {
   soldUsd: number
   /** Current value of what is still held (0 once fully sold). */
   valueUsd: number
-  /** value + sold âˆ’ invested. */
+  /** value + sold − invested. */
   pnlUsd: number
   pnlPct: number | null
   /** Average price paid per token over all buys. */
@@ -160,7 +160,7 @@ export interface SwapOrder {
   feePct: number | null
   /** Ms epoch after which the quote should be re-requested. */
   quoteExpiresAt: number
-  /** Sells: the extra priority fee in SOL so the sell lands in a crash (plan Â§07), shown before signing; else null. */
+  /** Sells: the extra priority fee in SOL so the sell lands in a crash (plan §07), shown before signing; else null. */
   priorityFeeSol: number | null
 }
 
@@ -247,7 +247,7 @@ export interface HeldToken {
   label: SafetyLabel
 }
 
-/** A recent buy by one of the ranked smart wallets, with the late meter (PRODUCT Â§7.3). */
+/** A recent buy by one of the ranked smart wallets, with the late meter (PRODUCT §7.3). */
 export interface SmartBuy {
   wallet: string
   walletLabel: string | null
@@ -261,9 +261,9 @@ export interface SmartBuy {
   /** The wallet's average buy price in the last 24 h, and the price now. */
   entryPriceUsd: number
   nowPriceUsd: number
-  /** (now âˆ’ entry) Ã· entry, in percent. Positive = you would pay more than they did. */
+  /** (now − entry) ÷ entry, in percent. Positive = you would pay more than they did. */
   latePct: number
-  /** How much of what this wallet bought in the last 24 h it has already sold (0â€“100). Over 50 shows a warning. */
+  /** How much of what this wallet bought in the last 24 h it has already sold (0–100). Over 50 shows a warning. */
   soldPct: number
 }
 
@@ -274,7 +274,7 @@ export interface SmartMoneyResponse {
   recentBuys: SmartBuy[]
   /** How many tokens the ranking was built from. */
   tokensChecked: number
-  /** This week's best Pulse predictors (plan Â§04 #7), so traders can follow them too. */
+  /** This week's best Pulse predictors (plan §04 #7), so traders can follow them too. */
   topPredictors: PredictLeaderboardEntry[]
   updatedAt: string
 }
@@ -462,6 +462,87 @@ export interface ResolveLinkResponse {
   poolAddress: string | null
 }
 
+/** Unified open order across Jupiter Trigger V2, Pulse exit alerts, and Phoenix perps (T4 + C2). */
+export interface OrderRow {
+  id: string
+  venue: 'jupiter' | 'pulse_alert' | 'phoenix'
+  kind: 'limit_buy' | 'limit_sell' | 'tp_sl' | 'trailing' | 'perp_limit'
+  symbol: string
+  mint: string | null
+  side: 'buy' | 'sell'
+  triggerPriceUsd: number | null
+  tpPriceUsd: number | null
+  slPriceUsd: number | null
+  sizeUsd: number | null
+  expiresAt: string | null
+  createdAt: string
+  source: 'pulse' | 'external'
+  cancellable: boolean
+  orderId: string | null
+}
+
+export interface OrdersResponse {
+  orders: OrderRow[]
+}
+
+export type LensInboxStatus = 'new' | 'watching' | 'traded' | 'skipped' | 'expired'
+
+export interface LensInboxItem {
+  id: string
+  createdAt: number
+  rawText: string
+  mint: string | null
+  symbol: string | null
+  source: 'desktop_link' | 'share' | 'paste'
+  status: LensInboxStatus
+}
+
+export interface LensInboxResponse {
+  items: LensInboxItem[]
+}
+
+export interface PulseLinkPairResponse {
+  code: string
+  token: string
+  url: string
+  expiresAt: number
+}
+
+export interface WatchedWalletPref {
+  address: string
+  alertsEnabled: boolean
+  minUsd: number
+  sides: 'both' | 'buy' | 'sell'
+}
+
+export interface WatchedWalletsResponse {
+  wallets: string[]
+  prefs?: WatchedWalletPref[]
+}
+
+/** Account-synced trading settings with per-key last-write-wins timestamps (C3). */
+export interface SyncedSettingEntry<T = unknown> {
+  value: T
+  updatedAt: number
+}
+
+export interface SyncedSettingsPayload {
+  buyPresets?: SyncedSettingEntry<number[]>
+  tradeSettings?: SyncedSettingEntry<{
+    mevProtection: boolean
+    priorityLevel: 'low' | 'normal' | 'high'
+    slippageBps: number
+    slippageMode: 'auto' | 'custom'
+  }>
+  screenerFilter?: SyncedSettingEntry<Record<string, unknown>>
+  lensRiskBudgetUsd?: SyncedSettingEntry<number>
+}
+
+export interface SyncedSettingsResponse {
+  version: number
+  settings: SyncedSettingsPayload
+}
+
 /** One trade by the wallet in a token Pulse is tracking (CoinGecko keeps the last 24 h). */
 export interface WalletTrade {
   mint: string
@@ -471,9 +552,9 @@ export interface WalletTrade {
   kind: 'buy' | 'sell'
   amountUsd: number
   at: string
-  /** Buys only, see the late meter (PRODUCT Â§7.3). Null when it cannot be worked out. */
+  /** Buys only, see the late meter (PRODUCT §7.3). Null when it cannot be worked out. */
   latePct: number | null
-  /** Buys only: share of what it bought that it has sold since, 0â€“100. */
+  /** Buys only: share of what it bought that it has sold since, 0–100. */
   soldPct: number | null
 }
 
@@ -504,7 +585,7 @@ export interface PredictLeaderboardEntry {
   wallet: string
   /** `.skr` name or CoinGecko label when known. */
   label: string | null
-  /** Points earned this week (Monday 00:00 â€“ Sunday 23:59 IST). */
+  /** Points earned this week (Monday 00:00 – Sunday 23:59 IST). */
   points: number
   /** Percent right over all settled calls this week; null with fewer than 10. */
   accuracyPct: number | null
@@ -614,7 +695,7 @@ export interface HistoryItem {
   title: string
   /** Secondary line with counterparty, market name, or decoded on-chain summary. */
   subtitle?: string | null
-  /** Formatted token delta when known, e.g. "+0.25 SOL", "âˆ’10 Test USDC". */
+  /** Formatted token delta when known, e.g. "+0.25 SOL", "−10 Test USDC". */
   tokenAmount?: string | null
   /** USD worth at the time, when Pulse knows it. */
   usd: number | null
@@ -934,7 +1015,7 @@ export interface PerpShadowResponse {
   reason: string | null
 }
 
-/** One YES/NO market inside a global event (prices are dollars per contract, 0â€“1; a contract pays $1 if right). */
+/** One YES/NO market inside a global event (prices are dollars per contract, 0–1; a contract pays $1 if right). */
 export interface GlobalMarket {
   id: string
   title: string
@@ -1016,7 +1097,7 @@ export interface PulseOutcomeView {
   index: number
   label: string
   totalUsd: number
-  /** Share of the pool on this outcome (0â€“1). */
+  /** Share of the pool on this outcome (0–1). */
   share: number
   /** What $1 on this outcome pays back if it wins, at the current pool (after the fee). Null when empty. */
   payoutPerDollar: number | null
@@ -1048,7 +1129,7 @@ export interface PulsePositionView {
   outcome: number
   outcomeLabel: string
   stakeUsd: number
-  /** won â†’ claimable payout; refund â†’ stake back; lost â†’ 0; open â†’ payout if it wins at the current pool. */
+  /** won → claimable payout; refund → stake back; lost → 0; open → payout if it wins at the current pool. */
   state: 'open' | 'won' | 'lost' | 'refund' | 'paid'
   amountUsd: number
 }

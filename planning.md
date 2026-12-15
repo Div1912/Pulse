@@ -228,14 +228,14 @@ the result; "audited" never appears until Q-3 is answered.
 four ad-hoc strings.
 **Done when:** snapshot/unit test of the mapper; manual check of the four receipts.
 
-### 0.8 Claims audit — ✅
+### 0.8 Claims audit — 🧪
 
 **What:** every user-facing claim is true today ("price alerts", "atomic", "guarded", "gasless", "audited").
 **How:** `grep -rniE "price alert|atomic|guarded|gasless|audited|guaranteed" README.md src docs` → fix or remove each hit;
 price-alert copy stays only after M1 ships.
 **Done when:** grep list reviewed in the commit message; no unverified claim left.
 
-### 0.9 Tests for Phase 0 — ✅
+### 0.9 Tests for Phase 0 — 🧪
 
 Covered by the "Done when" lines above; one test file per task; CI green.
 
@@ -278,7 +278,7 @@ disables); route tests; phone recording of the gate. 0.8 then re-enables the cop
 `token-feature-detail.tsx` header and `feed-ui-row.tsx`; tab added in `feed-ui-tabs.tsx` using `multiTokens` for prices.
 **Done when:** store tests (add/remove/merge); tab shows live prices; survives restart.
 
-### M3 Watched-wallet alerts — ⬜ (F6)
+### M3 Watched-wallet alerts — 🧪 (F6)
 
 **What:** notify when a watched/followed wallet buys or sells above a size.
 **How:** reuse `incoming-watcher.ts` / `followedTick` in `alert-engine.ts`; add per-wallet `minUsd` and `sides`; app
@@ -293,7 +293,7 @@ wallets.
 **Gate:** a limit buy fills at the exact price or can be cancelled; presets and slippage settings survive restart; every
 order appears in one Orders view.
 
-### T1 Buy presets — ⬜ (F3)
+### T1 Buy presets — 🧪 (F3)
 
 **What:** 3–4 editable amount buttons (e.g. $10 / $25 / $50 / $100) on the token page and trade screen. Still one review
 screen before the wallet.
@@ -302,7 +302,7 @@ screen before the wallet.
 long-press.
 **Done when:** unit test for the store (defaults, edit, limits); amounts respect balance and daily loss limit.
 
-### T2 Trade settings — ⬜ (F3)
+### T2 Trade settings — 🧪 (F3)
 
 **What:** slippage (auto / custom with a warning above 3 %), priority-fee level (low/normal/high), MEV protection where
 the route supports it; shown on every review.
@@ -311,7 +311,7 @@ the route supports it; shown on every review.
 shows the final numbers.
 **Done when:** `swap.test.ts` cases (custom slippage applied, > cap rejected); review screen shows values.
 
-### T3 Limit buy / sell — ⬜ (F3, F5) _depends on Q-1_
+### T3 Limit buy / sell — 🧪 (F3, F5) _depends on Q-1_
 
 **What:** buy or sell at an exact price using Jupiter Trigger V2 single price orders; expiry; cancel; exits attach to
 the filled amount.
@@ -326,7 +326,7 @@ the filled amount.
    **Done when:** server tests with mocked Jupiter; phone test with a tiny real order created and cancelled (🧪 → ✅ only
    after that).
 
-### T4 Orders hub — ⬜ (F3, F7)
+### T4 Orders hub — 🧪 (F3, F7)
 
 **What:** one screen listing spot limits, spot exits (OCO / trailing), Phoenix orders — venue, exact levels, expiry,
 cancel.
@@ -405,7 +405,7 @@ allow-list check. Hide missing links (no dead buttons).
 
 **Gate (phone recording):** F1 in under 2 minutes; a CA sent from a desktop browser arrives on the phone and opens.
 
-### C4 "I already trade on desktop" onboarding — ⬜ (F1)
+### C4 "I already trade on desktop" onboarding — 🧪 (F1)
 
 **What:** first-run choice → same wallet (restore/connect) or paste an address → summary of holdings, Phoenix positions
 and open orders → "alert me on these".
@@ -413,28 +413,28 @@ and open orders → "alert me on these".
 summary; ends by enabling alerts (`use-push-sync.ts`).
 **Done when:** flow works with a watch-only address (no signing); recorded.
 
-### C1 Synced watch-only wallets — ⬜
+### C1 Synced watch-only wallets — 🧪
 
 **What:** watched wallets move to the account, more than 10, alerts allowed.
 **How:** `server/src/services/watched-wallet-store.ts` + `routes/watch.ts` additions (`GET/PUT /watched`, max 50);
 `src/features/lookup/watched-store.ts` becomes local cache + sync (union merge).
 **Done when:** merge tests; a second device sees the list.
 
-### C3 Synced settings — ⬜
+### C3 Synced settings — 🧪
 
 **What:** presets (T1), slippage (T2), watchlist (M2), screener filters (R1), Lens risk budget follow the account.
 **How:** `server/src/services/settings-store.ts` (`GET/PUT /settings`, versioned JSON, last-write-wins per key);
 app `src/shared/settings-sync.ts`; local fallback when signed out.
 **Done when:** conflict test; change on one device appears on the other.
 
-### C6 Lens Inbox — ⬜ (F4, F5)
+### C6 Lens Inbox — 🧪 (F4, F5)
 
 **What:** list of everything received (share, paste, Pulse Link) with states new / watching / traded / skipped / expired.
 **How:** `server/src/services/inbox-store.ts` + `routes/inbox.ts`; app `src/app/lens/inbox.tsx`; push `data.route
 = /lens?inbox=<id>`; item → evaluate → plan (Phase L).
 **Done when:** tests for state changes + expiry (48 h); push opens the item.
 
-### C5 Pulse Link (desktop → phone) — ⬜ (F4)
+### C5 Pulse Link (desktop → phone) — 🧪 (F4)
 
 **What:** a small page on the Pulse server: phone shows a pairing code/QR; on desktop paste a CA / link / call → lands
 in the Lens Inbox with a push.
@@ -443,7 +443,7 @@ token accepts text, rate-limited, scope = "send to inbox" only; `GET /l/<code>` 
 the app; no wallet data on that page.
 **Done when:** tests (expiry, revoke, rate limit, wrong token); real desktop → phone recording.
 
-### C2 Show orders made elsewhere — ⬜ _depends on Q-4_
+### C2 Show orders made elsewhere — 🧪 _depends on Q-4_
 
 **What:** jup.ag trigger orders and Phoenix web orders for the same wallet appear labelled "made elsewhere".
 **How:** verify what `activeOrders`/Phoenix reads return for orders not created via Pulse; if yes, T4 merges them with a
@@ -578,14 +578,18 @@ Perps: several reduce-only exits if Phoenix supports it; spot: extra targets bec
 
 ## I. Progress log
 
-| Date        | Change                                                                                                                                                                                                                                                                                                                  | Evidence                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 15 Dec 2026 | **R2 Candle chart with levels** (🧪): `src/shared/indicators.ts` (MA/EMA/VWAP + tests), SVG candlestick + volume chart in `token-ui-chart.tsx` with `Candles                                                                                                                                                            | Line` toggle, ENTRY/TP/SL/ALERT horizontal level lines, and long-press at price to create a price alert. | `indicators.test.ts` |
-| 15 Dec 2026 | **R5 Link & CA intake** (🧪): `rules/link-parse.ts` (21 URL tests covering DexScreener, Birdeye, pump.fun, jup.ag, Solscan, GeckoTerminal, GMGN, Axiom, Photon, BullX, Raydium, X), `POST /resolve` endpoint, and Global Search auto-resolver card.                                                                     | `link-parse.test.ts`                                                                                     |
-| 15 Dec 2026 | **M2 Token watchlist** (🧪): `watchlist-store.ts` + `routes/watchlist.ts` (`GET/PUT /watchlist`, `/watchlist/cards`), MMKV + union-merge client sync, Star buttons on token header & market rows, and live `Watchlist` tab in Markets.                                                                                  | `watchlist.test.ts`                                                                                      |
-| 15 Dec 2026 | **M1 Price alerts** (🧪): `rules/price-alerts.ts`, `price-alert-store.ts`, `routes/price-alerts.ts` (`GET/POST/PATCH/DELETE /alerts/price`), hooked into `alert-engine.ts` live `onTick` + 60s poll + FCM push, token header bell + `PriceAlertSheet`, and Alerts screen section.                                       | `price-alerts.test.ts`                                                                                   |
-| 15 Dec 2026 | **0.6–0.9 Versus guard RPC check, shared `ReceiptStateBanner`, claims audit** (🧪/✅): `isGuardDeployed` now checks `executable && BPF_LOADER_OWNERS` (60s cache + 4 RPC unit tests), added `ReceiptStateBanner` + `presentReceiptState`, verified 0 false `gasless/audited/guaranteed` claims in `src/` & `README.md`. | `versus-live.test.ts`                                                                                    |
-| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks.                               | `routes/lens.test.ts`                                                                                    |
-| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.                                        | `lens.test.ts`                                                                                           |
-| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                                                          | `trigger.test.ts`                                                                                        |
-| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                                              | this file                                                                                                |
+| Date        | Change                                                                                                                                                                                                                                                                                                                                                                                                        | Evidence                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 15 Dec 2026 | **M3 Watched-wallet alerts & C3 Account-synced settings** (🧪): pure `evaluateWatchedWalletTrade` rule + per-wallet `minUsd`/`sides` alerts wired into `alert-engine.ts` `onTrade` + `PUT /watched/:address/alerts` + alert pills in wallet lookup; per-key LWW `settings-store.ts` + `GET/PUT /settings` + client `settings-sync.ts`. Also updated 0.8/0.9 markers to 🧪 pending phone/mainnet verification. | `watched-wallet-alerts.test.ts`, `settings-store.test.ts`                                                |
+| 15 Dec 2026 | **C1, C4, C5 & C6 Desktop Continuity + Pulse Link + Lens Inbox** (🧪): synced watch-only wallets (`GET/PUT /watched`, max 50), `"I already trade on desktop"` onboarding screen (`/(onboarding)/desktop`), Pulse Link desktop-to-phone handoff page (`/l/<code>`, 10m TTL, rate-limited, revocable) + FCM push, and `/lens/inbox` screen.                                                                     | `link.test.ts`                                                                                           |
+| 15 Dec 2026 | **T3, T4 & C2 Spot Limit Orders + Unified Orders Hub** (🧪): extended Jupiter Trigger V2 for single price limit buy/sell (`/trigger/limit/craft` + `/create`), added `LimitOrderSheet` on Token screen, built unified `GET /orders` merging Pulse exits + external Jupiter orders (`Made elsewhere`) + Phoenix perp orders, and added `/orders` hub screen.                                                   | `orders.test.ts`                                                                                         |
+| 15 Dec 2026 | **T1 & T2 Buy presets + Trade settings** (🧪): persisted editable buy presets (`buy-presets.ts`, long-press edit), `TradeSettingsSheet` (auto/custom slippage + >3% warn + priority + MEV), and server-side `validateTradeSettings` in `/swap/token-order`.                                                                                                                                                   | `trade-settings.test.ts`                                                                                 |
+| 15 Dec 2026 | **R2 Candle chart with levels** (🧪): `src/shared/indicators.ts` (MA/EMA/VWAP + tests), SVG candlestick + volume chart in `token-ui-chart.tsx` with `Candles                                                                                                                                                                                                                                                  | Line` toggle, ENTRY/TP/SL/ALERT horizontal level lines, and long-press at price to create a price alert. | `indicators.test.ts` |
+| 15 Dec 2026 | **R5 Link & CA intake** (🧪): `rules/link-parse.ts` (21 URL tests covering DexScreener, Birdeye, pump.fun, jup.ag, Solscan, GeckoTerminal, GMGN, Axiom, Photon, BullX, Raydium, X), `POST /resolve` endpoint, and Global Search auto-resolver card.                                                                                                                                                           | `link-parse.test.ts`                                                                                     |
+| 15 Dec 2026 | **M2 Token watchlist** (🧪): `watchlist-store.ts` + `routes/watchlist.ts` (`GET/PUT /watchlist`, `/watchlist/cards`), MMKV + union-merge client sync, Star buttons on token header & market rows, and live `Watchlist` tab in Markets.                                                                                                                                                                        | `watchlist.test.ts`                                                                                      |
+| 15 Dec 2026 | **M1 Price alerts** (🧪): `rules/price-alerts.ts`, `price-alert-store.ts`, `routes/price-alerts.ts` (`GET/POST/PATCH/DELETE /alerts/price`), hooked into `alert-engine.ts` live `onTick` + 60s poll + FCM push, token header bell + `PriceAlertSheet`, and Alerts screen section.                                                                                                                             | `price-alerts.test.ts`                                                                                   |
+| 15 Dec 2026 | **0.6–0.9 Versus guard RPC check, shared `ReceiptStateBanner`, claims audit** (🧪): `isGuardDeployed` now checks `executable && BPF_LOADER_OWNERS` (60s cache + 4 RPC unit tests), added `ReceiptStateBanner` + `presentReceiptState`, verified 0 false `gasless/audited/guaranteed` claims in `src/` & `README.md`.                                                                                          | `versus-live.test.ts`                                                                                    |
+| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks.                                                                                                                     | `routes/lens.test.ts`                                                                                    |
+| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.                                                                                                                              | `lens.test.ts`                                                                                           |
+| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                                                                                                                                                | `trigger.test.ts`                                                                                        |
+| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                                                                                                                                    | this file                                                                                                |

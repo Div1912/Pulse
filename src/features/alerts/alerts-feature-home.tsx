@@ -91,6 +91,7 @@ export function AlertsFeatureHome() {
           ) : null}
         </View>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <TextButton label="Orders" onPress={() => router.push(ROUTES.orders)} />
           <TextButton label="Watch" onPress={() => router.push(ROUTES.watch)} />
           {data?.enabled && data.unread > 0 ? <TextButton label="Mark read" onPress={() => readAll.mutate()} /> : null}
         </View>

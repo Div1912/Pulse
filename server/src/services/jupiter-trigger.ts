@@ -82,7 +82,9 @@ export const craftDeposit = (
   })
 
 export type PriceOrder =
-  { kind: 'oco'; slPriceUsd: number; tpPriceUsd: number } | { kind: 'trail'; trailingBps: number }
+  | { kind: 'oco'; slPriceUsd: number; tpPriceUsd: number }
+  | { kind: 'trail'; trailingBps: number }
+  | { kind: 'limit'; triggerPriceUsd: number; condition: 'above' | 'below'; triggerMint?: string }
 
 export const createPriceOrder = (
   token: string,
@@ -105,11 +107,17 @@ export const createPriceOrder = (
       inputAmount: args.inputAmount,
       inputMint: args.inputMint,
       outputMint: args.outputMint,
-      triggerMint: args.inputMint,
+      triggerMint: args.order.kind === 'limit' ? (args.order.triggerMint ?? args.inputMint) : args.inputMint,
       userPubkey: args.userPubkey,
       ...(args.order.kind === 'oco'
         ? { orderType: 'oco', slPriceUsd: args.order.slPriceUsd, tpPriceUsd: args.order.tpPriceUsd }
-        : { orderType: 'single', trailingBps: args.order.trailingBps, triggerCondition: 'below' }),
+        : args.order.kind === 'limit'
+          ? {
+              orderType: 'single',
+              triggerCondition: args.order.condition,
+              triggerPriceUsd: args.order.triggerPriceUsd,
+            }
+          : { orderType: 'single', trailingBps: args.order.trailingBps, triggerCondition: 'below' }),
     },
     token,
   })

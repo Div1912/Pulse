@@ -10,6 +10,7 @@ import {
   priceDrop,
 } from '../rules/alerts'
 import { evaluatePriceAlert } from '../rules/price-alerts'
+import { evaluateWatchedWalletTrade } from '../rules/watched-wallet-alerts'
 import { shortAddress } from '../rules/format'
 import { buildSummary, isSummaryTime, istDay } from '../rules/summary'
 import { followedBuys, smartTokensNow } from './smart-money'
@@ -17,6 +18,7 @@ import { skrNameOf } from './seeker-identity'
 import { listFollows } from './user-store'
 import { multiTokens, tokenPools, walletBalances } from './coingecko/rest'
 import { allPriceAlertUsers, listPriceAlerts, updatePriceAlert, watchedPriceAlertMints } from './price-alert-store'
+import { allWatchedAlertSubscribers } from './watched-wallet-store'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
 import { startOhlcvStream } from './coingecko/ohlcv-stream'
 import { onCreditLevel } from './coingecko/usage'
@@ -267,6 +269,40 @@ export function onTrade(trade: LiveTrade) {
           title: text.title,
           to,
         })
+    }
+  }
+
+  if (trade.wallet) {
+    const tokenMatch = smartTokensNow().find((t) => t.mint === pool.mint)
+    const symbol = tokenMatch?.symbol ?? shortAddress(pool.mint)
+    const txKey = `watched:${trade.wallet}:${pool.mint}:${trade.kind}:${Math.floor(now / FOLLOWED_BUY_WINDOW_MS)}`
+    for (const { pref, user } of allWatchedAlertSubscribers()) {
+      const verdict = evaluateWatchedWalletTrade(
+        pref,
+        { mint: pool.mint, side: trade.kind, symbol, txKey, volumeUsd: trade.volumeUsd, wallet: trade.wallet },
+        hasSeenBuy(user, txKey),
+      )
+      if (!verdict.fire || !verdict.title || !verdict.caption) continue
+      markSeenBuy(user, txKey)
+      addAlert({
+        at: now,
+        caption: verdict.caption,
+        label: tokenMatch?.label ?? null,
+        mint: pool.mint,
+        symbol,
+        title: verdict.title,
+        type: 'followed_buy',
+        user,
+      })
+      const to = pushTokenOf(user)
+      if (to) {
+        void sendPush({
+          body: verdict.caption,
+          data: { mint: pool.mint, route: `/token/${pool.mint}`, symbol, type: 'watched_wallet' },
+          title: verdict.title,
+          to,
+        })
+      }
     }
   }
 

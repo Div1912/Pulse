@@ -157,6 +157,12 @@ export function OnboardingFeatureStart() {
         {notSetUp ? <TextButton label="Continue without Google (dev)" onPress={connectWallet} /> : null}
 
         <TextButton
+          label="I already trade on desktop"
+          onPress={() => router.push(ROUTES.desktopOnboarding)}
+          style={{ minHeight: 38, paddingVertical: 4 }}
+        />
+
+        <TextButton
           label="Browse markets as guest"
           onPress={lookAround}
           style={{ minHeight: 38, paddingVertical: 4 }}

@@ -16,6 +16,7 @@ import { useStore } from '@nanostores/react'
 import { TokenSmart } from '@/features/token/ui/token-ui-smart'
 import { TokenPosition } from '@/features/token/ui/token-ui-position'
 import { TokenStats } from '@/features/token/ui/token-ui-stats'
+import { LimitOrderSheet } from '@/features/trade/limit-order-sheet'
 import { ApiError } from '@/shared/api/client'
 import type { ChartRange } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
@@ -34,6 +35,7 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
   const router = useRouter()
   const [range, setRange] = useState<ChartRange>('1h')
   const [alertSheetOpen, setAlertSheetOpen] = useState(false)
+  const [limitSheetOpen, setLimitSheetOpen] = useState(false)
   const [alertInitialPrice, setAlertInitialPrice] = useState<number | null>(null)
   const session = useStore($session)
   const token = useToken(mint)
@@ -204,6 +206,18 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
           <TokenPosition token={token.data} />
           <TokenSmart mint={token.data.mint} />
           <TokenBuy token={token.data} />
+          <GlassSurface radius={18} style={{ padding: 15 }}>
+            <AppPressable
+              accessibilityLabel={`Place a limit order on ${token.data.symbol}`}
+              onPress={() => setLimitSheetOpen(true)}
+              style={{ gap: 2 }}
+            >
+              <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14.5 }]}>Spot limit order</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                Buy or sell {token.data.symbol} at an exact target price via Jupiter Trigger V2
+              </Text>
+            </AppPressable>
+          </GlassSurface>
           <GlassSurface
             radius={18}
             style={{
@@ -222,14 +236,23 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
         </ScrollView>
       )}
       {token.data ? (
-        <PriceAlertSheet
-          currentPriceUsd={Number(token.data.priceUsd) || 0}
-          initialTargetPriceUsd={alertInitialPrice}
-          mint={token.data.mint}
-          onClose={() => setAlertSheetOpen(false)}
-          symbol={token.data.symbol}
-          visible={alertSheetOpen}
-        />
+        <>
+          <PriceAlertSheet
+            currentPriceUsd={Number(token.data.priceUsd) || 0}
+            initialTargetPriceUsd={alertInitialPrice}
+            mint={token.data.mint}
+            onClose={() => setAlertSheetOpen(false)}
+            symbol={token.data.symbol}
+            visible={alertSheetOpen}
+          />
+          <LimitOrderSheet
+            currentPriceUsd={Number(token.data.priceUsd) || 0}
+            mint={token.data.mint}
+            onClose={() => setLimitSheetOpen(false)}
+            symbol={token.data.symbol}
+            visible={limitSheetOpen}
+          />
+        </>
       ) : null}
     </Screen>
   )

@@ -10,6 +10,7 @@ import { execute, getOrder, JupiterError, USDC_MINT, type JupiterExecute } from 
 import { buildFastSell, submitSigned, waitForConfirmation } from '../services/jupiter-build'
 import { sendSigned } from '../services/transfer-build'
 import { mintDecimals, solBalanceLamports, tokenBalanceRaw } from '../services/solana-rpc'
+import { validateTradeSettings } from '../rules/trade-settings'
 import { lossLimitReached } from '../rules/loss-limit'
 import { limitPriceFor } from '../rules/shadow'
 import { startShadow } from '../services/shadow-engine'
@@ -97,8 +98,14 @@ swap.post('/swap/token-order', async (c) => {
     inputMint?: unknown
     outputMint?: unknown
     percent?: unknown
+    priorityLevel?: unknown
+    slippageBps?: unknown
     taker?: unknown
   } | null
+  const settings = body
+    ? validateTradeSettings(body)
+    : { ok: true as const, value: { highSlippageWarning: false, priorityLevel: 'normal' as const, slippageBps: null } }
+  if (!settings.ok) return fail(c, 400, 'bad_settings', settings.reason)
   const inputMint = typeof body?.inputMint === 'string' ? body.inputMint : ''
   const outputMint = typeof body?.outputMint === 'string' ? body.outputMint : ''
   const taker = typeof body?.taker === 'string' ? body.taker : ''

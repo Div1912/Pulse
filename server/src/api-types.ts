@@ -462,6 +462,87 @@ export interface ResolveLinkResponse {
   poolAddress: string | null
 }
 
+/** Unified open order across Jupiter Trigger V2, Pulse exit alerts, and Phoenix perps (T4 + C2). */
+export interface OrderRow {
+  id: string
+  venue: 'jupiter' | 'pulse_alert' | 'phoenix'
+  kind: 'limit_buy' | 'limit_sell' | 'tp_sl' | 'trailing' | 'perp_limit'
+  symbol: string
+  mint: string | null
+  side: 'buy' | 'sell'
+  triggerPriceUsd: number | null
+  tpPriceUsd: number | null
+  slPriceUsd: number | null
+  sizeUsd: number | null
+  expiresAt: string | null
+  createdAt: string
+  source: 'pulse' | 'external'
+  cancellable: boolean
+  orderId: string | null
+}
+
+export interface OrdersResponse {
+  orders: OrderRow[]
+}
+
+export type LensInboxStatus = 'new' | 'watching' | 'traded' | 'skipped' | 'expired'
+
+export interface LensInboxItem {
+  id: string
+  createdAt: number
+  rawText: string
+  mint: string | null
+  symbol: string | null
+  source: 'desktop_link' | 'share' | 'paste'
+  status: LensInboxStatus
+}
+
+export interface LensInboxResponse {
+  items: LensInboxItem[]
+}
+
+export interface PulseLinkPairResponse {
+  code: string
+  token: string
+  url: string
+  expiresAt: number
+}
+
+export interface WatchedWalletPref {
+  address: string
+  alertsEnabled: boolean
+  minUsd: number
+  sides: 'both' | 'buy' | 'sell'
+}
+
+export interface WatchedWalletsResponse {
+  wallets: string[]
+  prefs?: WatchedWalletPref[]
+}
+
+/** Account-synced trading settings with per-key last-write-wins timestamps (C3). */
+export interface SyncedSettingEntry<T = unknown> {
+  value: T
+  updatedAt: number
+}
+
+export interface SyncedSettingsPayload {
+  buyPresets?: SyncedSettingEntry<number[]>
+  tradeSettings?: SyncedSettingEntry<{
+    mevProtection: boolean
+    priorityLevel: 'low' | 'normal' | 'high'
+    slippageBps: number
+    slippageMode: 'auto' | 'custom'
+  }>
+  screenerFilter?: SyncedSettingEntry<Record<string, unknown>>
+  lensRiskBudgetUsd?: SyncedSettingEntry<number>
+}
+
+export interface SyncedSettingsResponse {
+  version: number
+  settings: SyncedSettingsPayload
+}
+
 /** One trade by the wallet in a token Pulse is tracking (CoinGecko keeps the last 24 h). */
 export interface WalletTrade {
   mint: string

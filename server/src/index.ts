@@ -6,6 +6,7 @@ import { flushPersistence, startPersistence } from './persist'
 import { fcmProject } from './services/fcm'
 import { alerts } from './routes/alerts'
 import { priceAlerts } from './routes/price-alerts'
+import { settings } from './routes/settings'
 import { watchlist } from './routes/watchlist'
 import { auth } from './routes/auth'
 import { googleAuth } from './routes/google-auth'
@@ -20,6 +21,7 @@ import { predictPulse } from './routes/predict-pulse'
 import { startPulseCrank } from './services/pulse-markets/crank'
 import { smart } from './routes/smart'
 import { trigger } from './routes/trigger'
+import { orders } from './routes/orders'
 import { swap } from './routes/swap'
 import { practice } from './routes/practice'
 import { practicePredict } from './routes/practice-predict'
@@ -28,6 +30,7 @@ import { send } from './routes/send'
 import { history } from './routes/history'
 import { shadow } from './routes/shadow'
 import { lens } from './routes/lens'
+import { pulseLink } from './routes/link'
 import { perps, startFundingAlerts } from './routes/perps'
 import { watch } from './routes/watch'
 import { startWatchEngine } from './services/watch-engine'
@@ -61,11 +64,13 @@ app.route('/', send)
 app.route('/', history)
 app.route('/', shadow)
 app.route('/', lens)
+app.route('/', pulseLink)
 app.route('/', perps)
 app.route('/', watch)
 app.route('/', smart)
 app.route('/', alerts)
 app.route('/', priceAlerts)
+app.route('/', settings)
 app.route('/', watchlist)
 app.route('/', fx)
 app.route('/', exits)
@@ -73,6 +78,7 @@ app.route('/', predict)
 app.route('/', predictGlobal)
 app.route('/', predictPulse)
 app.route('/', trigger)
+app.route('/', orders)
 app.route('/', versusLive)
 
 // Versus Sandbox: demo processes only. Off unless VERSUS_SANDBOX_ENABLED=true; production never sets it.

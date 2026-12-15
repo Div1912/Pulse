@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Camera, ChevronLeft, History, Pencil, Share2 } from 'lucide-react-native'
+import { Camera, ChevronLeft, History, Inbox, Pencil, Share2 } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native'
 
@@ -370,6 +370,13 @@ export function LensFeature() {
               <Share2 color={colors.textMuted} size={19} />
             </AppPressable>
           ) : null}
+          <AppPressable
+            accessibilityLabel="Desktop Link and Inbox"
+            onPress={() => router.push(ROUTES.lensInbox)}
+            style={{ alignItems: 'center', height: 42, justifyContent: 'center', width: 42 }}
+          >
+            <Inbox color={colors.textMuted} size={20} />
+          </AppPressable>
           <AppPressable
             accessibilityLabel="Lens journal"
             onPress={() => router.push(ROUTES.lensHistory)}
