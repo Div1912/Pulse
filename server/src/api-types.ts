@@ -1006,6 +1006,25 @@ export interface PulsePositionsResponse {
   positions: PulsePositionView[]
 }
 
+export interface PulseBalanceResponse {
+  cluster: 'devnet' | 'mainnet'
+  testUsdc: number
+  devnetSol: number
+  faucetAvailable: boolean
+  cooldownSec: number
+  minStakeUsd: number
+  maxStakeUsd: number
+}
+
+export interface PulseFaucetResponse {
+  mintedUsd: number
+  solSent: number
+  testUsdc: number
+  devnetSol: number
+  signature: string
+  explorerUrl: string
+}
+
 export type NewsTab = 'all' | 'solana' | 'markets'
 
 export interface NewsItem {

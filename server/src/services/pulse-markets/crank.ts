@@ -13,6 +13,7 @@ import {
 } from '@solana/kit'
 
 import { crankPlan } from '../../rules/pulse-markets'
+import { ensureLivePulseMarkets } from './auto-markets'
 import { collectFeeIx, crankIx, fetchConfig, fetchMarkets, isPulseMarketsConfigured, pulseMarketsEnv } from './client'
 import { executePythCrank } from './pyth'
 
@@ -32,6 +33,7 @@ export function startPulseCrank(intervalMs = 60_000) {
   const rpcUrl = pulseMarketsEnv().rpc
   const rpc = createSolanaRpc(rpcUrl)
   let running = false
+  let lastSeedAt = 0
 
   const sendSimple = async (signer: Awaited<ReturnType<typeof createKeyPairSignerFromBytes>>, ix: Instruction) => {
     const { value: latest } = await rpc.getLatestBlockhash().send()
@@ -50,6 +52,10 @@ export function startPulseCrank(intervalMs = 60_000) {
     if (running) return
     running = true
     try {
+      if (Date.now() - lastSeedAt >= 5 * 60_000) {
+        lastSeedAt = Date.now()
+        await ensureLivePulseMarkets()
+      }
       const [signer, config, markets] = await Promise.all([
         createKeyPairSignerFromBytes(secret),
         fetchConfig(),
