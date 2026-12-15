@@ -102,7 +102,7 @@ export function FeedFeatureMarkets() {
   const [searchFocused, setSearchFocused] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const feed = useFeed(tab)
-  const search = useTokenSearch(query)
+  const search = useTokenSearch(query, feed.data?.cards)
   const searching = search.active
   const signedIn = session !== null
 

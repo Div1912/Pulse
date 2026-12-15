@@ -1,120 +1,423 @@
+import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
-import { useRouter } from 'expo-router'
-import { useState } from 'react'
-import { ScrollView, Text, TextInput, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { ArrowUpRight, Search, Wallet, X } from 'lucide-react-native'
+import { useCallback, useMemo, useState } from 'react'
+import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
 
+import { useFeed } from '@/features/feed/data-access/use-feed'
+import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
+import { FeedRow } from '@/features/feed/ui/feed-ui-row'
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  POPULAR_SOLANA_SEARCHES,
+  readRecentSearches,
+} from '@/features/feed/util/elastic-search'
 import { $watched, unwatch, watch } from '@/features/lookup/watched-store'
-
 import { PortfolioView } from '@/features/portfolio/portfolio-feature-view'
+import type { FeedCard } from '@/shared/api/types'
+import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, radius, text } from '@/shared/tokens'
+import { colors, fonts, radius, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
-import { shortAddress } from '@/shared/format'
 import { GlassSurface } from '@/shared/ui/glass'
 import { AppPressable } from '@/shared/ui/pressable'
+import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 
-const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+type SearchTab = 'tokens' | 'wallet'
 
 /**
- * S15 Portfolio lookup and watch-only: any Solana address, read-only. Saved wallets can be reopened with one tap, so
- * holdings and profit screens can be checked on real data without connecting or funding a wallet.
+ * Global Solana elastic search (Tokens + Wallet lookup).
+ * - Default mode (`tokens`): instant fuzzy search across Solana tokens, aliases, and mint addresses, plus recent/popular chips and live top tokens.
+ * - `wallet` mode (or `?tab=wallet` / pasted Solana address): read-only wallet portfolio inspection with saved watched wallets.
  */
 export function LookupFeatureWallet() {
   const router = useRouter()
-  const [input, setInput] = useState('')
-  const [address, setAddress] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const params = useLocalSearchParams<{ tab?: string }>()
+  const initialTab: SearchTab = params.tab === 'wallet' ? 'wallet' : 'tokens'
+  const [tab, setTab] = useState<SearchTab>(initialTab)
+  const [query, setQuery] = useState('')
+  const [walletAddress, setWalletAddress] = useState<string | null>(null)
+  const [walletError, setWalletError] = useState<string | null>(null)
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const watched = useStore($watched)
 
-  function submit() {
-    const value = input.trim()
-    if (ADDRESS.test(value)) {
-      setError(null)
-      setAddress(value)
+  const topFeed = useFeed('top')
+  const search = useTokenSearch(tab === 'tokens' ? query : '', topFeed.data?.cards)
+  const trimmed = query.trim()
+  const looksLikeAddress = SOLANA_ADDRESS.test(trimmed)
+
+  const openToken = useCallback(
+    (card: FeedCard) => {
+      if (trimmed.length > 0) setRecentSearches(addRecentSearch(card.symbol))
+      router.push(ROUTES.token(card.mint))
+    },
+    [router, trimmed.length],
+  )
+
+  const inspectWallet = useCallback((addr: string) => {
+    setTab('wallet')
+    setQuery(addr)
+    setWalletError(null)
+    setWalletAddress(addr)
+  }, [])
+
+  const submitWallet = useCallback(() => {
+    const value = query.trim()
+    if (SOLANA_ADDRESS.test(value)) {
+      setWalletError(null)
+      setWalletAddress(value)
     } else {
-      setAddress(null)
-      setError(
+      setWalletAddress(null)
+      setWalletError(
         value.toLowerCase().endsWith('.skr')
-          ? '.skr names can’t be looked up yet. Paste the wallet address instead.'
-          : 'That doesn’t look like a Solana wallet address.',
+          ? '.skr names cannot be looked up yet. Paste the Solana wallet address instead.'
+          : 'Enter a valid Solana wallet address.',
       )
     }
-  }
+  }, [query])
+
+  const tokenCards = useMemo(() => {
+    if (search.active) return search.cards
+    return (topFeed.data?.cards ?? []).slice(0, 20)
+  }, [search.active, search.cards, topFeed.data?.cards])
+
+  const renderTokenRow = useCallback(
+    ({ index, item }: { index: number; item: FeedCard }) => <FeedRow card={item} index={index} onPress={openToken} />,
+    [openToken],
+  )
 
   return (
     <Screen>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, marginLeft: -12 }}>
+      {/* Top search header */}
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, marginLeft: -10, paddingBottom: 10 }}>
         <BackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))} />
-        <Text style={[text.headline, { color: colors.text }]}>Look up a wallet</Text>
+        <GlassSurface
+          blur={false}
+          radius={16}
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: 'rgba(255,255,255,0.12)',
+            flex: 1,
+          }}
+        >
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, height: 44, paddingHorizontal: 12 }}>
+            <Search color={colors.textMuted} size={16} />
+            <TextInput
+              accessibilityLabel={tab === 'tokens' ? 'Search Solana tokens' : 'Solana wallet address'}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              onChangeText={(next) => {
+                setQuery(next)
+                if (walletError) setWalletError(null)
+              }}
+              onSubmitEditing={() => {
+                if (tab === 'wallet') {
+                  submitWallet()
+                } else if (search.cards.length > 0) {
+                  openToken(search.cards[0]!)
+                } else if (looksLikeAddress) {
+                  inspectWallet(trimmed)
+                }
+              }}
+              placeholder={tab === 'tokens' ? 'Search SOL, JUP, mint, or wallet' : 'Paste a Solana wallet address'}
+              placeholderTextColor={colors.textFaint}
+              returnKeyType="search"
+              style={[text.body, { color: colors.text, flex: 1, paddingVertical: 0 }]}
+              value={query}
+            />
+            {tab === 'tokens' && search.fetchingRemote ? (
+              <ActivityIndicator color={colors.textMuted} size="small" />
+            ) : null}
+            {query.length > 0 ? (
+              <AppPressable
+                accessibilityLabel="Clear search"
+                onPress={() => {
+                  setQuery('')
+                  setWalletError(null)
+                  setWalletAddress(null)
+                }}
+                style={{ padding: 4 }}
+              >
+                <X color={colors.textMuted} size={16} />
+              </AppPressable>
+            ) : null}
+          </View>
+        </GlassSurface>
       </View>
 
-      <Animated.View entering={FadeInDown.duration(240)} style={{ gap: 10, paddingTop: 8 }}>
-        <GlassSurface blur={false} radius={radius.button}>
-          <TextInput
-            accessibilityLabel="Wallet address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onChangeText={setInput}
-            onSubmitEditing={submit}
-            placeholder="Paste a wallet address"
-            placeholderTextColor={colors.textFaint}
-            returnKeyType="search"
-            style={[
-              text.body,
-              {
-                color: colors.text,
-                height: 52,
-                paddingHorizontal: 16,
-              },
-            ]}
-            value={input}
-          />
-        </GlassSurface>
-        {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
-        <PrimaryButton label="Look up" onPress={submit} />
-        {watched.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {watched.map((a) => (
-              <AppPressable
-                accessibilityLabel={`Open watched wallet ${shortAddress(a)}`}
-                key={a}
-                onPress={() => {
-                  setError(null)
-                  setInput(a)
-                  setAddress(a)
-                }}
-                style={{
-                  backgroundColor: a === address ? colors.accentTint : colors.surface,
-                  borderRadius: radius.button,
-                  justifyContent: 'center',
-                  minHeight: 40,
-                  paddingHorizontal: 14,
-                }}
+      {/* Mode switcher: Tokens vs Wallet */}
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.hairline,
+          borderRadius: 12,
+          borderWidth: 1,
+          flexDirection: 'row',
+          marginBottom: 12,
+          padding: 3,
+        }}
+      >
+        {(
+          [
+            { id: 'tokens', label: 'Tokens' },
+            { id: 'wallet', label: 'Wallet' },
+          ] as const
+        ).map((item) => {
+          const active = tab === item.id
+          return (
+            <AppPressable
+              accessibilityLabel={item.label}
+              key={item.id}
+              onPress={() => setTab(item.id)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: active ? colors.accent : 'transparent',
+                borderRadius: 9,
+                justifyContent: 'center',
+                paddingVertical: 8,
+              }}
+              wrapperStyle={{ flex: 1 }}
+            >
+              <Text
+                style={[
+                  text.micro,
+                  {
+                    color: active ? colors.bg : colors.textMuted,
+                    fontFamily: active ? fonts.semibold : fonts.medium,
+                    fontSize: 13,
+                  },
+                ]}
               >
-                <Text style={[text.label, { color: a === address ? colors.accent : colors.text }]}>
-                  {shortAddress(a)}
-                </Text>
-              </AppPressable>
-            ))}
-          </ScrollView>
-        ) : null}
-      </Animated.View>
+                {item.label}
+              </Text>
+            </AppPressable>
+          )
+        })}
+      </View>
 
-      {address ? (
-        <View style={{ flex: 1, paddingTop: 16 }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={[text.micro, { color: colors.textFaint }]}>Watch-only · no trading from here</Text>
-            <TextButton
-              label={watched.includes(address) ? 'Stop watching' : 'Watch'}
-              onPress={() => (watched.includes(address) ? unwatch(address) : watch(address))}
+      {tab === 'tokens' ? (
+        <View style={{ flex: 1 }}>
+          {/* Smart 1-tap wallet shortcut when user pastes a Solana address */}
+          {looksLikeAddress ? (
+            <AppPressable
+              accessibilityLabel={`Inspect wallet ${shortAddress(trimmed)}`}
+              onPress={() => inspectWallet(trimmed)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface,
+                borderColor: colors.accentTint,
+                borderRadius: 14,
+                borderWidth: 1,
+                flexDirection: 'row',
+                gap: 10,
+                marginBottom: 10,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+              }}
+            >
+              <Wallet color={colors.accent} size={18} />
+              <View style={{ flex: 1 }}>
+                <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                  Inspect wallet {shortAddress(trimmed)}
+                </Text>
+                <Text style={[text.micro, { color: colors.textMuted }]}>Open watch-only portfolio</Text>
+              </View>
+              <ArrowUpRight color={colors.accent} size={17} />
+            </AppPressable>
+          ) : null}
+
+          {!search.active ? (
+            <View style={{ gap: 10, paddingBottom: 10 }}>
+              {recentSearches.length > 0 ? (
+                <View style={{ gap: 6 }}>
+                  <View
+                    style={{
+                      alignItems: 'center',
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 2,
+                    }}
+                  >
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Recent</Text>
+                    <AppPressable
+                      accessibilityLabel="Clear recent searches"
+                      onPress={() => setRecentSearches(clearRecentSearches())}
+                    >
+                      <Text style={[text.micro, { color: colors.textFaint }]}>Clear</Text>
+                    </AppPressable>
+                  </View>
+                  <ScrollView
+                    contentContainerStyle={{ gap: 6 }}
+                    horizontal
+                    keyboardShouldPersistTaps="always"
+                    showsHorizontalScrollIndicator={false}
+                  >
+                    {recentSearches.map((item) => (
+                      <AppPressable
+                        key={item}
+                        onPress={() => setQuery(item)}
+                        style={{
+                          backgroundColor: colors.surface,
+                          borderColor: colors.hairline,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          paddingHorizontal: 11,
+                          paddingVertical: 6,
+                        }}
+                      >
+                        <Text style={[text.micro, { color: colors.text, fontFamily: fonts.semibold }]}>{item}</Text>
+                      </AppPressable>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              <View style={{ gap: 6 }}>
+                <Text style={[text.micro, { color: colors.textMuted, paddingHorizontal: 2 }]}>Popular on Solana</Text>
+                <ScrollView
+                  contentContainerStyle={{ gap: 6 }}
+                  horizontal
+                  keyboardShouldPersistTaps="always"
+                  showsHorizontalScrollIndicator={false}
+                >
+                  {POPULAR_SOLANA_SEARCHES.map((sym) => (
+                    <AppPressable
+                      key={sym}
+                      onPress={() => setQuery(sym)}
+                      style={{
+                        backgroundColor: colors.surface,
+                        borderColor: colors.hairline,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <Text style={[text.micro, { color: colors.text, fontFamily: fonts.semibold }]}>{sym}</Text>
+                    </AppPressable>
+                  ))}
+                </ScrollView>
+              </View>
+            </View>
+          ) : null}
+
+          {search.waiting && tokenCards.length === 0 ? (
+            <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+              <PulseLoader color={colors.accent} />
+            </View>
+          ) : !search.active && topFeed.isPending && tokenCards.length === 0 ? (
+            <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+              <PulseLoader color={colors.accent} />
+            </View>
+          ) : tokenCards.length === 0 ? (
+            <View style={{ alignItems: 'center', flex: 1, gap: 6, justifyContent: 'center', paddingHorizontal: 16 }}>
+              <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+                No token found for “{trimmed}”
+              </Text>
+              <Text style={[text.caption, { color: colors.textMuted, textAlign: 'center' }]}>
+                Try a token symbol, full name, or paste a Solana mint address.
+              </Text>
+            </View>
+          ) : (
+            <FlashList
+              contentContainerStyle={{ paddingBottom: 32 }}
+              data={tokenCards}
+              drawDistance={500}
+              keyExtractor={(card) => card.mint}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={
+                <View
+                  style={{
+                    alignItems: 'center',
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    paddingBottom: 6,
+                    paddingHorizontal: 2,
+                  }}
+                >
+                  <Text style={[text.micro, { color: colors.textMuted }]}>
+                    {search.active ? 'Search results' : 'Top on Solana'}
+                  </Text>
+                  <Text style={[text.micro, { color: colors.textFaint }]}>Price · 1h</Text>
+                </View>
+              }
+              renderItem={renderTokenRow}
+              showsVerticalScrollIndicator={false}
             />
-          </View>
-          <PortfolioView address={address} readOnly />
+          )}
         </View>
-      ) : null}
+      ) : (
+        <View style={{ flex: 1, gap: 10 }}>
+          {walletError ? <Text style={[text.caption, { color: colors.dangerFg }]}>{walletError}</Text> : null}
+          <PrimaryButton label="Inspect wallet" onPress={submitWallet} />
+
+          {watched.length > 0 ? (
+            <View style={{ gap: 6 }}>
+              <Text style={[text.micro, { color: colors.textMuted, paddingHorizontal: 2 }]}>Saved wallets</Text>
+              <ScrollView
+                contentContainerStyle={{ gap: 8 }}
+                horizontal
+                keyboardShouldPersistTaps="always"
+                showsHorizontalScrollIndicator={false}
+              >
+                {watched.map((a) => (
+                  <AppPressable
+                    accessibilityLabel={`Open watched wallet ${shortAddress(a)}`}
+                    key={a}
+                    onPress={() => {
+                      setWalletError(null)
+                      setQuery(a)
+                      setWalletAddress(a)
+                    }}
+                    style={{
+                      backgroundColor: a === walletAddress ? colors.accentTint : colors.surface,
+                      borderColor: a === walletAddress ? colors.accent : colors.hairline,
+                      borderRadius: radius.button,
+                      borderWidth: 1,
+                      justifyContent: 'center',
+                      minHeight: 38,
+                      paddingHorizontal: 14,
+                    }}
+                  >
+                    <Text style={[text.label, { color: a === walletAddress ? colors.accent : colors.text }]}>
+                      {shortAddress(a)}
+                    </Text>
+                  </AppPressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {walletAddress ? (
+            <View style={{ flex: 1, paddingTop: 6 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[text.micro, { color: colors.textFaint }]}>Watch-only · no trading from here</Text>
+                <TextButton
+                  label={watched.includes(walletAddress) ? 'Stop watching' : 'Watch'}
+                  onPress={() => (watched.includes(walletAddress) ? unwatch(walletAddress) : watch(walletAddress))}
+                />
+              </View>
+              <PortfolioView address={walletAddress} readOnly />
+            </View>
+          ) : (
+            <View style={{ alignItems: 'center', flex: 1, gap: 6, justifyContent: 'center', paddingHorizontal: 20 }}>
+              <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
+                Watch any Solana wallet
+              </Text>
+              <Text style={[text.caption, { color: colors.textMuted, textAlign: 'center' }]}>
+                Paste a public Solana address above to inspect balances and profit without connecting keys.
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
     </Screen>
   )
 }

@@ -10,7 +10,7 @@ import type { FeedCard, FeedResponse } from '@/shared/api/types'
  * - Zero-latency local fuzzy matching across all cached Solana feeds from 1 character onward.
  * - Fast 180ms debounced backend search (CoinGecko + direct Solana mint lookup) merged & re-ranked cleanly.
  */
-export function useTokenSearch(input: string) {
+export function useTokenSearch(input: string, extraCards?: readonly FeedCard[]) {
   const queryClient = useQueryClient()
   const [debounced, setDebounced] = useState('')
   const q = input.trim()
@@ -27,12 +27,12 @@ export function useTokenSearch(input: string) {
   const localCards = useMemo(() => {
     if (!active) return [] as FeedCard[]
     const cachedFeeds = queryClient.getQueriesData<FeedResponse>({ queryKey: ['feed'] })
-    const pool: FeedCard[] = []
+    const pool: FeedCard[] = extraCards ? [...extraCards] : []
     for (const [, data] of cachedFeeds) {
       if (data?.cards?.length) pool.push(...data.cards)
     }
     return rankElasticResults(pool, q, 14)
-  }, [active, q, queryClient])
+  }, [active, extraCards, q, queryClient])
 
   const query = useQuery({
     enabled: remoteEligible && debounced === q,

@@ -195,7 +195,7 @@ export const AppHeader = memo(function AppHeader({
           <UtilitySquare href={connected ? ROUTES.history : ROUTES.start} kind="history" label="History">
             <History color={colors.text} size={18} strokeWidth={1.85} />
           </UtilitySquare>
-          <UtilitySquare href={ROUTES.lookup} kind="search" label="Look up a wallet">
+          <UtilitySquare href={ROUTES.search} kind="search" label="Search tokens and wallets">
             <Search color={colors.text} size={18} strokeWidth={1.85} />
           </UtilitySquare>
           <UtilitySquare dot={connected} href={ROUTES.alerts} kind="alerts" label="Alerts">
