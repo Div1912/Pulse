@@ -4,6 +4,8 @@
 
 # Pulse · Native Solana Mobile Trading Terminal
 
+**Developed by:** [@Div1912](https://github.com/Div1912) & [@ukcreations](https://github.com/ukcreations)
+
 **Trade Solana from your phone with atomic pair trading, structured trade plans, risk first perpetuals, and automated exits, built natively for Android & Solana Seeker.**
 
 Pulse turns a Solana phone into a complete trading terminal: open atomic Long/Short pairs on Phoenix Eternal in a single wallet signature, convert raw trade calls or chart screenshots into graded plans with Trade Lens, size perpetuals by your maximum dollar loss, attach Jupiter Trigger exits, send via `@pulse` handles, and monitor positions from native Android home screen widgets.
