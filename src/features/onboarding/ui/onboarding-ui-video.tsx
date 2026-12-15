@@ -1,5 +1,5 @@
 import type * as ExpoVideo from 'expo-video'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native'
 import Animated, { FadeIn, interpolate, useAnimatedStyle } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -23,7 +23,8 @@ try {
   video = null
 }
 
-const COINS_CLIP = require('../../../../assets/videos/portfolio-coins.mp4') as number
+const COINS_CLIP = require('../../../../assets/videos/start-coins.mp4') as number
+const VAULT_CLIP = require('../../../../assets/videos/start-vault.mp4') as number
 const SLIDE_1 = require('../../../../assets/videos/slide-1.mp4') as number
 const SLIDE_2 = require('../../../../assets/videos/slide-2.mp4') as number
 
@@ -35,13 +36,20 @@ type ReelItem =
   | { caption: string; id: string; source: number; tag: string; type: 'video' }
   | { blur?: number; caption: string; id: string; source: ImageSourcePropType; tag: string; type: 'image' }
 
-// Start showcase reel — add additional clips here as they arrive.
+// Start showcase reel — sequential portrait clips matched to Pulse palette.
 const REEL_ITEMS: readonly ReelItem[] = [
   {
     caption: 'Self-custodial · Your wallet signs every trade',
     id: 'coins',
     source: COINS_CLIP,
     tag: '0% PULSE FEE',
+    type: 'video',
+  },
+  {
+    caption: 'Your keys, secured · Trade across markets cleanly',
+    id: 'vault',
+    source: VAULT_CLIP,
+    tag: 'PULSE VAULT',
     type: 'video',
   },
 ]
@@ -196,6 +204,7 @@ export const ClipTwoVisual = (props: VisualProps) =>
 function StartVideoReel({ height, width }: VisualProps) {
   const { useVideoPlayer, VideoView } = video as typeof ExpoVideo
   const [index, setIndex] = useState(0)
+  const mountedRef = useRef(false)
   const singleItem = REEL_ITEMS.length <= 1
 
   const player = useVideoPlayer(COINS_CLIP, (p) => {
@@ -226,9 +235,13 @@ function StartVideoReel({ height, width }: VisualProps) {
     }
   }, [advance, current, index, player, singleItem])
 
-  // Switch media source cleanly when index changes in multi-item mode.
+  // Switch media source cleanly when index changes in multi-item mode (skip redundant mount reload).
   useEffect(() => {
     if (singleItem) return
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      return
+    }
     let active = true
     if (current.type === 'image') {
       player.pause()
