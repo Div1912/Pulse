@@ -272,7 +272,7 @@ function TabBarHost({
       ) : blurTarget != null ? (
         <BlurView
           blurMethod="dimezisBlurViewSdk31Plus"
-          blurReductionFactor={10}
+          blurReductionFactor={16}
           blurTarget={blurTarget ?? undefined}
           intensity={40}
           pointerEvents="none"

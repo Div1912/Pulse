@@ -13,11 +13,12 @@ import { $session } from '@/features/auth/session-store'
 import { dismissWatchNotification } from '@/features/watch/lock-screen-watch'
 import { stopWatch } from '@/features/watch/watch-api'
 import { ROUTES } from '@/shared/routes'
+import { showInAppNotification, type InAppTone } from '@/shared/ui/in-app-toast'
 
 // Show alerts as banners even while the app is open.
 setNotificationHandler({
   handleNotification: () =>
-    Promise.resolve({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
+    Promise.resolve({ shouldPlaySound: true, shouldSetBadge: true, shouldShowBanner: true, shouldShowList: true }),
 })
 
 const SELL_HALF = 'sell_half'
@@ -28,17 +29,33 @@ const WATCH_STOP = 'watch_stop'
 
 const seenTxNotifs = new Set<string>()
 
+export type NotificationScreen = 'portfolio' | 'perps' | 'history' | 'predict' | 'versus'
+
+function routeForScreen(screen?: unknown): Href | undefined {
+  if (screen === 'portfolio') return ROUTES.portfolio
+  if (screen === 'perps') return ROUTES.perps
+  if (screen === 'history') return ROUTES.history
+  if (screen === 'predict') return ROUTES.predictHub
+  if (screen === 'versus') return ROUTES.versus
+  if (screen === 'lens_history') return ROUTES.lensHistory
+  return undefined
+}
+
 /**
- * Fires an immediate local Android banner notification when a transaction completes (swap, send, or perp),
- * and remembers its signature so a matching foreground FCM push does not duplicate the banner.
+ * Fires BOTH a sleek in-app Liquid Glass top banner AND an Android OS notification banner when a transaction
+ * completes (swap, send, perp, Versus pair, Pulse Exclusive stake/claim/faucet), and deduplicates matching FCM pushes.
  */
 export function notifyLocalTransaction(args: {
+  actionLabel?: string
   body: string
+  cluster?: 'mainnet' | 'devnet'
   id?: string | null
   mint?: string
-  screen: 'portfolio' | 'perps' | 'history'
+  screen: NotificationScreen
   symbol?: string
   title: string
+  tone?: InAppTone
+  url?: string
 }) {
   const key = args.id ?? `${args.title}:${args.body}`
   if (seenTxNotifs.has(key)) return
@@ -47,10 +64,25 @@ export function notifyLocalTransaction(args: {
     const oldest = seenTxNotifs.values().next().value
     if (oldest) seenTxNotifs.delete(oldest)
   }
+
+  const inferredTone: InAppTone =
+    args.tone ?? (args.screen === 'predict' ? 'predict' : /^received/i.test(args.title) ? 'received' : 'success')
+
+  showInAppNotification({
+    actionLabel: args.actionLabel ?? (args.url ? 'Solscan' : 'View'),
+    body: args.body,
+    id: key,
+    route: args.url ? undefined : routeForScreen(args.screen),
+    title: args.title,
+    tone: inferredTone,
+    url: args.url,
+  })
+
   void scheduleNotificationAsync({
     content: {
       body: args.body,
       data: {
+        ...(args.cluster ? { cluster: args.cluster } : {}),
         ...(args.mint ? { mint: args.mint } : {}),
         screen: args.screen,
         ...(args.symbol ? { symbol: args.symbol } : {}),
@@ -64,7 +96,7 @@ export function notifyLocalTransaction(args: {
   }).catch(() => undefined)
 }
 
-/** Tapping an alert opens that token; its Sell half / Sell all buttons open the sell screen with that share. */
+/** Tapping an alert opens its destination; foreground pushes also pop the in-app banner and refresh queries. */
 export function useNotificationTap() {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -87,15 +119,49 @@ export function useNotificationTap() {
       { buttonTitle: 'Stop watch', identifier: WATCH_STOP, options: { opensAppToForeground: true } },
     ]).catch(() => undefined)
 
-    // expo-notifications drops data-only FCM pushes (`remoteMessage.notification == null`) while the app is open.
-    // Re-present them on the `alerts` channel so foreground banners and the shade always show.
+    // Handle every incoming foreground FCM push: show sleek in-app top banner + refresh History/Alerts/Portfolio,
+    // and re-present data-only pushes on the `alerts` channel so the Android shade always updates too.
     const received = addNotificationReceivedListener((notification) => {
       const { content, trigger } = notification.request
       if (!trigger || !('type' in trigger) || trigger.type !== 'push') return
-      if (trigger.remoteMessage?.notification != null) return
-      const payload = content.data as { txSig?: unknown; type?: unknown } | undefined
-      if (typeof payload?.txSig === 'string' && seenTxNotifs.has(payload.txSig)) return
+      const payload = content.data as { mint?: unknown; screen?: unknown; txSig?: unknown; type?: unknown } | undefined
+      const txSig = typeof payload?.txSig === 'string' ? payload.txSig : null
+      const alreadyShown = txSig !== null && seenTxNotifs.has(txSig)
       const isWatch = payload?.type === 'trade_watch'
+
+      // Refresh live wallet/alerts/history data immediately whenever a push lands.
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+      if (payload?.type === 'transaction') {
+        void queryClient.invalidateQueries({ queryKey: ['history'] })
+        void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+        void queryClient.invalidateQueries({ queryKey: ['pulse-balance'] })
+        void queryClient.invalidateQueries({ queryKey: ['pulse-positions'] })
+      }
+
+      if (!alreadyShown && !isWatch && content.title) {
+        if (txSig) seenTxNotifs.add(txSig)
+        const targetRoute =
+          routeForScreen(payload?.screen) ??
+          (typeof payload?.mint === 'string' && payload.mint.length > 20 ? ROUTES.token(payload.mint) : ROUTES.alerts)
+        const tone: InAppTone = /^received/i.test(content.title)
+          ? 'received'
+          : payload?.screen === 'predict'
+            ? 'predict'
+            : /drop|pull|failed|loss/i.test(content.title)
+              ? 'danger'
+              : 'info'
+        showInAppNotification({
+          actionLabel: 'Open',
+          body: content.body ?? 'Tap to view details',
+          id: txSig ?? undefined,
+          route: targetRoute,
+          title: content.title,
+          tone,
+        })
+      }
+
+      if (trigger.remoteMessage?.notification != null) return
+      if (alreadyShown) return
       void scheduleNotificationAsync({
         content: {
           body: content.body ?? undefined,
@@ -135,11 +201,10 @@ export function useNotificationTap() {
         return router.push(ROUTES.watch)
       }
 
-      // The morning summary and transaction notifications open their target screen directly.
-      if (data?.screen === 'portfolio') return router.push(ROUTES.portfolio)
-      if (data?.screen === 'perps') return router.push(ROUTES.perps)
-      if (data?.screen === 'history') return router.push(ROUTES.history)
-      if (data?.screen === 'lens_history' || data?.route === '/lens/history') return router.push(ROUTES.lensHistory)
+      // Direct screen routing for transactions, settlements, incoming funds, and summaries.
+      const direct = routeForScreen(data?.screen)
+      if (direct) return router.push(direct)
+      if (data?.route === '/lens/history') return router.push(ROUTES.lensHistory)
       if (typeof data?.mint !== 'string') return
       const symbol = typeof data.symbol === 'string' ? data.symbol : ''
       if (action === SELL_HALF) router.push(ROUTES.sell(data.mint, symbol, 50))

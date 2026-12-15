@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Compass, Flame, Search, TrendingDown, TrendingUp, X } from 'lucide-react-native'
-import { useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
@@ -27,7 +27,7 @@ import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refres
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 
-function MoverCard({
+const MoverCard = memo(function MoverCard({
   badgeLabel,
   card,
   kind,
@@ -82,7 +82,7 @@ function MoverCard({
       </View>
     </AppPressable>
   )
-}
+})
 
 /** Markets tab: frosted search, segmented category pills, live 1h Gainer/Dip spotlight, and frosted token cards. */
 export function FeedFeatureMarkets() {
@@ -105,6 +105,10 @@ export function FeedFeatureMarkets() {
   const signedIn = session !== null
 
   const openToken = useCallback((card: FeedCard) => router.push(ROUTES.token(card.mint)), [router])
+  const renderCard = useCallback(
+    ({ index, item }: { index: number; item: FeedCard }) => <FeedRow card={item} index={index} onPress={openToken} />,
+    [openToken],
+  )
 
   const cards = useMemo(
     () => (searching ? search.cards : (feed.data?.cards ?? [])),
@@ -227,6 +231,7 @@ export function FeedFeatureMarkets() {
             <FlashList
               contentContainerStyle={{ paddingBottom: 112, paddingTop: 4 }}
               data={cards}
+              drawDistance={500}
               keyExtractor={(card) => card.mint}
               ListHeaderComponent={
                 <View style={{ gap: 10, paddingBottom: 8 }}>
@@ -275,7 +280,7 @@ export function FeedFeatureMarkets() {
                 </Text>
               }
               keyboardShouldPersistTaps="handled"
-              renderItem={({ index, item }) => <FeedRow card={item} index={index} onPress={openToken} />}
+              renderItem={renderCard}
               renderScrollComponent={renderPulseRefreshScroll}
               showsVerticalScrollIndicator={false}
             />

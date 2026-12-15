@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import Animated, {
   Easing,
@@ -78,7 +78,7 @@ const PROMO_KEY = 'pulse.practicePromoDismissed'
 const POPULAR_PERP_ORDER = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'SUI', 'HYPE', 'NVDA'] as const
 
 /** Horizontal rounded action card (first card highlighted in Pulse accent, others dark frosted). */
-function ActionCard({
+const ActionCard = memo(function ActionCard({
   active = false,
   Icon,
   label,
@@ -118,9 +118,9 @@ function ActionCard({
       </Text>
     </AppPressable>
   )
-}
+})
 
-function Chip({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
+const Chip = memo(function Chip({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
   return (
     <AppPressable
       accessibilityState={{ selected: active }}
@@ -138,7 +138,7 @@ function Chip({ active, label, onPress }: { active: boolean; label: string; onPr
       <Text style={[text.label, { color: active ? colors.accentInk : colors.textMuted }]}>{label}</Text>
     </AppPressable>
   )
-}
+})
 
 const Line = memo(function Line({
   imageUrl,
@@ -352,14 +352,14 @@ export function HomeFeature() {
     queryKey: ['perp-markets'],
     staleTime: 20_000,
   })
-  const popularPerps = (() => {
+  const popularPerps = useMemo(() => {
     const all = perpsQuery.data?.markets ?? []
     const rank = (sym: string) => {
       const idx = POPULAR_PERP_ORDER.indexOf(sym.toUpperCase() as (typeof POPULAR_PERP_ORDER)[number])
       return idx === -1 ? 999 : idx
     }
     return [...all].sort((a, b) => rank(a.symbol) - rank(b.symbol) || b.volume24hUsd - a.volume24hUsd).slice(0, 6)
-  })()
+  }, [perpsQuery.data?.markets])
   const money = useMoney()
   const [list, setList] = useState<'holdings' | 'top' | 'trending'>('top')
   const [newsTab, setNewsTab] = useState<NewsTab>('all')

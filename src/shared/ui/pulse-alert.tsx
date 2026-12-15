@@ -1,9 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { CheckCircle2, Info, ShieldAlert, type LucideIcon } from 'lucide-react-native'
 import { atom } from 'nanostores'
-import { Alert, Text, View, type AlertButton, type AlertOptions } from 'react-native'
+import { Alert, ScrollView, Text, View, type AlertButton, type AlertOptions } from 'react-native'
 
-import { colors, radius, text } from '@/shared/tokens'
+import { colors, fonts, radius, text } from '@/shared/tokens'
 import { GlassButton } from '@/shared/ui/glass-button'
 import { GlassModal, type GlassModalTone } from '@/shared/ui/glass-modal'
 
@@ -88,7 +88,6 @@ export function PulseAlertHost() {
   return (
     <GlassModal
       animationType="fade"
-      eyebrow={entry.eyebrow}
       onClose={() => {
         if (!cancelable) return
         const cancelBtn = buttons.find((b) => b.style === 'cancel')
@@ -96,26 +95,45 @@ export function PulseAlertHost() {
         cancelBtn?.onPress?.()
       }}
       placement="center"
-      title={title}
       tone={tone}
       visible
     >
-      <View
-        style={{
-          alignItems: 'center',
-          backgroundColor: isDanger ? colors.dangerBg : colors.accentTint,
-          borderColor: isDanger ? 'rgba(248,98,116,0.34)' : 'rgba(97,238,129,0.28)',
-          borderRadius: 16,
-          borderWidth: 1,
-          height: 44,
-          justifyContent: 'center',
-          width: 44,
-        }}
-      >
-        <Icon color={isDanger ? colors.dangerFg : colors.accent} size={21} strokeWidth={2} />
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: isDanger ? colors.dangerBg : colors.accentTint,
+            borderColor: isDanger ? 'rgba(248,98,116,0.34)' : 'rgba(97,238,129,0.28)',
+            borderRadius: 14,
+            borderWidth: 1,
+            height: 44,
+            justifyContent: 'center',
+            width: 44,
+          }}
+        >
+          <Icon color={isDanger ? colors.dangerFg : colors.accent} size={21} strokeWidth={2} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              color: isDanger ? colors.dangerFg : colors.accent,
+              fontFamily: fonts.bold,
+              fontSize: 10.5,
+              letterSpacing: 1.2,
+              textTransform: 'uppercase',
+            }}
+          >
+            {entry.eyebrow}
+          </Text>
+          <Text style={[text.title, { color: colors.text, fontSize: 18, lineHeight: 23 }]}>{title}</Text>
+        </View>
       </View>
 
-      {message ? <Text style={[text.body, { color: colors.textMuted, lineHeight: 20 }]}>{message}</Text> : null}
+      {message ? (
+        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 200 }}>
+          <Text style={[text.body, { color: colors.textMuted, lineHeight: 21 }]}>{message}</Text>
+        </ScrollView>
+      ) : null}
 
       <View
         style={{

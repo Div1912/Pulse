@@ -11,6 +11,7 @@ import { $googleAccount, $googleToken } from '@/features/google/google-flow'
 import { Field } from '@/features/onboarding/ui/onboarding-ui-field'
 import { openSecret, WrongPassphraseError } from '@/features/wallet/pulse-wallet/backup-crypto'
 import { isValidMnemonic } from '@/features/wallet/pulse-wallet/derive'
+import { ImportPhraseModal } from '@/features/wallet/pulse-wallet/import-phrase-modal'
 import { signInWithPulseWallet } from '@/features/wallet/pulse-wallet/sign-in'
 import { saveToVault } from '@/features/wallet/pulse-wallet/vault'
 import { ApiError } from '@/shared/api/client'
@@ -30,6 +31,7 @@ export function OnboardingFeatureRestoreWallet() {
   const cachedAccount = useStore($googleAccount)
   const [found, setFound] = useState<GoogleSessionResponse | null>(cachedAccount)
   const [passphrase, setPassphrase] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -130,7 +132,30 @@ export function OnboardingFeatureRestoreWallet() {
           onPress={() => void restore()}
         />
       ) : null}
-      <TextButton disabled={busy} label="Use a different Google account" onPress={goBack} style={{ marginTop: 4 }} />
+      <TextButton
+        disabled={busy}
+        label="Restore with 12-word recovery phrase"
+        onPress={() => setImportOpen(true)}
+        style={{ marginTop: 6 }}
+      />
+      <TextButton disabled={busy} label="Use a different Google account" onPress={goBack} style={{ marginTop: 2 }} />
+      <ImportPhraseModal
+        expectedAddress={found?.address ?? null}
+        onClose={() => setImportOpen(false)}
+        onImported={async () => {
+          setImportOpen(false)
+          setBusy(true)
+          try {
+            const { isNew } = await signInWithPulseWallet()
+            router.replace(await finishSignIn(isNew))
+          } catch (error) {
+            setMessage(error instanceof ApiError ? error.message : 'Could not sign in with that wallet.')
+          } finally {
+            setBusy(false)
+          }
+        }}
+        visible={importOpen}
+      />
     </Screen>
   )
 }

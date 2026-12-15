@@ -11,11 +11,17 @@ export type AlertPermission = 'denied' | 'granted'
 
 export async function ensureAlertChannel(): Promise<void> {
   if (Platform.OS !== 'android') return
-  // Android 13+ shows the permission prompt and rings high-priority alerts only when the channel exists.
+  // Android 13+ / Realme UI needs MAX importance, sound, vibration, and PUBLIC lockscreen visibility
+  // so background push alerts wake heads-up banners and show cleanly on the lock screen.
   await Promise.all([
     setNotificationChannelAsync('alerts', {
-      importance: AndroidImportance.HIGH,
-      name: 'Alerts',
+      enableVibrate: true,
+      importance: AndroidImportance.MAX,
+      lightColor: '#61EE81',
+      lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
+      name: 'Pulse Activity & Alerts',
+      showBadge: true,
+      vibrationPattern: [0, 180, 100, 180],
     }),
     setNotificationChannelAsync('trade_watch', {
       importance: AndroidImportance.HIGH,

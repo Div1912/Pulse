@@ -84,9 +84,9 @@ export default function TabsLayout() {
   }, [])
 
   const tabSwipe = usePanGesture({
-    activeOffsetX: [-26, 26],
+    activeOffsetX: [-28, 28],
     enabled: !drawerOpen,
-    failOffsetY: [-14, 14],
+    failOffsetY: [-8, 8],
     onDeactivate: (event) => {
       'worklet'
       if (event.canceled) return

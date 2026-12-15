@@ -192,7 +192,7 @@ export function GlassFill({
       {canAndroidBlur ? (
         <BlurView
           blurMethod="dimezisBlurViewSdk31Plus"
-          blurReductionFactor={10}
+          blurReductionFactor={16}
           blurTarget={blurTarget ?? undefined}
           intensity={intensity}
           pointerEvents="none"

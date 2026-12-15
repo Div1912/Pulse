@@ -49,6 +49,7 @@ export function OnboardingFeatureStart() {
   }
 
   function connectWallet() {
+    $googleAccount.set({ address: null, email: null, handle: null, hasAccount: false, hasBackup: false })
     updatePrefs({ onboardingDone: true })
     router.push(ROUTES.connect)
   }

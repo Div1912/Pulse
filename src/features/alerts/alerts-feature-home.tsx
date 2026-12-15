@@ -200,7 +200,11 @@ export function AlertsFeatureHome() {
                         : item.type === 'transaction'
                           ? item.mint === 'PERPS'
                             ? ROUTES.perps
-                            : ROUTES.portfolio
+                            : item.mint === 'PREDICT'
+                              ? ROUTES.predictHub
+                              : item.mint === 'VERSUS'
+                                ? ROUTES.versus
+                                : ROUTES.history
                           : item.type === 'lens_outcome'
                             ? ROUTES.lensHistory
                             : item.type === 'perp_funding'

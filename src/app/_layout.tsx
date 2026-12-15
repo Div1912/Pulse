@@ -18,6 +18,7 @@ import { useBoot } from '@/features/auth/use-boot'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useWatchSync } from '@/features/watch/use-watch'
 import { BRAND_SPLASH_MS, BrandSplash } from '@/shared/ui/brand-splash'
+import { InAppNotificationHost } from '@/shared/ui/in-app-toast'
 import { installGlobalPulseAlert, PulseAlertHost } from '@/shared/ui/pulse-alert'
 import { colors } from '@/shared/tokens'
 
@@ -76,6 +77,7 @@ function RootStack() {
         />
       ) : null}
       {splashGone ? null : <BrandSplash exiting={ready && minDone} onExited={onExited} onShown={onShown} />}
+      <InAppNotificationHost />
       <PulseAlertHost />
     </View>
   )

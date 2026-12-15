@@ -1,10 +1,11 @@
 import { Image } from 'expo-image'
+import { memo } from 'react'
 import { Text, View } from 'react-native'
 
 import { colors, fonts } from '@/shared/tokens'
 
 /** Token logo, with a letter circle when there is no image or it fails to load. */
-export function TokenAvatar({
+export const TokenAvatar = memo(function TokenAvatar({
   imageUrl,
   size = 56,
   symbol,
@@ -36,9 +37,9 @@ export function TokenAvatar({
           recyclingKey={imageUrl}
           source={{ uri: imageUrl }}
           style={{ height: size, position: 'absolute', width: size }}
-          transition={150}
+          transition={0}
         />
       ) : null}
     </View>
   )
-}
+})

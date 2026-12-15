@@ -12,6 +12,8 @@ import { HandleField, type HandleState } from '@/features/handle/handle-field'
 import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { isLocalPulseWallet } from '@/features/swap/util/sign-order'
 import { ImportPhraseModal } from '@/features/wallet/pulse-wallet/import-phrase-modal'
+import { RecoveryPhraseModal } from '@/features/wallet/pulse-wallet/recovery-phrase-modal'
+import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
 import { $walletKind, disconnectSeeker, setWalletKind } from '@/features/wallet/seeker-connect'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import { shortAddress, type Currency } from '@/shared/format'
@@ -46,6 +48,7 @@ export function AccountFeatureSheet() {
   const [handle, setHandle] = useState<HandleState>({ name: '', status: 'empty' })
   const [savingHandle, setSavingHandle] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [phraseOpen, setPhraseOpen] = useState(false)
   const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const onHandle = useCallback((state: HandleState) => setHandle(state), [])
   const { disconnect } = useMobileWallet()
@@ -182,16 +185,33 @@ export function AccountFeatureSheet() {
           />
         </Card>
 
-        {user?.wallet && !inAppWallet ? (
+        {inAppWallet || vaultAddress() ? (
           <Card>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
               <KeyRound color={colors.accent} size={18} />
-              <Title>1-tap in-app signing</Title>
+              <Title>Recovery phrase &amp; backup</Title>
             </View>
             <Note>
-              {`Swaps currently open your external wallet app to sign. Import the 12-word recovery phrase for ${shortAddress(user.wallet)} to approve swaps and sends directly inside Pulse with zero popups.`}
+              Your 12-word recovery phrase is stored only in this phone’s Android Keystore. Back it up offline so you
+              can recover your wallet on any device — or in Phantom, Solflare, and Jupiter.
             </Note>
-            <PrimaryButton label="Enable in-app signing" onPress={() => setImportOpen(true)} />
+            <PrimaryButton label="Show recovery phrase" onPress={() => setPhraseOpen(true)} />
+            <TextButton
+              label="Recover / import from 12-word phrase"
+              onPress={() => setImportOpen(true)}
+              style={{ alignSelf: 'flex-start' }}
+            />
+          </Card>
+        ) : user?.wallet ? (
+          <Card>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+              <KeyRound color={colors.accent} size={18} />
+              <Title>1-tap in-app signing &amp; recovery</Title>
+            </View>
+            <Note>
+              {`Swaps currently open your external wallet app to sign. Import the 12-word recovery phrase for ${shortAddress(user.wallet)} to approve trades directly inside Pulse with zero popups.`}
+            </Note>
+            <PrimaryButton label="Import recovery phrase" onPress={() => setImportOpen(true)} />
           </Card>
         ) : null}
 
@@ -344,6 +364,11 @@ export function AccountFeatureSheet() {
         <PrimaryButton label="Sign out" onPress={confirmSignOut} />
       </ScrollView>
       <ConfirmModal onClose={() => setDialog(null)} state={dialog} />
+      <RecoveryPhraseModal
+        address={user?.wallet ?? vaultAddress()}
+        onClose={() => setPhraseOpen(false)}
+        visible={phraseOpen}
+      />
       <ImportPhraseModal
         expectedAddress={user?.wallet ?? null}
         onClose={() => setImportOpen(false)}

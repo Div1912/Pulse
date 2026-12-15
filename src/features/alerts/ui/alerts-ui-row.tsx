@@ -98,7 +98,19 @@ export function AlertRow({
 
       <View style={{ flexDirection: 'row', gap: 8, paddingLeft: 52 }}>
         {tx ? (
-          <ActionPill label={alert.mint === 'PERPS' ? 'Open perps' : 'View in portfolio'} onPress={onPress} primary />
+          <ActionPill
+            label={
+              alert.mint === 'PERPS'
+                ? 'Open perps'
+                : alert.mint === 'PREDICT'
+                  ? 'Open Predict'
+                  : alert.mint === 'VERSUS'
+                    ? 'Open Versus'
+                    : 'View in history'
+            }
+            onPress={onPress}
+            primary
+          />
         ) : summary ? (
           <ActionPill label="Open portfolio" onPress={onPress} />
         ) : lens ? (

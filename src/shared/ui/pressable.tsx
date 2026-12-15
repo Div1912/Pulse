@@ -45,6 +45,7 @@ export function AppPressable({
         onPressOut?.(event)
       }}
       style={wrapperStyle}
+      unstable_pressDelay={65}
       {...rest}
     >
       <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>

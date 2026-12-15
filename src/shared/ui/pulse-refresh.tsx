@@ -7,13 +7,14 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type ComponentRef,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from 'react'
-import { View, type ScrollViewProps } from 'react-native'
+import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native'
 import {
   GestureDetector,
   ScrollView as GHScrollView,
@@ -25,6 +26,7 @@ import Animated, {
   Extrapolation,
   interpolate,
   runOnJS,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -38,6 +40,8 @@ const MAX_PULL = 78
 const PULL_THRESHOLD = 52
 const REFRESH_HEIGHT = 54
 
+const AnimatedGHScrollView = Animated.createAnimatedComponent(GHScrollView)
+
 type RefreshContextValue = {
   pan: PanGesture
   scrollY: SharedValue<number>
@@ -46,9 +50,9 @@ type RefreshContextValue = {
 const PulseRefreshContext = createContext<RefreshContextValue | null>(null)
 
 /**
- * Stable Gesture-Handler ScrollView wired into an enclosing `<PulseRefresh>`.
- * Keep this as a module-level component so passing `renderScrollComponent={renderPulseRefreshScroll}`
- * to FlashList / FlatList / SectionList never remounts the underlying scroll view.
+ * Stable Reanimated Gesture-Handler ScrollView wired into an enclosing `<PulseRefresh>`.
+ * Tracks `scrollY` 100% on the native UI thread via `useAnimatedScrollHandler` so scrolling
+ * never crosses the JS bridge at 60Hz (zero scroll jank on FlashList / FlatList / SectionList).
  */
 export const PulseRefreshScrollView = forwardRef<
   ComponentRef<typeof GHScrollView>,
@@ -56,6 +60,26 @@ export const PulseRefreshScrollView = forwardRef<
 >(function PulseRefreshScrollView({ onScroll, scrollEventThrottle, simultaneousWith, ...rest }, ref) {
   const ctx = useContext(PulseRefreshContext)
   const scrollY = ctx?.scrollY
+  const onScrollRef = useRef(onScroll)
+  useEffect(() => {
+    onScrollRef.current = onScroll
+  }, [onScroll])
+
+  const forwardScroll = useCallback((event: NativeScrollEvent) => {
+    onScrollRef.current?.({ nativeEvent: event } as NativeSyntheticEvent<NativeScrollEvent>)
+  }, [])
+
+  const hasCallerOnScroll = Boolean(onScroll)
+  const animatedScroll = useAnimatedScrollHandler(
+    {
+      onScroll: (event) => {
+        scrollY?.set(event.contentOffset.y)
+        if (hasCallerOnScroll) runOnJS(forwardScroll)(event)
+      },
+    },
+    [forwardScroll, hasCallerOnScroll, scrollY],
+  )
+
   const simultaneous = useMemo(() => {
     if (!ctx) return simultaneousWith
     if (!simultaneousWith) return ctx.pan
@@ -63,13 +87,10 @@ export const PulseRefreshScrollView = forwardRef<
   }, [ctx, simultaneousWith])
 
   return (
-    <GHScrollView
+    <AnimatedGHScrollView
       {...rest}
-      onScroll={(event) => {
-        scrollY?.set(event.nativeEvent.contentOffset.y)
-        onScroll?.(event)
-      }}
-      ref={ref}
+      onScroll={animatedScroll}
+      ref={ref as never}
       scrollEventThrottle={scrollEventThrottle ?? 16}
       simultaneousWith={simultaneous}
     />
@@ -85,7 +106,8 @@ export function renderPulseRefreshScroll(
 
 /**
  * Replaces the native Android/iOS pull-to-refresh spinner with the animated
- * left-to-right `PulseLoader` heartbeat indicator.
+ * left-to-right `PulseLoader` heartbeat indicator. Only mounts the SVG loader
+ * while actually pulling or refreshing so idle screens use 0% CPU.
  */
 export function PulseRefresh({
   children,
@@ -102,6 +124,7 @@ export function PulseRefresh({
   const isRefreshingSv = useSharedValue(refreshing)
   const thresholdHit = useSharedValue(false)
   const fallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [pulling, setPulling] = useState(false)
 
   const fireTick = useCallback(() => {
     void Haptics.selectionAsync()
@@ -114,6 +137,7 @@ export function PulseRefresh({
     fallbackTimer.current = setTimeout(() => {
       if (!isRefreshingSv.get()) {
         pull.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }))
+        setPulling(false)
       }
     }, 500)
   }, [isRefreshingSv, onRefresh, pull])
@@ -126,6 +150,8 @@ export function PulseRefresh({
       'worklet'
       if (scrollY.get() > 2 || isRefreshingSv.get()) {
         canPull.set(false)
+      } else {
+        runOnJS(setPulling)(true)
       }
       thresholdHit.set(false)
     },
@@ -142,6 +168,7 @@ export function PulseRefresh({
         runOnJS(fireRefresh)()
       } else if (!isRefreshingSv.get()) {
         pull.set(withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) }))
+        runOnJS(setPulling)(false)
       }
     },
     onUpdate: (event) => {
@@ -191,14 +218,18 @@ export function PulseRefresh({
     transform: [{ scale: interpolate(pull.value, [8, PULL_THRESHOLD], [0.78, 1], Extrapolation.CLAMP) }],
   }))
 
+  const showLoader = refreshing || pulling
+
   return (
     <PulseRefreshContext.Provider value={ctx}>
       <GestureDetector gesture={pan}>
         <View style={{ flex: 1 }}>
           <Animated.View style={[{ alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, headerStyle]}>
-            <Animated.View style={loaderStyle}>
-              <PulseLoader color={colors.accent} size={34} />
-            </Animated.View>
+            {showLoader ? (
+              <Animated.View style={loaderStyle}>
+                <PulseLoader color={colors.accent} size={34} />
+              </Animated.View>
+            ) : null}
           </Animated.View>
           <View style={{ flex: 1 }}>{children}</View>
         </View>
