@@ -82,7 +82,11 @@ export interface UnifiedRejected {
 
 const fmtUsd = (v: number, digits = 2) =>
   `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`
-const fmtSignedUsd = (v: number, digits = 2) => `${v >= 0 ? '+' : '-'}$${Math.abs(v).toFixed(digits)}`
+const fmtSignedUsd = (v: number, digits = 2) => {
+  const abs = Math.abs(v)
+  const d = digits === 2 && abs > 0 && abs < 0.01 ? 4 : digits
+  return `${v >= 0 ? '+' : '-'}$${abs.toFixed(d)}`
+}
 const fmtSignedPct = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`
 const fmtRatio = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toFixed(5))
 const fmtPrice = (v: number) =>

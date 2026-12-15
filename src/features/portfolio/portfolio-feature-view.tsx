@@ -46,7 +46,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
 
   const unprotected = showExits
     ? (data?.holdings.find((h) => {
-        if (h.mint === WRAPPED_SOL) return false
+        if (NON_EXIT_MINTS.has(h.mint)) return false
         const e = activeExits.get(h.mint)
         return !e || (e.slPct === null && e.trailPct === null)
       }) ?? null)
@@ -246,7 +246,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
                   imageUrl={images[holding.mint] ?? null}
                   key={holding.mint}
                   onPress={openToken}
-                  showExit={showExits && holding.mint !== WRAPPED_SOL}
+                  showExit={showExits && !NON_EXIT_MINTS.has(holding.mint)}
                   totalUsd={data.totalValueUsd}
                 />
               ))
@@ -263,7 +263,11 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
   )
 }
 
-const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
+const NON_EXIT_MINTS = new Set([
+  'So11111111111111111111111111111111111111112', // SOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+])
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (

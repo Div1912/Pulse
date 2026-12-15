@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Swords,
+  Wallet,
   X,
 } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
@@ -18,7 +19,7 @@ import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { $session } from '@/features/auth/session-store'
-import { buildDeposit, buildRegister, sendRegister, submitPerp } from '@/features/perps/perps-api'
+import { buildDeposit, buildRegister, buildWithdraw, sendRegister, submitPerp } from '@/features/perps/perps-api'
 import { requestKey, versusApi, VersusError, versusLiveApi, versusSandboxEnabled } from '@/features/versus/versus-api'
 import {
   GuardRejectedView,
@@ -265,6 +266,39 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       refreshState()
+    },
+  })
+
+  const withdrawMargin = useMutation({
+    mutationFn: async (amountUsd: number) => {
+      if (!token) throw new Error('Sign in with your wallet first.')
+      const built = await buildWithdraw(token, amountUsd)
+      const signed = await signer.signBase64Transaction(built.transaction)
+      const res = await submitPerp(token, { requestId: built.requestId, signedTransaction: signed })
+      if (res.status !== 'success') throw new Error(res.message ?? 'Withdraw did not confirm.')
+      return { amountUsd, res }
+    },
+    onError: (e) => {
+      if (!isWalletCancel(e)) setError(messageOf(e))
+    },
+    onMutate: () => setError(null),
+    onSuccess: ({ amountUsd, res }) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      refreshState()
+      void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
+      void queryClient.invalidateQueries({ queryKey: ['history'] })
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+      notifyLocalTransaction({
+        actionLabel: 'Portfolio',
+        body: `$${amountUsd.toFixed(2)} USDC moved from Phoenix margin back to your Pulse Wallet`,
+        cluster: 'mainnet',
+        id: res.signature,
+        mint: 'VERSUS',
+        screen: 'portfolio',
+        symbol: 'USDC',
+        title: `Withdrew $${amountUsd.toFixed(2)} USDC`,
+        tone: 'received',
+      })
     },
   })
 
@@ -539,6 +573,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     approveMutation.isPending ||
     registerPhoenix.isPending ||
     depositMargin.isPending ||
+    withdrawMargin.isPending ||
     setupSubaccounts.isPending ||
     scenarioMutation.isPending ||
     resetMutation.isPending
@@ -642,7 +677,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
   const chartUp = headlineChange >= 0
   const chartColor = chartUp ? colors.up : colors.down
 
-  const marginPresets = mode === 'sandbox' ? [40, 100, 200, 500] : [4, 6, 10, 20]
+  const marginPresets = mode === 'sandbox' ? [40, 100, 200, 500] : [2, 4, 10, 20]
   const totalMarginNum = Number(totalMarginText) || (mode === 'sandbox' ? 100 : 4)
   const liveNeedsRegister = mode === 'live' && Boolean(token) && liveStateQuery.data && !liveStateQuery.data.registered
   const liveNeedsSetup = mode === 'live' && liveStateQuery.data?.registered && !liveStateQuery.data.subaccountsReady
@@ -1123,6 +1158,69 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
             }}
           />
         )}
+
+        {/* 1-tap Withdraw free Phoenix margin back to Pulse Wallet */}
+        {mode === 'live' && !unifiedOpenPair && liveFreeUsd >= 0.05 ? (
+          <View
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderRadius: 16,
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: 10,
+              justifyContent: 'space-between',
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+            }}
+          >
+            <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10 }}>
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.accentTint,
+                  borderRadius: 11,
+                  height: 34,
+                  justifyContent: 'center',
+                  width: 34,
+                }}
+              >
+                <Wallet color={colors.accent} size={16} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[text.bodyStrong, tabular, { color: colors.text, fontSize: 13.5 }]}>
+                  {`Phoenix margin · $${liveFreeUsd.toFixed(2)}`}
+                </Text>
+                <Text numberOfLines={1} style={[text.micro, { color: colors.textMuted }]}>
+                  Ready to trade or withdraw to wallet
+                </Text>
+              </View>
+            </View>
+            <AppPressable
+              accessibilityLabel="Withdraw Phoenix margin to Pulse Wallet"
+              disabled={busy}
+              onPress={() => {
+                const amt = Math.floor(liveFreeUsd * 100) / 100
+                if (amt >= 0.05) withdrawMargin.mutate(amt)
+              }}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderColor: 'rgba(97,238,129,0.38)',
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                opacity: busy ? 0.55 : 1,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+              }}
+            >
+              <Text style={[text.micro, { color: colors.accent, fontWeight: '700' }]}>
+                {withdrawMargin.isPending ? 'Withdrawing…' : 'Withdraw'}
+              </Text>
+            </AppPressable>
+          </View>
+        ) : null}
 
         {/* Footer note / Sandbox test scenarios bar */}
         {mode === 'sandbox' && sbView ? (
