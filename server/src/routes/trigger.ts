@@ -7,6 +7,7 @@ import {
   MIN_ORDER_USD,
   ORDER_DAYS,
   orderLevels,
+  parseExactExit,
   parseExitChoice,
   signatureBytes,
   type ExitChoice,
@@ -125,13 +126,21 @@ trigger.post('/trigger/craft', async (c) => {
     amountRaw?: unknown
     mint?: unknown
     slPct?: unknown
+    slPriceUsd?: unknown
     tpPct?: unknown
+    tpPriceUsd?: unknown
     trailPct?: unknown
   } | null
   const mint = typeof body?.mint === 'string' ? body.mint : ''
   if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
-  const choice = body ? parseExitChoice(body) : null
-  if (!choice) return fail(c, 400, 'bad_level', 'Choose one of the listed take-profit / stop-loss or trailing levels.')
+  const hasExact =
+    body !== null &&
+    ((body.slPriceUsd !== undefined && body.slPriceUsd !== null) ||
+      (body.tpPriceUsd !== undefined && body.tpPriceUsd !== null))
+  const presetChoice = !hasExact && body ? parseExitChoice(body) : null
+  if (!hasExact && !presetChoice) {
+    return fail(c, 400, 'bad_level', 'Choose one of the listed take-profit / stop-loss or trailing levels.')
+  }
 
   try {
     const [{ price, symbol }, held, decimals] = await Promise.all([
@@ -140,6 +149,16 @@ trigger.post('/trigger/craft', async (c) => {
       mintDecimals(mint),
     ])
     if (price === null) return fail(c, 422, 'no_price', 'Pulse could not get a price to set the order from.')
+
+    let choice: ExitChoice
+    if (hasExact && body) {
+      const parsed = parseExactExit(body, price)
+      if (!parsed.ok) return fail(c, 400, 'bad_level', parsed.reason)
+      choice = parsed.value
+    } else {
+      choice = presetChoice!
+    }
+
     // The order covers what was just bought (or everything held, if less): never more than the wallet has.
     const asked = typeof body?.amountRaw === 'string' && /^\d+$/.test(body.amountRaw) ? BigInt(body.amountRaw) : held
     const amount = asked < held ? asked : held
@@ -160,7 +179,7 @@ trigger.post('/trigger/craft', async (c) => {
       amount: amount.toString(),
       inputMint: mint,
       outputMint: USDC_MINT,
-      subType: choice.kind === 'oco' ? 'oco' : 'single',
+      subType: choice.kind === 'trail' ? 'single' : 'oco',
       userAddress: user,
     })
     pending.set(res.requestId, {
@@ -172,11 +191,20 @@ trigger.post('/trigger/craft', async (c) => {
       symbol,
       user,
     })
+    const levels = orderLevels(choice, price)
     const summary =
-      choice.kind === 'oco'
-        ? `Jupiter sells your ${symbol} for USDC at +${choice.tpPct}% or −${choice.slPct}%, even with Pulse closed.`
-        : `Jupiter sells your ${symbol} for USDC if it falls ${choice.trailPct}% from its high, even with Pulse closed.`
-    return c.json({ requestId: res.requestId, summary, transaction: res.transaction } satisfies TriggerCraft)
+      choice.kind === 'exact_oco'
+        ? `Jupiter sells your ${symbol} for USDC at TP $${choice.tpPriceUsd.toPrecision(4)} or SL $${choice.slPriceUsd.toPrecision(4)}, even with Pulse closed.`
+        : choice.kind === 'oco'
+          ? `Jupiter sells your ${symbol} for USDC at +${choice.tpPct}% or −${choice.slPct}%, even with Pulse closed.`
+          : `Jupiter sells your ${symbol} for USDC if it falls ${choice.trailPct}% from its high, even with Pulse closed.`
+    return c.json({
+      requestId: res.requestId,
+      slPriceUsd: levels.kind === 'oco' ? levels.slPriceUsd : null,
+      summary,
+      tpPriceUsd: levels.kind === 'oco' ? levels.tpPriceUsd : null,
+      transaction: res.transaction,
+    } satisfies TriggerCraft)
   } catch (error) {
     return triggerFail(c, error, 'Could not prepare the Jupiter order. Your Pulse alert exits still work.')
   }
@@ -208,14 +236,26 @@ trigger.post('/trigger/orders', async (c) => {
       userPubkey: user,
     })
     const levels = orderLevels(p.choice, p.priceUsd)
+    const slPct =
+      p.choice.kind === 'oco'
+        ? p.choice.slPct
+        : p.choice.kind === 'exact_oco'
+          ? Math.round(((p.priceUsd - p.choice.slPriceUsd) / p.priceUsd) * 1000) / 10
+          : null
+    const tpPct =
+      p.choice.kind === 'oco'
+        ? p.choice.tpPct
+        : p.choice.kind === 'exact_oco'
+          ? Math.round(((p.choice.tpPriceUsd - p.priceUsd) / p.priceUsd) * 1000) / 10
+          : null
     setExit(user, {
       basePriceUsd: p.priceUsd,
       mint: p.mint,
       orderId: order.id,
-      slPct: p.choice.kind === 'oco' ? p.choice.slPct : null,
+      slPct,
       slPriceUsd: levels.kind === 'oco' ? levels.slPriceUsd : null,
       symbol: p.symbol,
-      tpPct: p.choice.kind === 'oco' ? p.choice.tpPct : null,
+      tpPct,
       tpPriceUsd: levels.kind === 'oco' ? levels.tpPriceUsd : null,
       trailPct: p.choice.kind === 'trail' ? p.choice.trailPct : null,
     })

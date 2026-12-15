@@ -21,7 +21,7 @@ import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
 import { $walletKind } from '@/features/wallet/seeker-connect'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
 import { ApiError } from '@/shared/api/client'
-import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
+import { formatTokenAmount, formatUsd, formatUsdPrice, shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
@@ -59,9 +59,12 @@ const PERCENTS = [25, 50, 75, 100] as const
 type ReviewProps =
   | {
       amountUsd: number
+      exactSlPrice?: number
+      exactTpPrice?: number
       initialSlPct?: number
       initialTpPct?: number
       mint: string
+      noExits?: boolean
       payMint?: string
       payPercent?: number
       paySymbol?: string
@@ -99,8 +102,13 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [approveOpen, setApproveOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const exactSlPrice = props.side === 'buy' ? (props.exactSlPrice ?? null) : null
+  const exactTpPrice = props.side === 'buy' ? (props.exactTpPrice ?? null) : null
+  const hasExactExits = exactSlPrice !== null || exactTpPrice !== null
+  const planHasNoExits = props.side === 'buy' && Boolean(props.noExits) && !hasExactExits
   const exits = useExits()
-  const [exitMode, setExitMode] = useState<ExitMode>('tpsl')
+  const [exitMode, setExitMode] = useState<ExitMode>(planHasNoExits ? 'off' : 'tpsl')
+  const [useExactPlan, setUseExactPlan] = useState(hasExactExits)
   const [tpPct, setTpPct] = useState(
     props.side === 'buy' && props.initialTpPct && [25, 50, 100, 200].includes(props.initialTpPct)
       ? props.initialTpPct
@@ -209,7 +217,11 @@ export function SwapFeatureReview(props: ReviewProps) {
         let exitsSet: string | null = null
         if (withExits) {
           const levels =
-            exitMode === 'trail' ? { slPct: null, tpPct: null, trailPct } : { slPct, tpPct, trailPct: null }
+            exitMode === 'trail'
+              ? { slPct: null, tpPct: null, trailPct }
+              : useExactPlan && hasExactExits
+                ? { slPct: null, slPriceUsd: exactSlPrice, tpPct: null, tpPriceUsd: exactTpPrice, trailPct: null }
+                : { slPct, tpPct, trailPct: null }
           try {
             const saved = await exits.save.mutateAsync({ mint, ...levels })
             exitsSet = exitText(saved.exits.find((e) => e.mint === mint && e.status === 'active') ?? null)
@@ -643,7 +655,71 @@ export function SwapFeatureReview(props: ReviewProps) {
                   </View>
                 </View>
 
-                {exitMode === 'tpsl' ? (
+                {exitMode === 'tpsl' && useExactPlan && hasExactExits ? (
+                  <View style={{ gap: 8 }}>
+                    {(() => {
+                      const quotedUnitPrice =
+                        Number(data.receiveAmount) > 0 ? data.amountUsd / Number(data.receiveAmount) : null
+                      const tpImplied =
+                        exactTpPrice && quotedUnitPrice && quotedUnitPrice > 0
+                          ? ((exactTpPrice - quotedUnitPrice) / quotedUnitPrice) * 100
+                          : null
+                      const slImplied =
+                        exactSlPrice && quotedUnitPrice && quotedUnitPrice > 0
+                          ? ((exactSlPrice - quotedUnitPrice) / quotedUnitPrice) * 100
+                          : null
+                      return (
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <View
+                            style={{
+                              backgroundColor: colors.surface2,
+                              borderColor: 'rgba(92,232,135,0.28)',
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              flex: 1,
+                              gap: 2,
+                              padding: 10,
+                            }}
+                          >
+                            <Text style={[text.micro, { color: colors.textMuted }]}>Exact take profit</Text>
+                            <Text style={[text.bodyStrong, tabular, { color: colors.up, fontSize: 15 }]}>
+                              {exactTpPrice ? formatUsdPrice(String(exactTpPrice)) : 'Not set'}
+                            </Text>
+                            {tpImplied !== null ? (
+                              <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                                {tpImplied >= 0 ? `+${tpImplied.toFixed(1)}%` : `${tpImplied.toFixed(1)}%`}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <View
+                            style={{
+                              backgroundColor: colors.surface2,
+                              borderColor: 'rgba(248,98,116,0.28)',
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              flex: 1,
+                              gap: 2,
+                              padding: 10,
+                            }}
+                          >
+                            <Text style={[text.micro, { color: colors.textMuted }]}>Exact stop loss</Text>
+                            <Text style={[text.bodyStrong, tabular, { color: colors.down, fontSize: 15 }]}>
+                              {exactSlPrice ? formatUsdPrice(String(exactSlPrice)) : 'Not set'}
+                            </Text>
+                            {slImplied !== null ? (
+                              <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                                {`${slImplied.toFixed(1)}%`}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      )
+                    })()}
+                    <AppPressable onPress={() => setUseExactPlan(false)} style={{ alignSelf: 'flex-start' }}>
+                      <Text style={[text.micro, { color: colors.textFaint }]}>Switch to % presets</Text>
+                    </AppPressable>
+                  </View>
+                ) : exitMode === 'tpsl' ? (
                   <View style={{ gap: 10 }}>
                     <View style={{ gap: 6 }}>
                       <Text style={[text.micro, { color: colors.textMuted }]}>Take profit</Text>
@@ -750,6 +826,10 @@ export function SwapFeatureReview(props: ReviewProps) {
                       })}
                     </View>
                   </View>
+                ) : planHasNoExits ? (
+                  <Text style={[text.micro, { color: colors.textMuted }]}>
+                    No exit set on this plan. This buy executes without automatic TP/SL.
+                  </Text>
                 ) : null}
               </View>
             ) : null}

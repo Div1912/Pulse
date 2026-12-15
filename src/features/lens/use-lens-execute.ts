@@ -17,19 +17,6 @@ import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import type { LensEvaluateResponse, PerpOpenQuote } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 
-function snapChoice(pct: number, choices: readonly number[]): number {
-  let best = choices[0]!
-  let bestDist = Math.abs(pct - best)
-  for (const c of choices) {
-    const d = Math.abs(pct - c)
-    if (d < bestDist) {
-      best = c
-      bestDist = d
-    }
-  }
-  return best
-}
-
 export function useLensExecute() {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -46,16 +33,9 @@ export function useLensExecute() {
   function openSpotReview(ev: LensEvaluateResponse) {
     if (!ev.asset.mint || !ev.marketSizing.notionalUsd) return
     const amountUsd = Math.max(1, Math.round(ev.marketSizing.notionalUsd * 100) / 100)
-    const rawTpPct =
-      ev.math.activeTarget && ev.asset.priceUsd > 0
-        ? ((ev.math.activeTarget - ev.asset.priceUsd) / ev.asset.priceUsd) * 100
-        : 50
-    const rawSlPct =
-      ev.draft.stopLoss && ev.asset.priceUsd > 0
-        ? ((ev.asset.priceUsd - ev.draft.stopLoss) / ev.asset.priceUsd) * 100
-        : 20
-    const tpPct = snapChoice(Math.max(1, rawTpPct), [25, 50, 100, 200])
-    const slPct = snapChoice(Math.max(1, rawSlPct), [10, 20, 30, 50])
+    const exactTp = ev.math.activeTarget && ev.math.activeTarget > 0 ? ev.math.activeTarget : undefined
+    const exactSl = ev.draft.stopLoss && ev.draft.stopLoss > 0 ? ev.draft.stopLoss : undefined
+    const noExits = !exactTp && !exactSl
 
     const proceed = () => {
       if (signedIn && session) {
@@ -68,7 +48,13 @@ export function useLensExecute() {
           venue: 'spot',
         }).then(() => queryClient.invalidateQueries({ queryKey: ['lens-journal'] }))
       }
-      router.push(ROUTES.review(ev.asset.mint!, ev.asset.symbol, amountUsd, { slPct, tpPct }))
+      router.push(
+        ROUTES.review(ev.asset.mint!, ev.asset.symbol, amountUsd, {
+          ...(noExits ? { noExits: true } : {}),
+          ...(exactSl ? { slPrice: exactSl } : {}),
+          ...(exactTp ? { tpPrice: exactTp } : {}),
+        }),
+      )
     }
 
     if (ev.onChain.safetyLabel === 'danger') {

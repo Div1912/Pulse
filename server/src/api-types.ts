@@ -184,6 +184,9 @@ export interface TriggerCraft {
   transaction: string
   /** What the order will do, for the receipt before signing. */
   summary: string
+  /** Exact trigger levels applied when creating an OCO order (null for trailing orders). */
+  slPriceUsd?: number | null
+  tpPriceUsd?: number | null
 }
 
 /** A withdrawal that cancels a Jupiter order, ready for the wallet to sign. */

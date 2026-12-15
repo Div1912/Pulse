@@ -5,7 +5,13 @@ export const fetchExits = (token: string) => api<ExitsResponse>('/exits', { toke
 export const putExit = (
   token: string,
   mint: string,
-  body: { slPct: number | null; tpPct: number | null; trailPct: number | null },
+  body: {
+    slPct: number | null
+    slPriceUsd?: number | null
+    tpPct: number | null
+    tpPriceUsd?: number | null
+    trailPct: number | null
+  },
 ) => api<ExitsResponse>(`/exits/${mint}`, { body, method: 'PUT', token })
 export const deleteExit = (token: string, mint: string) =>
   api<ExitsResponse>(`/exits/${mint}`, { method: 'DELETE', token })

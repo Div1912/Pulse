@@ -42,11 +42,22 @@ export const ROUTES = {
     mint: string,
     symbol: string,
     amountUsd: number,
-    options?: { payMint?: string; payPercent?: number; paySymbol?: string; slPct?: number; tpPct?: number },
+    options?: {
+      noExits?: boolean
+      payMint?: string
+      payPercent?: number
+      paySymbol?: string
+      slPct?: number
+      slPrice?: number
+      tpPct?: number
+      tpPrice?: number
+    },
   ) =>
     `/review?mint=${mint}&symbol=${encodeURIComponent(symbol)}&amount=${amountUsd}${
       options?.tpPct ? `&tp=${options.tpPct}` : ''
     }${options?.slPct ? `&sl=${options.slPct}` : ''}${
+      options?.tpPrice ? `&tpPrice=${options.tpPrice}` : ''
+    }${options?.slPrice ? `&slPrice=${options.slPrice}` : ''}${options?.noExits ? '&noExits=1' : ''}${
       options?.payMint ? `&payMint=${encodeURIComponent(options.payMint)}` : ''
     }${options?.paySymbol ? `&paySymbol=${encodeURIComponent(options.paySymbol)}` : ''}${
       options?.payPercent ? `&payPercent=${options.payPercent}` : ''

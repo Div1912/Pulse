@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { ExitsResponse } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { SL_CHOICES, TP_CHOICES, TRAIL_CHOICES, targets } from '../rules/exits'
+import { parseExactAlertLevels } from '../rules/trigger'
 import { tokenPools } from '../services/coingecko/rest'
 import { activeExit, removeExit, exitsOf, setExit } from '../services/exit-store'
 import { num } from '../services/token-safety'
@@ -24,20 +25,31 @@ exits.put('/exits/:mint', async (c) => {
   if (!user) return fail(c, 401, 'unauthorized', 'Please sign in to set exits.')
   const mint = c.req.param('mint')
   if (!MINT.test(mint)) return fail(c, 400, 'bad_mint', 'That is not a valid token address.')
-  const body = (await c.req.json().catch(() => null)) as { slPct?: unknown; tpPct?: unknown; trailPct?: unknown } | null
-  const tpPct = body?.tpPct === null || body?.tpPct === undefined ? null : Number(body.tpPct)
-  const slPct = body?.slPct === null || body?.slPct === undefined ? null : Number(body.slPct)
+  const body = (await c.req.json().catch(() => null)) as {
+    slPct?: unknown
+    slPriceUsd?: unknown
+    tpPct?: unknown
+    tpPriceUsd?: unknown
+    trailPct?: unknown
+  } | null
+  const hasExact =
+    body !== null &&
+    ((body.slPriceUsd !== undefined && body.slPriceUsd !== null) ||
+      (body.tpPriceUsd !== undefined && body.tpPriceUsd !== null))
+  const tpPct = !hasExact && body?.tpPct !== null && body?.tpPct !== undefined ? Number(body.tpPct) : null
+  const slPct = !hasExact && body?.slPct !== null && body?.slPct !== undefined ? Number(body.slPct) : null
   const trailPct = body?.trailPct === null || body?.trailPct === undefined ? null : Number(body.trailPct)
   if (trailPct !== null && !(TRAIL_CHOICES as readonly number[]).includes(trailPct)) {
     return fail(c, 400, 'bad_level', 'Choose one of the listed trailing-stop levels.')
   }
   if (
-    (tpPct !== null && !(TP_CHOICES as readonly number[]).includes(tpPct)) ||
-    (slPct !== null && !(SL_CHOICES as readonly number[]).includes(slPct))
+    !hasExact &&
+    ((tpPct !== null && !(TP_CHOICES as readonly number[]).includes(tpPct)) ||
+      (slPct !== null && !(SL_CHOICES as readonly number[]).includes(slPct)))
   ) {
     return fail(c, 400, 'bad_level', 'Choose one of the listed take-profit and stop-loss levels.')
   }
-  if (tpPct === null && slPct === null && trailPct === null) {
+  if (!hasExact && tpPct === null && slPct === null && trailPct === null) {
     return fail(c, 400, 'bad_level', 'Pick at least a take-profit, a stop-loss or a trailing stop.')
   }
 
@@ -53,6 +65,21 @@ exits.put('/exits/:mint', async (c) => {
     const price = num(best?.attributes.base_token_price_usd)
     if (price === null || price <= 0) return fail(c, 422, 'no_price', 'Pulse could not get a price to set exits from.')
     const symbol = pools.value.included?.find((t) => t.attributes.address === mint)?.attributes.symbol ?? 'TOKEN'
+    if (hasExact && body) {
+      const exact = parseExactAlertLevels(body, price)
+      if (!exact.ok) return fail(c, 400, 'bad_level', exact.reason)
+      setExit(user, {
+        basePriceUsd: price,
+        mint,
+        slPct: exact.slPct,
+        slPriceUsd: exact.slPriceUsd,
+        symbol,
+        tpPct: exact.tpPct,
+        tpPriceUsd: exact.tpPriceUsd,
+        trailPct,
+      })
+      return c.json({ exits: exitsOf(user) } satisfies ExitsResponse)
+    }
     const levels = targets(price, tpPct, slPct)
     setExit(user, {
       basePriceUsd: price,

@@ -22,8 +22,21 @@ export function useExits() {
   })
 
   const save = useMutation({
-    mutationFn: (args: { mint: string; slPct: number | null; tpPct: number | null; trailPct: number | null }) =>
-      putExit(token as string, args.mint, { slPct: args.slPct, tpPct: args.tpPct, trailPct: args.trailPct }),
+    mutationFn: (args: {
+      mint: string
+      slPct: number | null
+      slPriceUsd?: number | null
+      tpPct: number | null
+      tpPriceUsd?: number | null
+      trailPct: number | null
+    }) =>
+      putExit(token as string, args.mint, {
+        slPct: args.slPct,
+        ...(args.slPriceUsd !== undefined ? { slPriceUsd: args.slPriceUsd } : {}),
+        tpPct: args.tpPct,
+        ...(args.tpPriceUsd !== undefined ? { tpPriceUsd: args.tpPriceUsd } : {}),
+        trailPct: args.trailPct,
+      }),
     onSuccess: set,
   })
 
