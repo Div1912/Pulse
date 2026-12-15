@@ -37,19 +37,27 @@ export function useLensExecute() {
     const exactSl = ev.draft.stopLoss && ev.draft.stopLoss > 0 ? ev.draft.stopLoss : undefined
     const noExits = !exactTp && !exactSl
 
-    const proceed = () => {
+    const proceed = async () => {
+      let journalId: string | undefined
       if (signedIn && session) {
-        void recordLensJournal(session.token, {
-          decision: 'executed',
-          draft: ev.draft,
-          mode: perpMode,
-          openPractice: false,
-          riskBudgetUsd: ev.marketSizing.effectiveRiskUsd,
-          venue: 'spot',
-        }).then(() => queryClient.invalidateQueries({ queryKey: ['lens-journal'] }))
+        try {
+          const saved = await recordLensJournal(session.token, {
+            decision: 'prepared',
+            draft: ev.draft,
+            mode: perpMode,
+            openPractice: false,
+            riskBudgetUsd: ev.marketSizing.effectiveRiskUsd,
+            venue: 'spot',
+          })
+          journalId = saved.entry.id
+          void queryClient.invalidateQueries({ queryKey: ['lens-journal'] })
+        } catch {
+          // Proceed to review even if journal preparation failed.
+        }
       }
       router.push(
         ROUTES.review(ev.asset.mint!, ev.asset.symbol, amountUsd, {
+          ...(journalId ? { lensJournalId: journalId } : {}),
           ...(noExits ? { noExits: true } : {}),
           ...(exactSl ? { slPrice: exactSl } : {}),
           ...(exactTp ? { tpPrice: exactTp } : {}),
@@ -63,13 +71,13 @@ export function useLensExecute() {
         `${ev.onChain.safetyReason ?? 'This token triggered high-risk safety flags.'}\n\nYou could lose all of this.`,
         [
           { style: 'cancel', text: 'Cancel' },
-          { onPress: proceed, style: 'destructive', text: 'Buy anyway' },
+          { onPress: () => void proceed(), style: 'destructive', text: 'Buy anyway' },
         ],
       )
       return
     }
 
-    proceed()
+    void proceed()
   }
 
   async function preparePerp(ev: LensEvaluateResponse, isLimit: boolean) {
@@ -140,7 +148,7 @@ export function useLensExecute() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       const sizing = isLimit ? ev.limitSizing : ev.marketSizing
       await recordLensJournal(session.token, {
-        decision: isLimit ? 'limit' : 'executed',
+        decision: isLimit ? 'limit' : 'confirmed',
         draft: ev.draft,
         mode: perpMode,
         openPractice: false,

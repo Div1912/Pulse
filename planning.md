@@ -177,7 +177,7 @@ limit (`rules/loss-limit.ts`). App shows "if stopped out you lose ≈ $X (incl. 
 
 **Done when:** table-driven tests in `rules/lens.test.ts` (long, short, tight stop, size capped by balance).
 
-### 0.3 Honest execution states — ⬜ (F3, F5, F7)
+### 0.3 Honest execution states — 🧪 (F3, F5, F7)
 
 **What:** states `PREPARED → CANCELLED | SUBMITTED → CONFIRMED → RECONCILED`, plus `FAILED` and `UNKNOWN`. A Lens spot
 journal row is never `executed` before the wallet signed and the chain confirmed.
@@ -198,7 +198,7 @@ user who cancels in the wallet still has an "executed" row.
 **Done when:** tests for each transition; test "cancel in wallet leaves state CANCELLED"; journal list shows the new
 words.
 
-### 0.4 Watcher tracks only real trades — ⬜
+### 0.4 Watcher tracks only real trades — 🧪
 
 **What:** `services/lens-watcher.ts` follows only `confirmed` trades plus explicit Skip & Track / Practice.
 **How:** filter by the new states from 0.3; skip `prepared/cancelled/failed/unknown`.
@@ -578,8 +578,9 @@ Perps: several reduce-only exits if Phoenix supports it; spot: extra targets bec
 
 ## I. Progress log
 
-| Date        | Change                                                                                                                                                                                                                                                                           | Evidence          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`. | `lens.test.ts`    |
-| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                   | `trigger.test.ts` |
-| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                       | this file         |
+| Date        | Change                                                                                                                                                                                                                                                                                    | Evidence              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks. | `routes/lens.test.ts` |
+| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.          | `lens.test.ts`        |
+| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                            | `trigger.test.ts`     |
+| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                | this file             |

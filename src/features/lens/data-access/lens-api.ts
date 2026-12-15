@@ -39,6 +39,18 @@ export const recordLensJournal = (
     token,
   })
 
+export const updateLensJournalState = (
+  token: string,
+  id: string,
+  body: { decision: LensDecision; txSignature?: string; userOutcomeNote?: string },
+) =>
+  api<{ entry: LensJournalEntry }>(`/lens/journal/${encodeURIComponent(id)}`, {
+    body,
+    method: 'PATCH',
+    timeoutMs: 15_000,
+    token,
+  })
+
 export const fetchLensJournal = (token: string) =>
   api<LensJournalResponse>('/lens/journal', { timeoutMs: 15_000, token })
 

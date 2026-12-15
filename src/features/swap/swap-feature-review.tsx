@@ -10,6 +10,7 @@ import { Linking, ScrollView, Text, View } from 'react-native'
 import { $session } from '@/features/auth/session-store'
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { useExits } from '@/features/exits/data-access/use-exits'
+import { updateLensJournalState } from '@/features/lens/data-access/lens-api'
 import { exitText } from '@/features/portfolio/ui/portfolio-ui-row'
 import { practiceFill, practiceOrder } from '@/features/practice/practice-api'
 import { usePracticeActive } from '@/features/practice/use-practice'
@@ -63,6 +64,7 @@ type ReviewProps =
       exactTpPrice?: number
       initialSlPct?: number
       initialTpPct?: number
+      lensJournalId?: string
       mint: string
       noExits?: boolean
       payMint?: string
@@ -104,6 +106,19 @@ export function SwapFeatureReview(props: ReviewProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const exactSlPrice = props.side === 'buy' ? (props.exactSlPrice ?? null) : null
   const exactTpPrice = props.side === 'buy' ? (props.exactTpPrice ?? null) : null
+  const lensJournalId = props.side === 'buy' ? (props.lensJournalId ?? null) : null
+  const syncLensState = (
+    decision: 'submitted' | 'confirmed' | 'cancelled' | 'failed' | 'unknown',
+    txSignature?: string,
+  ) => {
+    if (!lensJournalId || !session || session.user.local) return
+    void updateLensJournalState(session.token, lensJournalId, {
+      decision,
+      ...(txSignature ? { txSignature } : {}),
+    })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['lens-journal'] }))
+      .catch(() => undefined)
+  }
   const hasExactExits = exactSlPrice !== null || exactTpPrice !== null
   const planHasNoExits = props.side === 'buy' && Boolean(props.noExits) && !hasExactExits
   const exits = useExits()
@@ -195,8 +210,10 @@ export function SwapFeatureReview(props: ReviewProps) {
       setPhase({ kind: 'signing' })
       const signed = await signOrderTransaction(data.transaction, signTransactions)
       setPhase({ kind: 'sending' })
+      syncLensState('submitted')
       const result = await executeSwap({ requestId: data.requestId, signedTransaction: signed })
       if (result.status === 'success') {
+        syncLensState('confirmed', result.signature ?? undefined)
         // Refresh portfolio & alerts immediately and fire a crisp confirmation notification.
         void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
         void queryClient.refetchQueries({ queryKey: ['portfolio'] })
@@ -236,13 +253,16 @@ export function SwapFeatureReview(props: ReviewProps) {
           signature: result.signature,
         })
       } else {
+        syncLensState(result.status === 'failed' ? 'failed' : 'unknown')
         setPhase({ kind: 'failed', message: result.message ?? 'The swap did not go through.' })
       }
     } catch (error) {
       if (isWalletCancel(error)) {
+        syncLensState('cancelled')
         setPhase({ kind: 'review' })
         return
       }
+      syncLensState(error instanceof ApiError && error.code === 'timeout' ? 'unknown' : 'failed')
       setPhase({
         kind: 'failed',
         message: isNoWalletFound(error)

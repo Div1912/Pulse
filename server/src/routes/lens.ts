@@ -38,6 +38,7 @@ import {
   findShareSnapshot,
   journalOf,
   saveShareSnapshot,
+  updateJournalEntry,
 } from '../services/lens-store'
 import { perpCandles, perpMarkets, type PerpMarket } from '../services/phoenix'
 import { bookOf, saveBook } from '../services/practice-store'
@@ -463,11 +464,23 @@ lens.post('/lens/journal', async (c) => {
   } | null
 
   const draft = parseDraftBody(body?.draft)
-  const decision = body?.decision
-  if (
-    !draft ||
-    (decision !== 'skipped' && decision !== 'practice' && decision !== 'limit' && decision !== 'executed')
-  ) {
+  const VALID_DECISIONS: readonly LensDecision[] = [
+    'skipped',
+    'practice',
+    'limit',
+    'executed',
+    'prepared',
+    'submitted',
+    'confirmed',
+    'cancelled',
+    'failed',
+    'unknown',
+  ]
+  const decision =
+    typeof body?.decision === 'string' && (VALID_DECISIONS as readonly string[]).includes(body.decision)
+      ? (body.decision as LensDecision)
+      : null
+  if (!draft || !decision) {
     return fail(c, 400, 'bad_request', 'Include the setup draft and decision.')
   }
 
@@ -591,11 +604,45 @@ lens.post('/lens/journal', async (c) => {
   return c.json({ entry, evaluation: ev })
 })
 
+lens.patch('/lens/journal/:id', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to update your Trade Lens journal.')
+
+  const body = (await c.req.json().catch(() => null)) as {
+    decision?: unknown
+    txSignature?: unknown
+    userOutcomeNote?: unknown
+  } | null
+
+  const TRANSITIONS: readonly LensDecision[] = ['prepared', 'submitted', 'confirmed', 'cancelled', 'failed', 'unknown']
+  const nextDecision =
+    typeof body?.decision === 'string' && (TRANSITIONS as readonly string[]).includes(body.decision)
+      ? (body.decision as LensDecision)
+      : null
+  if (!nextDecision) {
+    return fail(c, 400, 'bad_request', 'Provide a valid execution state.')
+  }
+
+  const id = c.req.param('id')
+  const updated = updateJournalEntry(wallet, id, (current) => ({
+    ...current,
+    decision: nextDecision,
+    txSignature:
+      typeof body?.txSignature === 'string' && body.txSignature.trim() ? body.txSignature.trim() : current.txSignature,
+    userOutcomeNote:
+      typeof body?.userOutcomeNote === 'string' ? body.userOutcomeNote.slice(0, 240) : current.userOutcomeNote,
+  }))
+  if (!updated) return fail(c, 404, 'not_found', 'Journal entry not found.')
+  return c.json({ entry: updated })
+})
+
 lens.get('/lens/journal', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to view your Trade Lens journal.')
 
-  const entries = journalOf(wallet)
+  const entries = journalOf(wallet).map((e) =>
+    e.decision === 'executed' && !e.txSignature ? { ...e, decision: 'legacy' as const } : e,
+  )
   const callers = buildCallerScorecards(entries)
   const skippedSavedUsd = entries.reduce(
     (sum, e) => sum + (e.savedBySkipUsd && e.savedBySkipUsd > 0 ? e.savedBySkipUsd : 0),

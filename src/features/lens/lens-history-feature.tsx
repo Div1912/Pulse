@@ -155,7 +155,19 @@ const JournalEntryCard = memo(function JournalEntryCard({
         ? { bg: colors.cyanTint, fg: colors.cyan, label: 'Practice' }
         : entry.decision === 'limit'
           ? { bg: colors.accentTint, fg: colors.safeFg, label: 'Limit @ Entry' }
-          : { bg: colors.safeBg, fg: colors.safeFg, label: 'Executed' }
+          : entry.decision === 'prepared'
+            ? { bg: colors.unknownBg, fg: colors.textMuted, label: 'Prepared' }
+            : entry.decision === 'submitted'
+              ? { bg: colors.riskyBg, fg: colors.riskyFg, label: 'Submitted' }
+              : entry.decision === 'cancelled'
+                ? { bg: colors.unknownBg, fg: colors.textMuted, label: 'Cancelled' }
+                : entry.decision === 'failed'
+                  ? { bg: colors.dangerBg, fg: colors.dangerFg, label: 'Failed' }
+                  : entry.decision === 'unknown'
+                    ? { bg: colors.riskyBg, fg: colors.riskyFg, label: 'Unknown' }
+                    : entry.decision === 'legacy'
+                      ? { bg: colors.unknownBg, fg: colors.textMuted, label: 'Legacy' }
+                      : { bg: colors.safeBg, fg: colors.safeFg, label: 'Confirmed' }
 
   return (
     <GroupCard style={{ gap: 10, marginBottom: 10 }}>

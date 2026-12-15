@@ -106,6 +106,7 @@ vi.mock('../services/coingecko/rest', () => ({
   })),
 }))
 
+import { isWatchableLensEntry } from '../services/lens-watcher'
 import { lens } from './lens'
 
 function authHeader() {
@@ -220,5 +221,69 @@ describe('lens routes', () => {
 
     const getRes = await app.request(`/lens/share/${snap.id}`)
     expect(getRes.status).toBe(200)
+  })
+
+  it('tracks honest execution state transitions (prepared -> cancelled / confirmed) and filters watcher rows (0.3, 0.4)', async () => {
+    const headers = { ...authHeader(), 'content-type': 'application/json' }
+    const draft = {
+      activeTargetIndex: 0,
+      callerLeverage: null,
+      entry: 100,
+      parseConfidence: 'high',
+      side: 'long',
+      signalTimestampMs: 1_700_000_000_000,
+      sourceTag: '@honest_tester',
+      stopLoss: 95,
+      symbolOrMint: 'SOL',
+      targets: [115],
+    }
+
+    const prepRes = await app.request('/lens/journal', {
+      body: JSON.stringify({ decision: 'prepared', draft, riskBudgetUsd: 10, venue: 'spot' }),
+      headers,
+      method: 'POST',
+    })
+    expect(prepRes.status).toBe(200)
+    const { entry: prepared } = (await prepRes.json()) as {
+      entry: { id: string; decision: string; resolvedAt: null; txSignature: null }
+    }
+    expect(prepared.decision).toBe('prepared')
+    expect(isWatchableLensEntry(prepared as never)).toBe(false)
+
+    // Cancelling in wallet marks entry cancelled and keeps it out of watcher.
+    const cancelRes = await app.request(`/lens/journal/${prepared.id}`, {
+      body: JSON.stringify({ decision: 'cancelled' }),
+      headers,
+      method: 'PATCH',
+    })
+    expect(cancelRes.status).toBe(200)
+    const { entry: cancelled } = (await cancelRes.json()) as { entry: { decision: string } }
+    expect(cancelled.decision).toBe('cancelled')
+    expect(isWatchableLensEntry(cancelled as never)).toBe(false)
+
+    // Confirming with signature makes it watchable.
+    const confirmRes = await app.request(`/lens/journal/${prepared.id}`, {
+      body: JSON.stringify({ decision: 'confirmed', txSignature: '5sigConfirmed1111111111111111111111111111111' }),
+      headers,
+      method: 'PATCH',
+    })
+    expect(confirmRes.status).toBe(200)
+    const { entry: confirmed } = (await confirmRes.json()) as { entry: { decision: string; txSignature: string } }
+    expect(confirmed.decision).toBe('confirmed')
+    expect(confirmed.txSignature).toBe('5sigConfirmed1111111111111111111111111111111')
+    expect(isWatchableLensEntry(confirmed as never)).toBe(true)
+
+    // Legacy `executed` without signature migrates lazily to `legacy` and is not watched.
+    const legacyRes = await app.request('/lens/journal', {
+      body: JSON.stringify({ decision: 'executed', draft, riskBudgetUsd: 10, venue: 'spot' }),
+      headers,
+      method: 'POST',
+    })
+    expect(legacyRes.status).toBe(200)
+    const listRes = await app.request('/lens/journal', { headers })
+    const listed = (await listRes.json()) as { entries: { decision: string; txSignature: string | null }[] }
+    const legacyRow = listed.entries.find((e) => e.txSignature === null && e.decision === 'legacy')
+    expect(legacyRow).toBeDefined()
+    expect(isWatchableLensEntry(legacyRow as never)).toBe(false)
   })
 })

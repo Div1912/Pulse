@@ -3,9 +3,10 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import { SwapFeatureReview } from '@/features/swap/swap-feature-review'
 
 export default function ReviewRoute() {
-  const { amount, mint, noExits, payMint, payPercent, paySymbol, sl, slPrice, symbol, tp, tpPrice } =
+  const { amount, lensJournalId, mint, noExits, payMint, payPercent, paySymbol, sl, slPrice, symbol, tp, tpPrice } =
     useLocalSearchParams<{
       amount: string
+      lensJournalId?: string
       mint: string
       noExits?: string
       payMint?: string
@@ -31,6 +32,7 @@ export default function ReviewRoute() {
         exactTpPrice={exactTpPrice && Number.isFinite(exactTpPrice) && exactTpPrice > 0 ? exactTpPrice : undefined}
         initialSlPct={Number.isFinite(initialSlPct) ? initialSlPct : undefined}
         initialTpPct={Number.isFinite(initialTpPct) ? initialTpPct : undefined}
+        lensJournalId={lensJournalId}
         mint={mint}
         noExits={noExits === '1'}
         payMint={payMint}

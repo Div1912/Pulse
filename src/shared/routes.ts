@@ -43,6 +43,7 @@ export const ROUTES = {
     symbol: string,
     amountUsd: number,
     options?: {
+      lensJournalId?: string
       noExits?: boolean
       payMint?: string
       payPercent?: number
@@ -58,6 +59,8 @@ export const ROUTES = {
     }${options?.slPct ? `&sl=${options.slPct}` : ''}${
       options?.tpPrice ? `&tpPrice=${options.tpPrice}` : ''
     }${options?.slPrice ? `&slPrice=${options.slPrice}` : ''}${options?.noExits ? '&noExits=1' : ''}${
+      options?.lensJournalId ? `&lensJournalId=${encodeURIComponent(options.lensJournalId)}` : ''
+    }${
       options?.payMint ? `&payMint=${encodeURIComponent(options.payMint)}` : ''
     }${options?.paySymbol ? `&paySymbol=${encodeURIComponent(options.paySymbol)}` : ''}${
       options?.payPercent ? `&payPercent=${options.payPercent}` : ''

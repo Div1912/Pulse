@@ -1065,7 +1065,21 @@ export type LensSide = 'long' | 'short'
 export type LensVenue = 'perp' | 'spot'
 export type LensLifecycleStatus =
   'waiting_for_entry' | 'valid_entry' | 'late_drifted' | 'already_played_out' | 'incomplete'
-export type LensDecision = 'skipped' | 'practice' | 'limit' | 'executed'
+export type LensDecision =
+  | 'skipped'
+  | 'practice'
+  | 'limit'
+  | 'executed'
+  | 'prepared'
+  | 'submitted'
+  | 'confirmed'
+  | 'cancelled'
+  | 'failed'
+  | 'unknown'
+  | 'legacy'
+
+/** Unified execution receipt states across Swap, Perps, Lens, and Versus (Phase 0.7). */
+export type ReceiptState = 'prepared' | 'signing' | 'submitted' | 'confirmed' | 'cancelled' | 'failed' | 'unknown'
 
 export interface LensDraftView {
   rawText?: string

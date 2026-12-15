@@ -50,6 +50,21 @@ async function loadCandlesFor(
   }
 }
 
+/** Only confirmed real trades (plus explicit Skip & Track, Practice, and active Limits) should be watched (0.4). */
+export function isWatchableLensEntry(entry: LensJournalEntry): boolean {
+  if (entry.resolvedAt !== null) return false
+  if (
+    entry.decision === 'confirmed' ||
+    entry.decision === 'skipped' ||
+    entry.decision === 'practice' ||
+    entry.decision === 'limit'
+  ) {
+    return true
+  }
+  if (entry.decision === 'executed' && Boolean(entry.txSignature)) return true
+  return false
+}
+
 export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   const wallets = allLensWallets()
   if (wallets.length === 0) return
@@ -68,7 +83,7 @@ export async function runLensWatcherTick(nowMs = Date.now()): Promise<void> {
   }
 
   for (const wallet of wallets) {
-    const open = journalOf(wallet).filter((e) => e.resolvedAt === null)
+    const open = journalOf(wallet).filter(isWatchableLensEntry)
     for (const item of open) {
       const loaded = await candlesOf(item)
       // A fetch that returned nothing at all is an upstream problem, not "no trades": leave the checkpoint where it is
