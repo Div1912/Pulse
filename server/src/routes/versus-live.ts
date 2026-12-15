@@ -3,8 +3,10 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
 import type { VersusRange } from '../api-types'
 import { fail } from '../http'
+import { logActivity } from '../services/activity-store'
 import { waitForConfirmation } from '../services/jupiter-build'
 import { sendSigned } from '../services/transfer-build'
+import { notifyTransaction } from '../services/tx-notify'
 import {
   buildLivePairTx,
   buildSubaccountSetup,
@@ -81,6 +83,29 @@ versusLive.post('/versus/live/setup/submit', async (c) => {
   try {
     const signature = await sendSigned(body.signedTransaction)
     await waitForConfirmation(signature)
+    logActivity({
+      at: Date.now(),
+      cluster: 'mainnet',
+      feeSol: 0.000005,
+      kind: 'versus',
+      ok: true,
+      signature,
+      subtitle: 'Initialized isolated Phoenix subaccounts #20 & #21',
+      title: 'Enabled Versus subaccounts',
+      tokenAmount: null,
+      usd: null,
+      wallet,
+    })
+    notifyTransaction({
+      caption: 'Phoenix isolated subaccounts #20 & #21 ready · confirmed on Solana Mainnet',
+      cluster: 'mainnet',
+      mint: 'VERSUS',
+      screen: 'versus',
+      signature,
+      symbol: 'USDC',
+      title: 'Versus subaccounts enabled',
+      wallet,
+    })
     return c.json({ signature, solscanUrl: `https://solscan.io/tx/${signature}`, status: 'success' })
   } catch (error) {
     return handleError(c, error)
@@ -140,6 +165,36 @@ versusLive.post('/versus/live/submit', async (c) => {
   }
   try {
     const receipt = await submitLivePairTx(wallet, b.requestId, b.signedTransaction)
+    if (receipt.status === 'pass') {
+      const longSym = receipt.longSymbol
+      const shortSym = receipt.shortSymbol
+      const isOpen = receipt.kind === 'open'
+      const title = isOpen ? `Opened Long ${longSym} / Short ${shortSym}` : `Closed ${longSym} / ${shortSym} pair`
+      const subtitle = `Versus Atomic Pair · Fee $${receipt.estimatedFeesUsd.toFixed(3)} · Solana Mainnet`
+      logActivity({
+        at: Date.now(),
+        cluster: 'mainnet',
+        feeSol: 0.000005,
+        kind: 'versus',
+        ok: true,
+        signature: receipt.signature,
+        subtitle,
+        title,
+        tokenAmount: null,
+        usd: null,
+        wallet,
+      })
+      notifyTransaction({
+        caption: `Both legs executed atomically in 1 tx · Est. fee $${receipt.estimatedFeesUsd.toFixed(3)}`,
+        cluster: 'mainnet',
+        mint: 'VERSUS',
+        screen: 'versus',
+        signature: receipt.signature,
+        symbol: longSym,
+        title,
+        wallet,
+      })
+    }
     return c.json({ receipt })
   } catch (error) {
     return handleError(c, error)

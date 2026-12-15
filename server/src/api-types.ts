@@ -559,14 +559,27 @@ export interface SendContact {
   lastAt: number
 }
 
+export type HistoryKind =
+  'buy' | 'sell' | 'sent' | 'received' | 'paid' | 'perp' | 'versus' | 'stake' | 'claim' | 'faucet' | 'other'
+
 export interface HistoryItem {
   id: string
-  kind: 'buy' | 'sell' | 'sent' | 'received' | 'paid' | 'perp' | 'other'
+  kind: HistoryKind
   at: number
-  /** Short line, e.g. "Bought BONK", "Sent 1.5 SOL to zack@pulse". */
+  /** Short line, e.g. "Bought BONK", "Sent 1.5 SOL to zack@pulse", "Staked $10 on JUP". */
   title: string
+  /** Secondary line with counterparty, market name, or decoded on-chain summary. */
+  subtitle?: string | null
+  /** Formatted token delta when known, e.g. "+0.25 SOL", "−10 Test USDC". */
+  tokenAmount?: string | null
   /** USD worth at the time, when Pulse knows it. */
   usd: number | null
+  /** Solana network fee in SOL (from meta.fee), when known. */
+  feeSol?: number | null
+  /** Solana network fee in USD, when known. */
+  feeUsd?: number | null
+  /** Which Solana cluster the signature lives on (defaults to mainnet). */
+  cluster?: 'mainnet' | 'devnet'
   signature: string | null
   /** False when the chain marked the transaction failed. */
   ok: boolean

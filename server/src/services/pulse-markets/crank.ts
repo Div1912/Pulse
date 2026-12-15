@@ -13,8 +13,19 @@ import {
 } from '@solana/kit'
 
 import { crankPlan } from '../../rules/pulse-markets'
+import { notifyTransaction } from '../tx-notify'
 import { ensureLivePulseMarkets } from './auto-markets'
-import { collectFeeIx, crankIx, fetchConfig, fetchMarkets, isPulseMarketsConfigured, pulseMarketsEnv } from './client'
+import {
+  collectFeeIx,
+  crankIx,
+  fetchConfig,
+  fetchMarketPositions,
+  fetchMarkets,
+  isPulseMarketsConfigured,
+  mintDecimals,
+  pulseMarketsEnv,
+} from './client'
+import { metaOf } from './meta-store'
 import { executePythCrank } from './pyth'
 
 /**
@@ -81,6 +92,11 @@ export function startPulseCrank(intervalMs = 60_000) {
             await sendSimple(signer, await crankIx(step.step, step.id))
           }
           console.log(`pulse crank: ${step.step} market ${step.id}`)
+          if (step.step === 'resolve' || step.step === 'finalize' || step.step === 'void') {
+            void notifyMarketSettled(step.id, config.stakeMint).catch((e) =>
+              console.error('pulse settle notify failed', e instanceof Error ? e.message : e),
+            )
+          }
         } catch (error) {
           console.error(`pulse crank ${step.step} market ${step.id}`, error instanceof Error ? error.message : error)
         }
@@ -94,4 +110,55 @@ export function startPulseCrank(intervalMs = 60_000) {
   const timer = setInterval(() => void tick(), intervalMs)
   void tick()
   return timer
+}
+
+/** Pushes an on-chain settlement / win / refund alert to every wallet holding a position in the settled market. */
+async function notifyMarketSettled(marketId: bigint, stakeMint: string) {
+  const [markets, decimals] = await Promise.all([fetchMarkets(), mintDecimals(address(stakeMint))])
+  const market = markets.find((m) => m.id === marketId)
+  if (!market || (market.status !== 'resolved' && market.status !== 'voided')) return
+  const positions = await fetchMarketPositions(market.address)
+  if (positions.length === 0) return
+
+  const meta = metaOf(marketId)
+  const question = meta?.question ?? `Market #${marketId.toString()}`
+  const winnerLabel = meta?.outcomes[market.winner] ?? `Outcome ${market.winner + 1}`
+  const cluster = pulseMarketsEnv().cluster
+
+  for (const pos of positions) {
+    if (pos.settled) continue
+    const stakeUsd = Number(pos.amount) / 10 ** decimals
+    const pickLabel = meta?.outcomes[pos.outcome] ?? `Outcome ${pos.outcome + 1}`
+    if (market.status === 'voided') {
+      notifyTransaction({
+        caption: `${question} · Tap to claim your $${stakeUsd.toFixed(2)} refund back to your wallet.`,
+        cluster,
+        mint: 'PREDICT',
+        screen: 'predict',
+        symbol: 'USDC',
+        title: `Market refunded · $${stakeUsd.toFixed(2)} ready`,
+        wallet: pos.owner,
+      })
+    } else if (pos.outcome === market.winner) {
+      notifyTransaction({
+        caption: `${question} · Your "${pickLabel}" pick won! Tap to claim your on-chain payout.`,
+        cluster,
+        mint: 'PREDICT',
+        screen: 'predict',
+        symbol: 'USDC',
+        title: `You won! ${pickLabel} took it`,
+        wallet: pos.owner,
+      })
+    } else {
+      notifyTransaction({
+        caption: `${question} · Winner: ${winnerLabel}. Open Pulse Predict to see final pools.`,
+        cluster,
+        mint: 'PREDICT',
+        screen: 'predict',
+        symbol: 'USDC',
+        title: `Market settled · ${winnerLabel} won`,
+        wallet: pos.owner,
+      })
+    }
+  }
 }

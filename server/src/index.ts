@@ -36,6 +36,7 @@ import { versusLive } from './routes/versus-live'
 import { versusSandbox } from './routes/versus-sandbox'
 import { sandboxConfig } from './services/versus-sandbox'
 import { startAlertEngine } from './services/alert-engine'
+import { startIncomingWatcher } from './services/incoming-watcher'
 import { startPredictSettle } from './services/predict-settle'
 import { startShadowEngine } from './services/shadow-engine'
 import { creditNow, startCreditWatch } from './services/coingecko/usage'
@@ -86,6 +87,7 @@ console.log(`Push: ${fcmProject() ? `Firebase (${fcmProject()})` : 'not configur
 serve({ fetch: app.fetch, port: env.port }, (info) => console.log(`Pulse server on :${info.port}`))
 
 startAlertEngine()
+startIncomingWatcher()
 startPredictSettle()
 startShadowEngine()
 startPerpShadowEngine()

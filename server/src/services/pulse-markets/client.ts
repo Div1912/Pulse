@@ -138,6 +138,15 @@ export async function fetchPositions(owner: string): Promise<(PositionAccount & 
   })
 }
 
+/** All user positions in one market (market pubkey sits right after the 8-byte Anchor discriminator). */
+export async function fetchMarketPositions(marketAddress: string): Promise<(PositionAccount & { address: string })[]> {
+  const list = await programAccounts(ACCOUNT.Position, { bytes: marketAddress, offset: 8 })
+  return list.flatMap((a) => {
+    const p = decodePosition(a.bytes)
+    return p ? [{ ...p, address: a.pubkey }] : []
+  })
+}
+
 const meta = (pubkey: Address, role: AccountRole) => ({ address: pubkey, role })
 
 export async function placeStakeIx(input: {

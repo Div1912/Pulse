@@ -3,8 +3,9 @@ import { sendPush } from './push'
 
 export interface TxNotification {
   caption: string
+  cluster?: 'mainnet' | 'devnet'
   mint: string
-  screen: 'portfolio' | 'perps' | 'history'
+  screen: 'portfolio' | 'perps' | 'history' | 'predict' | 'versus'
   signature?: string | null
   symbol: string
   title: string
@@ -36,6 +37,7 @@ export function notifyTransaction(n: TxNotification): void {
     body: n.caption,
     channelId: 'alerts',
     data: {
+      ...(n.cluster ? { cluster: n.cluster } : {}),
       mint: n.mint,
       screen: n.screen,
       symbol: n.symbol,
