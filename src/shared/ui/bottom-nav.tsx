@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur'
 import * as Haptics from 'expo-haptics'
-import { ArrowLeftRight, Bell, ChartLine, House, Wallet, type LucideIcon } from 'lucide-react-native'
+import { ArrowLeftRight, ChartLine, House, Swords, Wallet, type LucideIcon } from 'lucide-react-native'
 import type { Tabs } from 'expo-router'
 import {
   useEffect,
@@ -43,11 +43,11 @@ try {
 
 /** Tab labels. A route not listed here stays off the bar. */
 const TABS: Record<string, { icon: LucideIcon; label: string }> = {
-  alerts: { icon: Bell, label: 'Alerts' },
   discover: { icon: House, label: 'Home' },
   markets: { icon: ChartLine, label: 'Markets' },
   portfolio: { icon: Wallet, label: 'Portfolio' },
   trade: { icon: ArrowLeftRight, label: 'Trade' },
+  versus: { icon: Swords, label: 'Versus' },
 }
 
 const INACTIVE_COLOR = 'rgba(255,255,255,0.56)'

@@ -241,7 +241,7 @@ export function ReviewPairView({
       </View>
 
       <ScrollView
-        contentContainerStyle={{ gap: 14, paddingBottom: 32, paddingTop: 2 }}
+        contentContainerStyle={{ gap: 14, paddingBottom: 118, paddingTop: 2 }}
         showsVerticalScrollIndicator={false}
       >
         <ModeBanner guardDeployed={guardDeployed} mode={mode} sandboxAvailable={sandboxAvailable} />
@@ -503,7 +503,7 @@ export function OpenPairView({
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 118 }} showsVerticalScrollIndicator={false}>
         <ModeBanner guardDeployed={guardDeployed} mode={mode} sandboxAvailable={sandboxAvailable} />
 
         {/* Pair P&L Hero + Chart */}
@@ -745,7 +745,7 @@ export function GuardRejectedView({
         <Text style={[text.title, { color: colors.text }]}>Versus Guard</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 118 }} showsVerticalScrollIndicator={false}>
         <ModeBanner guardDeployed={guardDeployed} mode={mode} sandboxAvailable={sandboxAvailable} />
 
         {/* Red-bordered Rejection Hero Card */}

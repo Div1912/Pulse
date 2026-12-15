@@ -17,7 +17,7 @@ import { ROUTES } from '@/shared/routes'
 import { colors } from '@/shared/tokens'
 import { BottomNav, type BottomTabBarProps } from '@/shared/ui/bottom-nav'
 
-const TAB_ORDER = ['discover', 'markets', 'trade', 'portfolio', 'alerts'] as const
+const TAB_ORDER = ['discover', 'markets', 'trade', 'versus', 'portfolio'] as const
 const $tabBarProps = atom<BottomTabBarProps | null>(null)
 
 function TabBarBridge({ props }: { props: BottomTabBarProps }) {
@@ -37,7 +37,7 @@ const BottomNavOverlay = memo(function BottomNavOverlay({
   return <BottomNav {...props} blurTarget={blurTarget} />
 })
 
-// Home · Markets · Trade · Portfolio · Alerts. Smart Money stays a route but is off the bar.
+// Home · Markets · Trade · Versus · Portfolio. Alerts stays reachable via the header bell & drawer; Smart Money off the bar.
 export default function TabsLayout() {
   useWidgetSync()
   const session = useStore($session)
@@ -120,8 +120,9 @@ export default function TabsLayout() {
             <Tabs.Screen name="discover" />
             <Tabs.Screen name="markets" />
             <Tabs.Screen name="trade" />
+            <Tabs.Screen name="versus" />
             <Tabs.Screen name="portfolio" />
-            <Tabs.Screen name="alerts" />
+            <Tabs.Screen name="alerts" options={{ href: null }} />
             <Tabs.Screen name="smart-money" options={{ href: null }} />
           </Tabs>
         </BlurTargetView>

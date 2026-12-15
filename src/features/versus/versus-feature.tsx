@@ -10,6 +10,7 @@ import {
   Info,
   RotateCcw,
   ShieldCheck,
+  Swords,
   X,
 } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
@@ -142,7 +143,7 @@ function liveReceiptToRejected(r: VersusLiveReceipt): UnifiedRejected {
 
 type ScreenStep = 'pick' | 'review' | 'open' | 'rejected'
 
-export function VersusFeature() {
+export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const session = useStore($session)
@@ -560,7 +561,7 @@ export function VersusFeature() {
 
   if (step === 'review' && unifiedQuote) {
     return (
-      <Screen>
+      <Screen tabbed={tabbed}>
         <ReviewPairView
           busy={approveMutation.isPending || previewMutation.isPending}
           error={error}
@@ -590,7 +591,7 @@ export function VersusFeature() {
 
   if (step === 'open' && unifiedOpenPair) {
     return (
-      <Screen>
+      <Screen tabbed={tabbed}>
         <OpenPairView
           busy={busy}
           chartPoints={chartQuery.data?.perfPoints ?? []}
@@ -612,7 +613,7 @@ export function VersusFeature() {
 
   if (step === 'rejected' && rejected) {
     return (
-      <Screen>
+      <Screen tabbed={tabbed}>
         <GuardRejectedView
           guardDeployed={guardDeployed}
           imageFor={imageFor}
@@ -655,7 +656,7 @@ export function VersusFeature() {
   const depositNeededUsd = Math.max(1, Math.ceil(totalMarginNum - liveFreeUsd))
 
   return (
-    <Screen>
+    <Screen tabbed={tabbed}>
       {/* Top Bar */}
       <View
         style={{
@@ -667,16 +668,33 @@ export function VersusFeature() {
         }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <AppPressable
-            accessibilityLabel="Back"
-            onPress={() => (router.canGoBack() ? router.back() : undefined)}
-            style={{ alignItems: 'center', height: 40, justifyContent: 'center', marginLeft: -8, width: 40 }}
-          >
-            <ArrowLeft color={colors.text} size={22} />
-          </AppPressable>
+          {tabbed ? (
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.accentTint,
+                borderColor: 'rgba(97,238,129,0.34)',
+                borderRadius: 12,
+                borderWidth: 1,
+                height: 36,
+                justifyContent: 'center',
+                width: 36,
+              }}
+            >
+              <Swords color={colors.accent} size={18} />
+            </View>
+          ) : (
+            <AppPressable
+              accessibilityLabel="Back"
+              onPress={() => (router.canGoBack() ? router.back() : undefined)}
+              style={{ alignItems: 'center', height: 40, justifyContent: 'center', marginLeft: -8, width: 40 }}
+            >
+              <ArrowLeft color={colors.text} size={22} />
+            </AppPressable>
+          )}
           <View>
             <Text style={[text.title, { color: colors.text, lineHeight: 22 }]}>Versus</Text>
-            <Text style={[text.caption, { color: colors.textMuted }]}>Pair trading</Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Atomic pair trading</Text>
           </View>
         </View>
         <AppPressable
@@ -698,7 +716,7 @@ export function VersusFeature() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ gap: 14, paddingBottom: 32 }}
+        contentContainerStyle={{ gap: 14, paddingBottom: tabbed ? 120 : 32 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
