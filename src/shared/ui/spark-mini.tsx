@@ -5,13 +5,13 @@ import Svg, { Path } from 'react-native-svg'
 import { colors } from '@/shared/tokens'
 
 /**
- * Compact directional trend sparkline colored from real price change (`up`, `down`, or neutral).
+ * Sharp directional zigzag trend arrow (`TrendingUp` / `TrendingDown` motif)
+ * matching the Markets 1h mover indicators, colored from real price change.
  */
 export const SparkMini = memo(function SparkMini({
   changePct,
-  seed = 0,
-  width = 58,
   height = 22,
+  width = 44,
 }: {
   changePct: number | null
   seed?: number
@@ -19,27 +19,26 @@ export const SparkMini = memo(function SparkMini({
   height?: number
 }) {
   const isDown = changePct !== null && changePct < 0
-  const color = isDown ? colors.down : colors.up
-  const mag = Math.min(1, Math.abs(changePct ?? 0) / 8)
-  const wobble = ((seed % 5) - 2) * 1.1
+  const isNeutral = changePct === null
+  const color = isNeutral ? colors.textMuted : isDown ? colors.down : colors.up
 
-  const d = isDown
-    ? `M 2 ${5 + mag * 1} C 12 ${7 - wobble}, 18 ${12 + wobble}, 27 ${10 - mag * 2} C 36 ${14 + wobble}, 45 ${16 + mag * 2}, ${width - 2} ${18}`
-    : `M 2 ${17 - mag * 1} C 12 ${15 + wobble}, 18 ${11 - wobble}, 27 ${13 + mag * 1.5} C 36 ${8 - wobble}, 45 ${6 - mag * 1.5}, ${width - 2} ${4}`
+  const linePath = isDown ? 'M 3 5.5 L 11.5 13.5 L 17 8 L 28.5 17.5' : 'M 3 16.5 L 11.5 8.5 L 17 14 L 28.5 4.5'
+  const arrowPath = isDown ? 'M 22 17.5 L 28.5 17.5 L 28.5 11' : 'M 22 4.5 L 28.5 4.5 L 28.5 11'
 
   return (
-    <View renderToHardwareTextureAndroid style={{ height, width }}>
-      <Svg height={height} width={width}>
+    <View renderToHardwareTextureAndroid style={{ alignItems: 'center', height, justifyContent: 'center', width }}>
+      <Svg height={22} viewBox="0 0 32 22" width={32}>
         <Path
-          d={d}
+          d={`${linePath} ${arrowPath}`}
           fill="none"
           stroke={color}
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeOpacity={0.22}
-          strokeWidth={3.8}
+          strokeOpacity={0.2}
+          strokeWidth={4.4}
         />
-        <Path d={d} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} />
+        <Path d={linePath} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
+        <Path d={arrowPath} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
       </Svg>
     </View>
   )

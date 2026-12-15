@@ -49,6 +49,9 @@ import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
+import { VideoHeaderBg } from '@/shared/ui/video-header-bg'
+
+const VERSUS_HEADER_VIDEO = require('../../../assets/videos/versus-header.mp4') as number
 
 const SANDBOX_SYMBOLS: VersusSymbol[] = ['SOL', 'ETH', 'BTC']
 const LEVERAGES = [1, 2, 3, 5] as const
@@ -717,6 +720,17 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
 
   return (
     <Screen tabbed={tabbed}>
+      <VideoHeaderBg
+        accentColor={colors.accent}
+        animate
+        aspectRatio={1080 / 660}
+        focalY={0.35}
+        heightOffset={260}
+        idPrefix="versus"
+        opacity={1}
+        source={VERSUS_HEADER_VIDEO}
+        topScrimOpacity={0.32}
+      />
       {/* Clean Minimal Header */}
       <View
         style={{

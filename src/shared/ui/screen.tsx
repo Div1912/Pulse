@@ -1,8 +1,10 @@
 import { BlurTargetView } from 'expo-blur'
 import { useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { useKeyboardAvoidance } from '@/shared/hooks/use-keyboard-height'
 import { colors, SCREEN_MARGIN } from '@/shared/tokens'
 import { AppBackdrop, BlurTargetContext } from '@/shared/ui/glass'
 
@@ -12,17 +14,26 @@ import { AppBackdrop, BlurTargetContext } from '@/shared/ui/glass'
  *   directly underneath `FloatingActions` and `BottomNav`, giving real-time Liquid Glass blur diffusion!
  * - Publishes `RefObject` targets via `onLayout` so `expo-blur`'s `BlurView` mounts with a guaranteed
  *   live native view handle while satisfying React Compiler ref rules.
+ * - Automatically pads above the soft keyboard when native `adjustResize` does not shrink the window.
  */
 export function Screen({
+  avoidKeyboard = true,
   children,
   floating,
   glowOnTop = false,
   style,
   tabbed = false,
-}: PropsWithChildren<{ floating?: ReactNode; glowOnTop?: boolean; style?: StyleProp<ViewStyle>; tabbed?: boolean }>) {
+}: PropsWithChildren<{
+  avoidKeyboard?: boolean
+  floating?: ReactNode
+  glowOnTop?: boolean
+  style?: StyleProp<ViewStyle>
+  tabbed?: boolean
+}>) {
   const insets = useSafeAreaInsets()
   const contentRawRef = useRef<ComponentRef<typeof View>>(null)
   const [contentTarget, setContentTarget] = useState<RefObject<ComponentRef<typeof View> | null> | null>(null)
+  const { animatedPaddingStyle } = useKeyboardAvoidance({ active: avoidKeyboard, inModal: false })
 
   const bodyStyle: StyleProp<ViewStyle> = [
     {
@@ -37,7 +48,7 @@ export function Screen({
 
   if (floating) {
     return (
-      <View style={{ backgroundColor: colors.bg, flex: 1 }}>
+      <Animated.View style={[{ backgroundColor: colors.bg, flex: 1 }, animatedPaddingStyle]}>
         <BlurTargetView
           onLayout={() => {
             const node = contentRawRef.current
@@ -52,15 +63,17 @@ export function Screen({
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { marginHorizontal: SCREEN_MARGIN }]}>
           <BlurTargetContext.Provider value={contentTarget}>{floating}</BlurTargetContext.Provider>
         </View>
-      </View>
+      </Animated.View>
     )
   }
 
   return (
-    <View style={bodyStyle}>
-      {glowOnTop ? null : <AppBackdrop />}
-      {children}
-      {glowOnTop ? <AppBackdrop overlay /> : null}
-    </View>
+    <Animated.View style={[{ backgroundColor: colors.bg, flex: 1 }, animatedPaddingStyle]}>
+      <View style={bodyStyle}>
+        {glowOnTop ? null : <AppBackdrop />}
+        {children}
+        {glowOnTop ? <AppBackdrop overlay /> : null}
+      </View>
+    </Animated.View>
   )
 }

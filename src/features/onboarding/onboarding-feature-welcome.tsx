@@ -23,28 +23,32 @@ import { AppPressable } from '@/shared/ui/pressable'
 import { PulseMark } from '@/shared/ui/pulse-mark'
 import { Screen } from '@/shared/ui/screen'
 
-type Slide = { body: string; clipId: OnboardingClipId; id: string; title: string }
+type Slide = { badge: string; body: string; clipId: OnboardingClipId; id: string; title: string }
 
 const slides: readonly Slide[] = [
   {
+    badge: 'LIVE SOLANA FEED',
     body: 'Live Solana tokens with clear risk checks before every swap.',
     clipId: 'markets',
     id: 'markets',
     title: 'Explore Solana markets',
   },
   {
+    badge: 'ATOMIC EXECUTION',
     body: 'Go Long one asset and Short another in a single atomic Phoenix transaction.',
     clipId: 'versus',
     id: 'versus',
     title: 'Atomic pair trades',
   },
   {
+    badge: 'AUTOMATED ORDERS',
     body: 'Attach take profit, stop loss, or trailing alerts to any token you hold.',
     clipId: 'exits',
     id: 'exits',
     title: 'Automated exits',
   },
   {
+    badge: 'SEED VAULT READY',
     body: 'Connect Seeker Seed Vault or any Solana Mobile wallet. You sign every tx.',
     clipId: 'wallet',
     id: 'wallet',
@@ -94,20 +98,39 @@ function SlideView({
         style={[
           {
             alignItems: 'center',
-            gap: 8,
+            gap: 10,
+            marginTop: -22,
             paddingBottom: 18,
             paddingHorizontal: 28,
           },
           textStyle,
         ]}
       >
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: colors.accentTint,
+            borderColor: 'rgba(97,238,129,0.22)',
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            flexDirection: 'row',
+            gap: 6,
+            paddingHorizontal: 11,
+            paddingVertical: 4,
+          }}
+        >
+          <View style={{ backgroundColor: colors.accent, borderRadius: 3, height: 6, width: 6 }} />
+          <Text style={[text.micro, { color: colors.accent, fontFamily: fonts.semibold, letterSpacing: 1.1 }]}>
+            {slide.badge}
+          </Text>
+        </View>
         <Text
           style={{
             color: colors.text,
             fontFamily: fonts.bold,
-            fontSize: 29,
-            letterSpacing: -0.6,
-            lineHeight: 34,
+            fontSize: 30,
+            letterSpacing: -0.7,
+            lineHeight: 35,
             textAlign: 'center',
           }}
         >
@@ -135,11 +158,11 @@ function StepDot({ index, scrollX, width }: { index: number; scrollX: SharedValu
     const input = [(index - 1) * width, index * width, (index + 1) * width]
     return {
       backgroundColor: interpolateColor(scrollX.value, input, [
-        'rgba(255,255,255,0.2)',
-        '#F5F5F7',
-        'rgba(255,255,255,0.2)',
+        'rgba(255,255,255,0.18)',
+        colors.accent,
+        'rgba(255,255,255,0.18)',
       ]),
-      width: interpolate(scrollX.value, input, [6, 22, 6], Extrapolation.CLAMP),
+      width: interpolate(scrollX.value, input, [6, 24, 6], Extrapolation.CLAMP),
     }
   })
   return <Animated.View style={[{ borderRadius: 3, height: 5 }, pillStyle]} />
@@ -151,7 +174,7 @@ export function OnboardingFeatureWelcome() {
   const { height, width } = useWindowDimensions()
   const listRef = useRef<FlatList<Slide>>(null)
   const scrollX = useSharedValue(0)
-  const visualHeight = Math.round(Math.min(480, Math.max(320, height * 0.54)))
+  const visualHeight = Math.round(Math.min(540, Math.max(360, height * 0.6)))
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -177,7 +200,7 @@ export function OnboardingFeatureWelcome() {
         style={{
           alignItems: 'center',
           flexDirection: 'row',
-          height: 44,
+          height: 46,
           justifyContent: 'space-between',
           paddingHorizontal: 20,
         }}
@@ -194,8 +217,20 @@ export function OnboardingFeatureWelcome() {
             <StepDot index={i} key={slide.id} scrollX={scrollX} width={width} />
           ))}
         </View>
-        <AppPressable accessibilityLabel="Skip onboarding" onPress={getStarted} style={{ paddingVertical: 6 }}>
-          <Text style={[text.caption, { color: colors.textMuted, fontWeight: '600' }]}>Skip</Text>
+        <AppPressable
+          accessibilityLabel="Skip onboarding"
+          onPress={getStarted}
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.05)',
+            borderColor: 'rgba(255,255,255,0.1)',
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            marginRight: __DEV__ ? 48 : 0,
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+          }}
+        >
+          <Text style={[text.caption, { color: colors.text, fontFamily: fonts.semibold }]}>Skip</Text>
         </AppPressable>
       </View>
 
@@ -216,7 +251,7 @@ export function OnboardingFeatureWelcome() {
         style={{ flex: 1 }}
       />
 
-      <View style={{ gap: 6, paddingBottom: 6, paddingHorizontal: 20, paddingTop: 4 }}>
+      <View style={{ gap: 10, paddingBottom: 10, paddingHorizontal: 20, paddingTop: 6 }}>
         <PrimaryButton
           icon={<ArrowRight color={colors.accentInk} size={18} strokeWidth={2.3} />}
           label="Get started"
@@ -226,8 +261,18 @@ export function OnboardingFeatureWelcome() {
         <TextButton
           label="Browse markets as guest"
           onPress={lookAround}
-          style={{ minHeight: 40, paddingVertical: 4 }}
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.04)',
+            borderColor: 'rgba(255,255,255,0.1)',
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            minHeight: 48,
+            paddingVertical: 10,
+          }}
         />
+        <Text style={[text.micro, { color: colors.textFaint, marginTop: 2, textAlign: 'center' }]}>
+          Pulse never holds your keys or funds.
+        </Text>
       </View>
     </Screen>
   )

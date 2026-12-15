@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { ScrollView, Text, TextInput, View } from 'react-native'
 
 import type { PredictBuy } from '@/features/predict/data-access/practice-predict-api'
 import { cents } from '@/features/predict/ui/predict-ui-global'
@@ -64,7 +64,12 @@ export function TradeSheet({
       title={`Buy ${side === 'yes' ? 'YES' : 'NO'} · ${cents(price)}`}
       visible={side !== null}
     >
-      <View style={{ gap: 14 }}>
+      <ScrollView
+        contentContainerStyle={{ gap: 14 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+      >
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {AMOUNTS.map((n) => {
             const active = typed === null && preset === n
@@ -148,7 +153,7 @@ export function TradeSheet({
           loading={busy}
           onPress={() => void buy()}
         />
-      </View>
+      </ScrollView>
     </GlassModal>
   )
 }

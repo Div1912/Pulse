@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics'
 import { CheckCircle2, Clock, ExternalLink, TrendingDown, TrendingUp, Trophy, Wallet, X } from 'lucide-react-native'
 import { useState } from 'react'
-import { FlatList, Linking, Platform, Text, TextInput, View } from 'react-native'
+import { FlatList, Linking, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { usePulseMarkets } from '@/features/predict/data-access/pulse-api'
@@ -606,7 +606,12 @@ function StakeSheet({
 
   return (
     <GlassModal onClose={onClose} showClose subtitle={market.question} title={`Back ${o?.label ?? ''}`} visible>
-      <View style={{ gap: 14 }}>
+      <ScrollView
+        contentContainerStyle={{ gap: 14 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 1 }}
+      >
         <View
           style={{
             alignItems: 'center',
@@ -717,7 +722,7 @@ function StakeSheet({
             onPress={() => void go()}
           />
         )}
-      </View>
+      </ScrollView>
     </GlassModal>
   )
 }

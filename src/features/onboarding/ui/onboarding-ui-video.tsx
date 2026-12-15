@@ -18,21 +18,21 @@ try {
 
 const COINS_CLIP = require('../../../../assets/videos/start-coins.mp4') as number
 const VAULT_CLIP = require('../../../../assets/videos/start-vault.mp4') as number
-const SLIDE_1 = require('../../../../assets/videos/slide-1.mp4') as number
+const START_ECG_CLIP = require('../../../../assets/videos/start-pulse-ecg.mp4') as number
 const SLIDE_2 = require('../../../../assets/videos/slide-2.mp4') as number
 
 type ReelItem = { caption: string; id: string; source: number }
 
 const REEL_ITEMS: readonly ReelItem[] = [
   {
-    caption: 'Your wallet signs every trade',
-    id: 'coins',
-    source: COINS_CLIP,
-  },
-  {
     caption: 'Direct Solana execution · 0% Pulse fee',
     id: 'vault',
     source: VAULT_CLIP,
+  },
+  {
+    caption: 'Your wallet signs every trade',
+    id: 'coins',
+    source: COINS_CLIP,
   },
 ]
 
@@ -70,7 +70,7 @@ export type OnboardingClipId = 'markets' | 'versus' | 'exits' | 'wallet'
 
 const ONBOARDING_CLIPS: Record<OnboardingClipId, number> = {
   exits: SLIDE_2,
-  markets: SLIDE_1,
+  markets: START_ECG_CLIP,
   versus: COINS_CLIP,
   wallet: VAULT_CLIP,
 }
@@ -141,7 +141,7 @@ function StartVideoReel({ height, width }: VisualProps) {
   const mountedRef = useRef(false)
   const singleItem = REEL_ITEMS.length <= 1
 
-  const player = useVideoPlayer(COINS_CLIP, (p) => {
+  const player = useVideoPlayer(REEL_ITEMS[0]!.source, (p) => {
     p.loop = singleItem
     p.muted = true
     p.play()
