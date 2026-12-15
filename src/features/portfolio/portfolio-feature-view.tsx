@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { Settings, ShieldAlert } from 'lucide-react-native'
+import { ChevronRight, Settings, ShieldAlert } from 'lucide-react-native'
 import { useCallback, useMemo } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
@@ -14,10 +14,10 @@ import { ApiError } from '@/shared/api/client'
 import type { ExitAlert, Holding, Position } from '@/shared/api/types'
 import { formatChange } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { colors, fonts, tabular, text } from '@/shared/tokens'
 import { AllocationBar } from '@/shared/ui/allocation-bar'
 import { TextButton } from '@/shared/ui/button'
-import { glass, GlassSurface } from '@/shared/ui/glass'
+import { GlassSurface } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { GroupCard, SectionHeading } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -84,8 +84,8 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
           <GlassSurface radius={24} strength={0.22} style={{ gap: 12, padding: 20 }}>
             <RibbonWave color={colors.accent} />
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 1.4 }]}>
-                {readOnly ? 'WALLET SNAPSHOT' : 'NET WORTH'}
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                {readOnly ? 'Wallet balance' : 'Net worth'}
               </Text>
               {!readOnly ? (
                 <GlassIconButton
@@ -102,39 +102,28 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             </Text>
 
             {data.change24hUsd !== null && data.change24hPct !== null ? (
-              <View
-                style={{
-                  alignSelf: 'flex-start',
-                  backgroundColor: up ? colors.upTint : colors.downTint,
-                  borderColor: up ? 'rgba(92,232,135,0.28)' : 'rgba(248,98,116,0.28)',
-                  borderRadius: radius.pill,
-                  borderWidth: 1,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                }}
+              <Text
+                style={[text.caption, tabular, { color: up ? colors.up : colors.down, fontFamily: fonts.semibold }]}
               >
-                <Text style={[text.label, tabular, { color: up ? colors.up : colors.down }]}>
-                  {up ? '+' : '−'}
-                  {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)}) · 24h
-                </Text>
-              </View>
+                {up ? '+' : '−'}
+                {money(Math.abs(data.change24hUsd))} ({formatChange(data.change24hPct)})
+                <Text style={{ color: colors.textMuted, fontFamily: fonts.regular }}> · 24h</Text>
+              </Text>
             ) : null}
 
             {data.pnl || data.allTimePnlUsd !== null ? (
-              <View style={{ flexDirection: 'row', gap: 10, paddingTop: 2 }}>
+              <View
+                style={{
+                  borderTopColor: colors.hairline,
+                  borderTopWidth: 1,
+                  flexDirection: 'row',
+                  gap: 16,
+                  paddingTop: 12,
+                }}
+              >
                 {data.pnl ? (
-                  <View
-                    style={{
-                      backgroundColor: glass.fillQuiet,
-                      borderColor: glass.edgeSubtle,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flex: 1,
-                      gap: 2,
-                      padding: 12,
-                    }}
-                  >
-                    <Text style={[text.micro, { color: colors.textMuted }]}>ALL-TIME P&L</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>All time P&L</Text>
                     <Text
                       style={[text.bodyStrong, tabular, { color: data.pnl.totalUsd >= 0 ? colors.up : colors.down }]}
                     >
@@ -148,18 +137,8 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
                   </View>
                 ) : null}
                 {data.allTimePnlUsd !== null ? (
-                  <View
-                    style={{
-                      backgroundColor: glass.fillQuiet,
-                      borderColor: glass.edgeSubtle,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flex: 1,
-                      gap: 2,
-                      padding: 12,
-                    }}
-                  >
-                    <Text style={[text.micro, { color: colors.textMuted }]}>PULSE TRADES</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Pulse trades</Text>
                     <Text
                       style={[text.bodyStrong, tabular, { color: data.allTimePnlUsd >= 0 ? colors.up : colors.down }]}
                     >
@@ -180,37 +159,30 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
         </Animated.View>
 
         {unprotected ? (
-          <GlassSurface
-            radius={20}
+          <AppPressable
+            accessibilityLabel={`${unprotected.symbol} has no stop loss. Tap to set one.`}
+            onPress={() => router.push(ROUTES.exits(unprotected.mint, unprotected.symbol))}
             style={{
-              backgroundColor: 'rgba(68,52,22,0.45)',
-              borderColor: 'rgba(245,202,99,0.34)',
-              padding: 16,
+              alignItems: 'center',
+              backgroundColor: colors.surface,
+              borderColor: 'rgba(245,202,99,0.28)',
+              borderRadius: 16,
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: 11,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
             }}
           >
-            <AppPressable
-              accessibilityLabel={`${unprotected.symbol} has no stop loss. Tap to set one.`}
-              onPress={() => router.push(ROUTES.exits(unprotected.mint, unprotected.symbol))}
-              style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}
-            >
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: colors.riskyBg,
-                  borderRadius: 14,
-                  height: 40,
-                  justifyContent: 'center',
-                  width: 40,
-                }}
-              >
-                <ShieldAlert color={colors.riskyFg} size={20} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[text.bodyStrong, { color: colors.riskyFg }]}>{unprotected.symbol} has no stop-loss</Text>
-                <Text style={[text.caption, { color: colors.textMuted }]}>Tap to protect downside automatically</Text>
-              </View>
-            </AppPressable>
-          </GlassSurface>
+            <ShieldAlert color={colors.riskyFg} size={18} />
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                {`Set stop loss for ${unprotected.symbol}`}
+              </Text>
+              <Text style={[text.micro, { color: colors.textMuted }]}>No downside protection active</Text>
+            </View>
+            <ChevronRight color={colors.textFaint} size={16} />
+          </AppPressable>
         ) : null}
 
         {data.positions.length > 0 ? (
@@ -239,12 +211,13 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
                   : 'Nothing in this wallet yet. Tokens you hold will show up here.'}
               </Text>
             ) : (
-              data.holdings.map((holding) => (
+              data.holdings.map((holding, idx) => (
                 <HoldingRow
                   exit={activeExits.get(holding.mint) ?? null}
                   holding={holding}
                   imageUrl={images[holding.mint] ?? null}
                   key={holding.mint}
+                  last={idx === data.holdings.length - 1}
                   onPress={openToken}
                   showExit={showExits && !NON_EXIT_MINTS.has(holding.mint)}
                   totalUsd={data.totalValueUsd}
@@ -253,11 +226,6 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             )}
           </GroupCard>
         </View>
-
-        <Text style={[text.micro, { color: colors.textFaint, paddingTop: 6, textAlign: 'center' }]}>
-          {data.pnl ? 'Profit data by CoinGecko' : 'Data by CoinGecko'} ·{' '}
-          {new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </Text>
       </PulseRefreshScrollView>
     </PulseRefresh>
   )

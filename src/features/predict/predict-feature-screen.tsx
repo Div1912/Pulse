@@ -180,30 +180,45 @@ export function PredictFeatureScreen({ mint, symbol }: { mint: string; symbol: s
           </>
         )}
 
-        <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-          {!signedIn
-            ? 'Connect your wallet to make calls and earn points.'
-            : accuracy?.pct != null
-              ? `Accuracy ${tf} min ${accuracy.pct}% · ${accuracy.correct + accuracy.wrong} calls`
-              : `Accuracy shows after 10 calls (${accuracy ? accuracy.correct + accuracy.wrong : 0} so far)`}
-        </Text>
-        {me.data ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={[text.caption, { color: colors.textMuted }]}>Weekly rank (Seeker)</Text>
-            <Text style={[text.label, tabular, { color: colors.text }]}>
-              {!me.data.isSeeker
-                ? 'Needs a Genesis Token or .skr'
-                : me.data.seekerRank === null
-                  ? 'Score to rank'
-                  : `#${me.data.seekerRank}`}
-            </Text>
-          </View>
-        ) : null}
-        <Text style={[text.micro, { color: colors.textFaint }]}>
-          Points only. Nothing to buy and nothing to cash out. Not financial advice.
-        </Text>
-        <TextButton label={`Buy ${symbol} instead`} onPress={() => router.push(ROUTES.token(mint))} />
-        <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>Candles by CoinGecko</Text>
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: colors.hairline,
+            borderRadius: 16,
+            borderWidth: 1,
+            gap: 8,
+            padding: 14,
+          }}
+        >
+          <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
+            {!signedIn
+              ? 'Sign in to make calls and track accuracy.'
+              : accuracy?.pct != null
+                ? `${tf}m accuracy · ${accuracy.pct}% (${accuracy.correct + accuracy.wrong} calls)`
+                : `Accuracy unlocks after 10 calls (${accuracy ? accuracy.correct + accuracy.wrong : 0}/10)`}
+          </Text>
+          {me.data ? (
+            <View
+              style={{
+                borderTopColor: colors.hairline,
+                borderTopWidth: 1,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingTop: 8,
+              }}
+            >
+              <Text style={[text.caption, { color: colors.textMuted }]}>Weekly rank (Seeker)</Text>
+              <Text style={[text.label, tabular, { color: colors.text }]}>
+                {!me.data.isSeeker
+                  ? 'Requires Genesis Token or .skr'
+                  : me.data.seekerRank === null
+                    ? 'Unranked'
+                    : `#${me.data.seekerRank}`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <TextButton label={`Trade ${symbol}`} onPress={() => router.push(ROUTES.token(mint))} />
       </ScrollView>
     </Screen>
   )

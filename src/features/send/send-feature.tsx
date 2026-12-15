@@ -200,7 +200,8 @@ export function SendFeature() {
         void queryClient.refetchQueries({ queryKey: ['portfolio'] })
         void queryClient.invalidateQueries({ queryKey: ['alerts'] })
         notifyLocalTransaction({
-          body: `To ${quote.toHandle ? `${quote.toHandle}@pulse` : shortAddress(quote.to)} · confirmed on Solana`,
+          actionLabel: 'View portfolio',
+          body: `Your transfer of ${quote.amount} ${quote.symbol} to ${quote.toHandle ? `${quote.toHandle}@pulse` : shortAddress(quote.to)} has been confirmed on Solana.`,
           id: result.signature,
           mint: quote.mint,
           screen: 'portfolio',

@@ -1,13 +1,19 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Compass, Flame, Search, TrendingDown, TrendingUp, X } from 'lucide-react-native'
+import { Compass, Search, TrendingDown, TrendingUp, X } from 'lucide-react-native'
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  POPULAR_SOLANA_SEARCHES,
+  readRecentSearches,
+} from '@/features/feed/util/elastic-search'
 import { FeedRow } from '@/features/feed/ui/feed-ui-row'
 import { FEED_TABS, FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
 import { MarketsHeaderBg } from '@/features/feed/ui/markets-header-bg'
@@ -16,10 +22,10 @@ import { ApiError } from '@/shared/api/client'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
 import { formatChange, formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { colors, fonts, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
 import { TextButton } from '@/shared/ui/button'
-import { glass, GlassSurface, Sheen } from '@/shared/ui/glass'
+import { GlassSurface } from '@/shared/ui/glass'
 import { GlassIconButton } from '@/shared/ui/glass-button'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
@@ -39,7 +45,6 @@ const MoverCard = memo(function MoverCard({
   onPress: (card: FeedCard) => void
 }) {
   const accent = kind === 'gainer' ? colors.up : colors.down
-  const tint = kind === 'gainer' ? colors.upTint : colors.downTint
   const Icon = kind === 'gainer' ? TrendingUp : TrendingDown
 
   return (
@@ -47,32 +52,28 @@ const MoverCard = memo(function MoverCard({
       accessibilityLabel={`${badgeLabel}: ${card.symbol}`}
       onPress={() => onPress(card)}
       style={{
-        backgroundColor: glass.fillCard,
-        borderColor: kind === 'gainer' ? 'rgba(92,232,135,0.24)' : 'rgba(248,98,116,0.24)',
-        borderRadius: 20,
+        backgroundColor: colors.surface,
+        borderColor: colors.hairline,
+        borderRadius: 16,
         borderWidth: 1,
         gap: 8,
-        overflow: 'hidden',
         padding: 12,
       }}
       wrapperStyle={{ flex: 1 }}
     >
-      <Sheen strength={0.16} />
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
           <Icon color={accent} size={13} />
-          <Text style={[text.micro, { color: accent, fontFamily: fonts.semibold }]}>{badgeLabel}</Text>
+          <Text style={[text.micro, { color: colors.textMuted, fontFamily: fonts.medium }]}>{badgeLabel}</Text>
         </View>
-        <View style={{ backgroundColor: tint, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 1.5 }}>
-          <Text style={[text.micro, tabular, { color: accent, fontFamily: fonts.bold }]}>
-            {formatChange(card.change1hPct)}
-          </Text>
-        </View>
+        <Text style={[text.micro, tabular, { color: accent, fontFamily: fonts.semibold }]}>
+          {formatChange(card.change1hPct)}
+        </Text>
       </View>
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-        <TokenAvatar imageUrl={card.imageUrl} size={30} symbol={card.symbol} />
+        <TokenAvatar imageUrl={card.imageUrl} size={28} symbol={card.symbol} />
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
+          <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
             {card.symbol}
           </Text>
           <Text numberOfLines={1} style={[text.micro, tabular, { color: colors.textMuted }]}>
@@ -84,12 +85,11 @@ const MoverCard = memo(function MoverCard({
   )
 })
 
-/** Markets tab: frosted search, segmented category pills, live 1h Gainer/Dip spotlight, and frosted token cards. */
+/** Markets tab: search, category filters, 1h mover spotlight, and risk-checked Solana token list. */
 export function FeedFeatureMarkets() {
   const router = useRouter()
   const session = useStore($session)
   const params = useLocalSearchParams<{ tab?: string }>()
-  // Explore opens Markets on a chosen category: a new `tab` param switches the tab once, then the person can move on.
   const asked = FEED_TABS.find((t) => t.id === params.tab)?.id ?? null
   const [choice, setChoice] = useState<{ from: string | undefined; tab: FeedTab }>({
     from: params.tab,
@@ -99,12 +99,20 @@ export function FeedFeatureMarkets() {
   const tab = choice.tab
   const setTab = (next: FeedTab) => setChoice((c) => ({ ...c, tab: next }))
   const [query, setQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const feed = useFeed(tab)
   const search = useTokenSearch(query)
   const searching = search.active
   const signedIn = session !== null
 
-  const openToken = useCallback((card: FeedCard) => router.push(ROUTES.token(card.mint)), [router])
+  const openToken = useCallback(
+    (card: FeedCard) => {
+      if (query.trim().length > 0) setRecentSearches(addRecentSearch(card.symbol))
+      router.push(ROUTES.token(card.mint))
+    },
+    [query, router],
+  )
   const renderCard = useCallback(
     ({ index, item }: { index: number; item: FeedCard }) => <FeedRow card={item} index={index} onPress={openToken} />,
     [openToken],
@@ -114,7 +122,6 @@ export function FeedFeatureMarkets() {
     () => (searching ? search.cards : (feed.data?.cards ?? [])),
     [feed.data?.cards, search.cards, searching],
   )
-  const updated = feed.data ? new Date(feed.data.updatedAt) : null
 
   const movers = useMemo(() => {
     if (searching || cards.length < 3) return null
@@ -129,49 +136,38 @@ export function FeedFeatureMarkets() {
 
   return (
     <Screen tabbed>
-      <MarketsHeaderBg heightOffset={searching ? 196 : 254} />
+      <MarketsHeaderBg heightOffset={searching ? 186 : 236} />
       <AppHeader connected={signedIn} />
       <PracticeBanner />
       <View style={{ gap: 10, paddingBottom: 10 }}>
         {searching ? null : (
-          <View style={{ gap: 2, paddingHorizontal: 2, paddingTop: 2 }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <View style={{ backgroundColor: colors.accent, borderRadius: 3, height: 6, width: 6 }} />
-              <Text
-                style={{
-                  color: colors.accent,
-                  fontFamily: fonts.bold,
-                  fontSize: 10,
-                  letterSpacing: 1.4,
-                  textTransform: 'uppercase',
-                }}
-              >
-                SOLANA MARKETS · LIVE
-              </Text>
-            </View>
-            <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Read the board early</Text>
+          <View style={{ paddingHorizontal: 2, paddingTop: 2 }}>
+            <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Explore markets</Text>
           </View>
         )}
         <GlassSurface
-          radius={18}
+          radius={16}
           style={{
             backgroundColor: 'rgba(13,15,19,0.78)',
-            borderColor: 'rgba(255,255,255,0.14)',
+            borderColor: 'rgba(255,255,255,0.12)',
           }}
         >
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, height: 46, paddingHorizontal: 14 }}>
-            <Search color={colors.accent} size={18} />
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, height: 44, paddingHorizontal: 14 }}>
+            <Search color={colors.textMuted} size={17} />
             <TextInput
               accessibilityLabel="Search tokens"
               autoCapitalize="none"
               autoCorrect={false}
+              onBlur={() => setSearchFocused(false)}
               onChangeText={setQuery}
-              placeholder="Search any token or paste an address"
+              onFocus={() => setSearchFocused(true)}
+              placeholder="Search SOL, JUP, BONK or paste mint"
               placeholderTextColor={colors.textFaint}
               returnKeyType="search"
               style={[text.body, { color: colors.text, flex: 1, paddingVertical: 0 }]}
               value={query}
             />
+            {search.fetchingRemote ? <ActivityIndicator color={colors.textMuted} size="small" /> : null}
             {query.length > 0 ? (
               <AppPressable accessibilityLabel="Clear search" onPress={() => setQuery('')} style={{ padding: 4 }}>
                 <X color={colors.textMuted} size={16} />
@@ -179,6 +175,81 @@ export function FeedFeatureMarkets() {
             ) : null}
           </View>
         </GlassSurface>
+
+        {/* Binance-style quick search suggestions when search bar is focused & empty */}
+        {searchFocused && !searching ? (
+          <View style={{ gap: 8 }}>
+            {recentSearches.length > 0 ? (
+              <View style={{ gap: 6 }}>
+                <View
+                  style={{
+                    alignItems: 'center',
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 2,
+                  }}
+                >
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Recent</Text>
+                  <AppPressable
+                    accessibilityLabel="Clear recent searches"
+                    onPress={() => setRecentSearches(clearRecentSearches())}
+                  >
+                    <Text style={[text.micro, { color: colors.textFaint }]}>Clear</Text>
+                  </AppPressable>
+                </View>
+                <ScrollView
+                  contentContainerStyle={{ gap: 6 }}
+                  horizontal
+                  keyboardShouldPersistTaps="always"
+                  showsHorizontalScrollIndicator={false}
+                >
+                  {recentSearches.map((item) => (
+                    <AppPressable
+                      key={item}
+                      onPress={() => setQuery(item)}
+                      style={{
+                        backgroundColor: colors.surface,
+                        borderColor: colors.hairline,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                      }}
+                    >
+                      <Text style={[text.micro, { color: colors.text, fontWeight: '600' }]}>{item}</Text>
+                    </AppPressable>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+            <View style={{ gap: 6 }}>
+              <Text style={[text.micro, { color: colors.textMuted, paddingHorizontal: 2 }]}>Popular on Solana</Text>
+              <ScrollView
+                contentContainerStyle={{ gap: 6 }}
+                horizontal
+                keyboardShouldPersistTaps="always"
+                showsHorizontalScrollIndicator={false}
+              >
+                {POPULAR_SOLANA_SEARCHES.map((sym) => (
+                  <AppPressable
+                    key={sym}
+                    onPress={() => setQuery(sym)}
+                    style={{
+                      backgroundColor: colors.surface,
+                      borderColor: colors.hairline,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
+                    }}
+                  >
+                    <Text style={[text.micro, { color: colors.text, fontWeight: '600' }]}>{sym}</Text>
+                  </AppPressable>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+        ) : null}
         {searching ? null : (
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
             <View style={{ flex: 1 }}>
@@ -186,12 +257,12 @@ export function FeedFeatureMarkets() {
             </View>
             <GlassIconButton
               accessibilityLabel="Explore all markets"
-              icon={<Compass color={colors.text} size={20} />}
+              icon={<Compass color={colors.text} size={19} />}
               onPress={() => router.push(ROUTES.explore)}
-              size={42}
+              size={40}
               style={{
                 backgroundColor: 'rgba(13,15,19,0.78)',
-                borderColor: 'rgba(255,255,255,0.14)',
+                borderColor: 'rgba(255,255,255,0.12)',
               }}
             />
           </View>
@@ -206,7 +277,7 @@ export function FeedFeatureMarkets() {
         ) : !searching && feed.isError && cards.length === 0 ? (
           <Centered>
             <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
-              {"Couldn't load the feed"}
+              {"Couldn't load markets"}
             </Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
               {feed.error instanceof ApiError ? feed.error.message : 'Please try again.'}
@@ -219,11 +290,11 @@ export function FeedFeatureMarkets() {
               {searching
                 ? `No token found for “${query.trim()}”`
                 : tab === 'smart'
-                  ? 'Smart wallets hold nothing we track right now'
+                  ? 'No tracked smart wallet holdings right now'
                   : 'Nothing here right now'}
             </Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-              {searching ? 'Try the symbol, the full name or the token address.' : 'Pull down to refresh.'}
+              {searching ? 'Try the symbol, name, or Solana mint address.' : 'Pull down to refresh.'}
             </Text>
           </Centered>
         ) : (
@@ -237,16 +308,16 @@ export function FeedFeatureMarkets() {
                 <View style={{ gap: 10, paddingBottom: 8 }}>
                   {!searching && tab === 'smart' ? (
                     <TextButton
-                      label="See the wallets, ranked by profit"
+                      label="View smart wallets by profit"
                       onPress={() => router.push(ROUTES.smartMoney)}
                       style={{ alignSelf: 'flex-start' }}
                     />
                   ) : null}
                   {movers ? (
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <MoverCard badgeLabel="1H LEADER" card={movers.gainer} kind="gainer" onPress={openToken} />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <MoverCard badgeLabel="1h leader" card={movers.gainer} kind="gainer" onPress={openToken} />
                       <MoverCard
-                        badgeLabel={(movers.loser.change1hPct ?? 0) < 0 ? '1H DIP' : 'RUNNER-UP'}
+                        badgeLabel={(movers.loser.change1hPct ?? 0) < 0 ? '1h dip' : 'Runner up'}
                         card={movers.loser}
                         kind={(movers.loser.change1hPct ?? 0) < 0 ? 'loser' : 'gainer'}
                         onPress={openToken}
@@ -261,23 +332,10 @@ export function FeedFeatureMarkets() {
                       paddingHorizontal: 4,
                     }}
                   >
-                    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                      <Flame color={colors.violet} size={13} />
-                      <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>
-                        {searching ? 'SEARCH RESULTS' : 'LIVE TOKENS'}
-                      </Text>
-                    </View>
-                    <Text style={[text.micro, { color: colors.textFaint, letterSpacing: 0.6 }]}>PRICE · 1H MOVE</Text>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>{searching ? 'Results' : 'Tokens'}</Text>
+                    <Text style={[text.micro, { color: colors.textFaint }]}>Price · 1h</Text>
                   </View>
                 </View>
-              }
-              ListFooterComponent={
-                <Text style={[text.micro, { color: colors.textFaint, paddingTop: 12, textAlign: 'center' }]}>
-                  Data by CoinGecko
-                  {updated
-                    ? ` · updated ${updated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                    : ''}
-                </Text>
               }
               keyboardShouldPersistTaps="handled"
               renderItem={renderCard}

@@ -23,7 +23,7 @@ import { $perpMode } from '@/features/perps/perp-mode-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import type { LensDraftView, LensSizeView, LensVenue } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -51,16 +51,9 @@ const RISK_CHIPS = [5, 10, 25, 50] as const
 function costLine(sizing: LensSizeView, money: (n: number) => string): string {
   if (sizing.costsNote !== null && sizing.netRR === null) return sizing.costsNote
   if (sizing.entryCostUsd === null || sizing.exitCostUsd === null) return ''
-  const source = sizing.costSource === 'jupiter_quote' ? 'Jupiter quotes: fees and price impact' : 'Phoenix taker fees'
-  const entry = `${sizing.entryCostKind === 'estimated' ? 'Entry ~' : 'Entry '}${money(sizing.entryCostUsd)} (${
-    sizing.entryCostKind === 'estimated' ? 'estimated' : 'known'
-  })`
-  const exit = `Exit ~${money(sizing.exitCostUsd)} (estimated)`
-  const tail =
-    sizing.costSource === 'phoenix_fee'
-      ? 'Slippage is not included.'
-      : 'A real stop-loss fill on a thin pool can still be worse.'
-  return `${source}. ${entry} · ${exit}. ${tail}`
+  const venue = sizing.costSource === 'jupiter_quote' ? 'Jupiter' : 'Phoenix'
+  const entry = `${sizing.entryCostKind === 'estimated' ? '~' : ''}${money(sizing.entryCostUsd)}`
+  return `${venue} fees · Entry ${entry} · Exit ~${money(sizing.exitCostUsd)}`
 }
 
 export function LensFeature() {
@@ -198,7 +191,7 @@ export function LensFeature() {
       } else {
         Alert.alert(
           'Tracking this setup',
-          'For 48 hours Pulse watches whether target or stop-loss is hit first and how far price moves, then sends you the result with what you would have made or lost.',
+          'For 48 hours Pulse watches whether target or stop loss is hit first and how far price moves, then sends you the result with what you would have made or lost.',
         )
       }
     } catch (error) {
@@ -277,7 +270,16 @@ export function LensFeature() {
       </View>
 
       {ev && ev.asset.availableVenues.length > 1 ? (
-        <View style={{ backgroundColor: colors.surface2, borderRadius: radius.pill, flexDirection: 'row', padding: 3 }}>
+        <View
+          style={{
+            backgroundColor: colors.surface2,
+            borderColor: colors.hairline,
+            borderRadius: 12,
+            borderWidth: 1,
+            flexDirection: 'row',
+            padding: 3,
+          }}
+        >
           {ev.asset.availableVenues.map((v) => {
             const active = ev.asset.activeVenue === v
             return (
@@ -286,13 +288,13 @@ export function LensFeature() {
                 onPress={() => setVenuePref(v)}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: active ? colors.surface3 : 'transparent',
-                  borderRadius: radius.pill,
+                  backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                  borderRadius: 9,
                   paddingVertical: 6,
                 }}
                 wrapperStyle={{ flex: 1 }}
               >
-                <Text style={[text.micro, { color: active ? colors.text : colors.textMuted }]}>
+                <Text style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
                   {v === 'perp' ? 'Perp' : 'Spot'}
                 </Text>
               </AppPressable>
@@ -310,15 +312,17 @@ export function LensFeature() {
                 key={`${tp}-${idx}`}
                 onPress={() => setDraft({ ...activeDraft, activeTargetIndex: idx })}
                 style={{
-                  backgroundColor: active ? colors.safeBg : colors.surface2,
-                  borderColor: active ? colors.accent : colors.hairline,
+                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : colors.surface2,
+                  borderColor: active ? 'rgba(255,255,255,0.22)' : colors.hairline,
                   borderRadius: radius.pill,
                   borderWidth: 1,
                   paddingHorizontal: 10,
-                  paddingVertical: 4,
+                  paddingVertical: 5,
                 }}
               >
-                <Text style={[text.micro, tabular, { color: active ? colors.safeFg : colors.textMuted }]}>
+                <Text
+                  style={[text.micro, tabular, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}
+                >
                   {`TP${idx + 1} ${formatPerpPrice(tp)}`}
                 </Text>
               </AppPressable>
@@ -330,26 +334,21 @@ export function LensFeature() {
   ) : null
 
   const practiceSkip = (
-    <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <SecondaryButton
-            disabled={actionBusy !== null || !ev?.marketSizing.ok}
-            label={actionBusy === 'practice' ? 'Opening…' : 'Practice'}
-            onPress={() => void handlePracticeOrSkip('practice')}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <SecondaryButton
-            disabled={actionBusy !== null}
-            label={actionBusy === 'skipped' ? 'Saving…' : 'Skip & track'}
-            onPress={() => void handlePracticeOrSkip('skipped')}
-          />
-        </View>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ flex: 1 }}>
+        <SecondaryButton
+          disabled={actionBusy !== null || !ev?.marketSizing.ok}
+          label={actionBusy === 'practice' ? 'Opening…' : 'Practice'}
+          onPress={() => void handlePracticeOrSkip('practice')}
+        />
       </View>
-      <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-        Skip & track: Pulse watches for 48h and tells you what would have happened.
-      </Text>
+      <View style={{ flex: 1 }}>
+        <SecondaryButton
+          disabled={actionBusy !== null}
+          label={actionBusy === 'skipped' ? 'Saving…' : 'Skip & track'}
+          onPress={() => void handlePracticeOrSkip('skipped')}
+        />
+      </View>
     </View>
   )
 
@@ -392,7 +391,7 @@ export function LensFeature() {
         {!activeDraft ? (
           <GroupCard style={{ gap: 12 }}>
             <Text style={[text.caption, { color: colors.textMuted }]}>
-              Paste a trade call from Telegram, X or WhatsApp, or snap a chart. Pulse checks it against the live price.
+              Paste a trade setup or scan a chart to check live entry, R:R, and sizing.
             </Text>
             <TextInput
               accessibilityLabel="Trade setup"
@@ -405,12 +404,12 @@ export function LensFeature() {
                 {
                   backgroundColor: colors.surface2,
                   borderColor: colors.hairline,
-                  borderRadius: radius.chip,
+                  borderRadius: 14,
                   borderWidth: 1,
                   color: colors.text,
-                  minHeight: 96,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
+                  minHeight: 104,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
                   textAlignVertical: 'top',
                 },
               ]}
@@ -492,8 +491,8 @@ export function LensFeature() {
 
             {tradable ? (
               <GroupCard style={{ gap: 12 }}>
-                <Text style={[text.label, { color: colors.textMuted }]}>Planned risk at stop-loss</Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Text style={[text.caption, { color: colors.textMuted }]}>Risk at stop loss</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
                   {RISK_CHIPS.map((chip) => {
                     const active = !customRisk && riskBudgetUsd === chip
                     return (
@@ -505,16 +504,22 @@ export function LensFeature() {
                         }}
                         style={{
                           alignItems: 'center',
-                          backgroundColor: active ? colors.accentTint : colors.surface2,
-                          borderColor: active ? colors.accent : colors.hairline,
-                          borderRadius: radius.chip,
+                          backgroundColor: active ? 'rgba(255,255,255,0.12)' : colors.surface2,
+                          borderColor: active ? 'rgba(255,255,255,0.22)' : colors.hairline,
+                          borderRadius: 10,
                           borderWidth: 1,
-                          height: 38,
+                          height: 36,
                           justifyContent: 'center',
                         }}
                         wrapperStyle={{ flex: 1 }}
                       >
-                        <Text style={[text.label, tabular, { color: active ? colors.safeFg : colors.text }]}>
+                        <Text
+                          style={[
+                            text.micro,
+                            tabular,
+                            { color: active ? colors.text : colors.textMuted, fontWeight: '600' },
+                          ]}
+                        >
                           {money(chip)}
                         </Text>
                       </AppPressable>
@@ -527,18 +532,18 @@ export function LensFeature() {
                     placeholder="Other"
                     placeholderTextColor={colors.textFaint}
                     style={[
-                      text.caption,
+                      text.micro,
                       tabular,
                       {
                         backgroundColor: colors.surface2,
-                        borderColor: customRisk ? colors.accent : colors.hairline,
-                        borderRadius: radius.chip,
+                        borderColor: customRisk ? 'rgba(255,255,255,0.26)' : colors.hairline,
+                        borderRadius: 10,
                         borderWidth: 1,
                         color: colors.text,
-                        height: 38,
-                        paddingHorizontal: 10,
+                        height: 36,
+                        paddingHorizontal: 8,
                         textAlign: 'center',
-                        width: 70,
+                        width: 66,
                       },
                     ]}
                     value={customRisk}
@@ -546,48 +551,52 @@ export function LensFeature() {
                 </View>
 
                 {activeSizing?.ok && activeSizing.notionalUsd !== null ? (
-                  <View style={{ gap: 6 }}>
-                    <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>
-                      {`Position ${money(activeSizing.notionalUsd)}`}
-                      {ev.asset.activeVenue === 'perp' && activeSizing.safeLeverage
-                        ? ` · ${activeSizing.safeLeverage}x`
-                        : ''}
-                    </Text>
+                  <View style={{ gap: 8 }}>
+                    <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={[text.bodyStrong, tabular, { color: colors.text }]}>
+                        {`Size ${money(activeSizing.notionalUsd)}`}
+                        {ev.asset.activeVenue === 'perp' && activeSizing.safeLeverage
+                          ? ` · ${activeSizing.safeLeverage}×`
+                          : ''}
+                      </Text>
+                      {ev.asset.activeVenue === 'perp' && activeSizing.liquidationUsd ? (
+                        <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                          {`Liq ${formatPerpPrice(activeSizing.liquidationUsd)}`}
+                        </Text>
+                      ) : null}
+                    </View>
                     <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                      {`Lose ${money(activeSizing.expectedLossAtSlUsd ?? effectiveRisk)} at SL · Win ${
+                      {`SL −${money(activeSizing.expectedLossAtSlUsd ?? effectiveRisk)} · TP +${
                         activeSizing.expectedGainAtTpUsd !== null ? money(activeSizing.expectedGainAtTpUsd) : '—'
-                      } at TP`}
-                      {ev.asset.activeVenue === 'perp' && activeSizing.liquidationUsd
-                        ? ` · Liq ${formatPerpPrice(activeSizing.liquidationUsd)}`
-                        : ''}
+                      }`}
                     </Text>
                     {grossRR !== null && activeSizing.netRR !== null ? (
                       <View
                         style={{
-                          backgroundColor: colors.surface2,
-                          borderRadius: radius.chip,
+                          borderTopColor: colors.hairline,
+                          borderTopWidth: 1,
                           flexDirection: 'row',
                           justifyContent: 'space-between',
-                          marginTop: 2,
-                          paddingHorizontal: 12,
-                          paddingVertical: 9,
+                          paddingTop: 10,
                         }}
                       >
                         <View style={{ gap: 1 }}>
                           <Text style={[text.micro, { color: colors.textFaint }]}>Gross R:R</Text>
                           <Text style={[text.bodyStrong, tabular, { color: colors.textMuted }]}>
-                            {`${grossRR.toFixed(2)}x`}
+                            {`${grossRR.toFixed(2)}×`}
                           </Text>
                         </View>
                         <View style={{ alignItems: 'flex-end', gap: 1 }}>
-                          <Text style={[text.micro, { color: colors.textFaint }]}>Net R:R after costs</Text>
+                          <Text style={[text.micro, { color: colors.textFaint }]}>Net R:R</Text>
                           <Text style={[text.bodyStrong, tabular, { color: netRRColor }]}>
-                            {`${activeSizing.netRR.toFixed(2)}x`}
+                            {`${activeSizing.netRR.toFixed(2)}×`}
                           </Text>
                         </View>
                       </View>
                     ) : null}
-                    <Text style={[text.micro, { color: colors.textFaint }]}>{costLine(activeSizing, money)}</Text>
+                    <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                      {costLine(activeSizing, money)}
+                    </Text>
                   </View>
                 ) : activeSizing?.reason ? (
                   <Text style={[text.caption, { color: colors.riskyFg }]}>{activeSizing.reason}</Text>
@@ -597,7 +606,7 @@ export function LensFeature() {
 
             <View style={{ gap: 10 }}>
               {ev.lifecycle.status === 'incomplete' ? (
-                <PrimaryButton label="Add stop-loss" onPress={() => setEditOpen(true)} />
+                <PrimaryButton label="Add stop loss" onPress={() => setEditOpen(true)} />
               ) : ev.lifecycle.status === 'already_played_out' ? (
                 <PrimaryButton label="Check another setup" onPress={startOver} />
               ) : ev.lifecycle.status === 'late_drifted' &&
@@ -641,10 +650,6 @@ export function LensFeature() {
                 <TextButton label="Check another setup" onPress={startOver} />
               ) : null}
             </View>
-
-            <Text style={[text.micro, { color: colors.textFaint, fontFamily: fonts.regular, textAlign: 'center' }]}>
-              Data by CoinGecko · Not financial advice
-            </Text>
           </>
         ) : null}
       </ScrollView>

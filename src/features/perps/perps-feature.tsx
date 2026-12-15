@@ -203,7 +203,7 @@ export function PerpsFeature() {
         <GroupCard style={{ gap: 10 }}>
           <Text style={[text.bodyStrong, { color: colors.text }]}>Turn on perps trading</Text>
           <Text style={[text.caption, { color: colors.textMuted }]}>
-            One-time setup, right here in Pulse: needs about 0.02 SOL for Solana account rent and network fee. No other
+            Initial setup, right here in Pulse: needs about 0.02 SOL for Solana account rent and network fee. No other
             app needed. Perps run on Phoenix, on Solana.
           </Text>
           <PrimaryButton
@@ -298,8 +298,8 @@ export function PerpsFeature() {
               {p.takeProfit !== null || p.stopLoss !== null ? (
                 <Stats
                   items={[
-                    ['Take-profit', formatPerpPrice(p.takeProfit)],
-                    ['Stop-loss', formatPerpPrice(p.stopLoss)],
+                    ['Take profit', formatPerpPrice(p.takeProfit)],
+                    ['Stop loss', formatPerpPrice(p.stopLoss)],
                   ]}
                 />
               ) : null}

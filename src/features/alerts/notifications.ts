@@ -13,7 +13,7 @@ import { $session } from '@/features/auth/session-store'
 import { dismissWatchNotification } from '@/features/watch/lock-screen-watch'
 import { stopWatch } from '@/features/watch/watch-api'
 import { ROUTES } from '@/shared/routes'
-import { showInAppNotification, type InAppTone } from '@/shared/ui/in-app-toast'
+import { cleanNotificationText, showInAppNotification, type InAppTone } from '@/shared/ui/in-app-toast'
 
 // Show alerts as banners even while the app is open.
 setNotificationHandler({
@@ -65,22 +65,25 @@ export function notifyLocalTransaction(args: {
     if (oldest) seenTxNotifs.delete(oldest)
   }
 
+  const cleanTitle = cleanNotificationText(args.title)
+  const cleanBody = cleanNotificationText(args.body)
+
   const inferredTone: InAppTone =
-    args.tone ?? (args.screen === 'predict' ? 'predict' : /^received/i.test(args.title) ? 'received' : 'success')
+    args.tone ?? (args.screen === 'predict' ? 'predict' : /^received/i.test(cleanTitle) ? 'received' : 'success')
 
   showInAppNotification({
-    actionLabel: args.actionLabel ?? (args.url ? 'Solscan' : 'View'),
-    body: args.body,
+    actionLabel: args.actionLabel ?? (args.url ? 'View on Solscan' : 'View details'),
+    body: cleanBody,
     id: key,
     route: args.url ? undefined : routeForScreen(args.screen),
-    title: args.title,
+    title: cleanTitle,
     tone: inferredTone,
     url: args.url,
   })
 
   void scheduleNotificationAsync({
     content: {
-      body: args.body,
+      body: cleanBody,
       data: {
         ...(args.cluster ? { cluster: args.cluster } : {}),
         ...(args.mint ? { mint: args.mint } : {}),
@@ -90,7 +93,7 @@ export function notifyLocalTransaction(args: {
         type: 'transaction',
       },
       sound: true,
-      title: args.title,
+      title: cleanTitle,
     },
     trigger: { channelId: 'alerts' },
   }).catch(() => undefined)

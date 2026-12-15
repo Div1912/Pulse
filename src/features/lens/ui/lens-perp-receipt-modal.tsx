@@ -88,12 +88,12 @@ export function LensPerpReceiptModal({
             <ReceiptRow label="Margin (Phoenix USDC)" value={money(state.quote.marginUsd)} />
             <ReceiptRow label="Position size" value={money(state.quote.notionalUsd)} />
             <ReceiptRow
-              label="Attached Take-Profit"
+              label="Attached Take Profit"
               tone={colors.safeFg}
               value={state.takeProfit !== null ? formatPerpPrice(state.takeProfit) : 'Off'}
             />
             <ReceiptRow
-              label="Attached Stop-Loss"
+              label="Attached Stop Loss"
               tone={colors.dangerFg}
               value={state.stopLoss !== null ? formatPerpPrice(state.stopLoss) : 'Off'}
             />
@@ -147,7 +147,7 @@ export function LensPerpReceiptModal({
           ) : null}
 
           <Text style={[text.micro, { color: colors.textFaint }]}>
-            One wallet signature sets entry, take-profit, and stop-loss together on Phoenix.
+            One wallet signature sets entry, take profit, and stop loss together on Phoenix.
           </Text>
 
           <PrimaryButton
@@ -168,7 +168,7 @@ export function LensPerpReceiptModal({
           <Text style={[text.body, { color: colors.safeFg }]}>
             {state.isLimit
               ? `Resting limit order + TP/SL placed on ${state.symbol}. It fills only if price returns to your entry.`
-              : `Opened ${state.symbol} with take-profit and stop-loss active on Phoenix.`}
+              : `Opened ${state.symbol} with take profit and stop loss active on Phoenix.`}
           </Text>
           {state.signature ? (
             <AppPressable

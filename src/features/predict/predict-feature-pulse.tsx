@@ -1,18 +1,5 @@
 import * as Haptics from 'expo-haptics'
-import {
-  CheckCircle2,
-  Clock,
-  Coins,
-  ExternalLink,
-  ShieldCheck,
-  Sparkles,
-  Swords,
-  Target,
-  TrendingDown,
-  TrendingUp,
-  Trophy,
-  Wallet,
-} from 'lucide-react-native'
+import { CheckCircle2, Clock, ExternalLink, TrendingDown, TrendingUp, Trophy, Wallet, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { FlatList, Linking, Platform, Text, TextInput, View } from 'react-native'
 
@@ -26,8 +13,6 @@ import { formatUsd } from '@/shared/format'
 import { kv } from '@/shared/storage'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
-import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
-import { glass, Sheen } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
 import { useGuestGate } from '@/shared/ui/guest-gate'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -36,7 +21,6 @@ import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 const PULSE_PROGRAM_SOLSCAN = 'https://solscan.io/account/8jRXSkudijqt99sZXUPJVgjckoW7RniYMEjqxjq9vhw7?cluster=devnet'
 const txUrl = (sig: string, devnet: boolean) => `https://solscan.io/tx/${sig}${devnet ? '?cluster=devnet' : ''}`
-const shortSig = (sig: string) => `${sig.slice(0, 6)}…${sig.slice(-6)}`
 const txKey = (marketId: string, outcome: number) => `pulse.stake.tx.${marketId}.${outcome}`
 
 interface StakeReceipt {
@@ -82,7 +66,7 @@ function inferHeaderSymbols(market: PulseMarketView): string[] {
 }
 
 const PHASE: Record<PulseMarketView['phase'], string> = {
-  disputed: 'Under dispute',
+  disputed: 'Disputed',
   locked: 'Live',
   open: 'Open',
   resolved: 'Settled',
@@ -90,7 +74,7 @@ const PHASE: Record<PulseMarketView['phase'], string> = {
   voided: 'Refunded',
 }
 
-function DevnetWalletCard({
+function DevnetWalletBar({
   balance,
   claiming,
   error,
@@ -107,97 +91,68 @@ function DevnetWalletCard({
 }) {
   return (
     <View
-      style={[
-        {
-          backgroundColor: colors.surface,
-          borderColor: 'rgba(97,238,129,0.28)',
-          borderRadius: radius.card,
-          borderWidth: 1,
-          gap: 10,
-          overflow: 'hidden',
-          padding: 14,
-        },
-        glass.shadow,
-      ]}
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: colors.hairline,
+        borderRadius: 16,
+        borderWidth: 1,
+        gap: 8,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+      }}
     >
-      <Sheen strength={0.14} />
-
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between' }}>
-        <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10 }}>
-          <View
-            style={{
-              alignItems: 'center',
-              backgroundColor: colors.accentTint,
-              borderColor: 'rgba(97,238,129,0.32)',
-              borderRadius: 14,
-              borderWidth: 1,
-              height: 42,
-              justifyContent: 'center',
-              width: 42,
-            }}
-          >
-            <Wallet color={colors.accent} size={20} />
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Test USDC</Text>
+            <Text style={[text.micro, { color: colors.textFaint }]}>· Devnet</Text>
           </View>
-          <View style={{ flex: 1, gap: 1 }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <Text style={[text.micro, { color: colors.textMuted }]}>Test USDC</Text>
-              <View
-                style={{
-                  backgroundColor: colors.accentTint,
-                  borderRadius: radius.pill,
-                  paddingHorizontal: 6,
-                  paddingVertical: 1.5,
-                }}
-              >
-                <Text style={[text.micro, { color: colors.accent, fontSize: 9.5, fontWeight: '700' }]}>DEVNET</Text>
-              </View>
-            </View>
-            <Text style={[text.title, tabular, { color: colors.text, fontSize: 22, lineHeight: 26 }]}>
-              {signedIn ? (balance ? formatUsd(balance.testUsdc) : '—') : 'Sign in to stake'}
-            </Text>
-          </View>
-        </View>
-
-        {signedIn && balance?.faucetAvailable !== false ? (
-          <AppPressable
-            accessibilityLabel="Get $100 free Test USDC"
-            disabled={claiming}
-            onPress={onClaim}
-            style={{
-              alignItems: 'center',
-              backgroundColor: colors.accent,
-              borderRadius: radius.pill,
-              flexDirection: 'row',
-              gap: 6,
-              justifyContent: 'center',
-              minHeight: 40,
-              opacity: claiming ? 0.65 : 1,
-              paddingHorizontal: 14,
-            }}
-          >
-            <Sparkles color={colors.accentInk} size={14} />
-            <Text style={[text.label, { color: colors.accentInk, fontWeight: '700' }]}>
-              {claiming ? 'Minting…' : '+$100 Free'}
-            </Text>
-          </AppPressable>
-        ) : null}
-      </View>
-
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 5 }}>
-          <ShieldCheck color={colors.accent} size={13} />
-          <Text numberOfLines={1} style={[text.micro, { color: colors.textFaint, flex: 1 }]}>
-            Same Pulse wallet · zero switching · on-chain vault
+          <Text style={[text.title, tabular, { color: colors.text, fontSize: 22, lineHeight: 26 }]}>
+            {signedIn ? (balance ? formatUsd(balance.testUsdc) : '—') : 'Sign in to stake'}
           </Text>
         </View>
-        <AppPressable
-          accessibilityLabel="View vault contract on Solscan"
-          onPress={() => void Linking.openURL(lastTxUrl ?? PULSE_PROGRAM_SOLSCAN)}
-          style={{ alignItems: 'center', flexDirection: 'row', gap: 3, marginLeft: 8 }}
-        >
-          <Text style={[text.micro, { color: colors.accent }]}>{lastTxUrl ? 'Last tx' : 'Solscan'}</Text>
-          <ExternalLink color={colors.accent} size={11} />
-        </AppPressable>
+
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <AppPressable
+            accessibilityLabel="View vault on Solscan"
+            onPress={() => void Linking.openURL(lastTxUrl ?? PULSE_PROGRAM_SOLSCAN)}
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surface2,
+              borderColor: colors.hairline,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              height: 36,
+              justifyContent: 'center',
+              width: 36,
+            }}
+          >
+            <ExternalLink color={colors.textMuted} size={15} />
+          </AppPressable>
+
+          {signedIn && balance?.faucetAvailable !== false ? (
+            <AppPressable
+              accessibilityLabel="Get $100 free Test USDC"
+              disabled={claiming}
+              onPress={onClaim}
+              style={{
+                alignItems: 'center',
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                borderColor: 'rgba(255,255,255,0.16)',
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                height: 36,
+                justifyContent: 'center',
+                opacity: claiming ? 0.55 : 1,
+                paddingHorizontal: 13,
+              }}
+            >
+              <Text style={[text.micro, { color: colors.text, fontWeight: '600' }]}>
+                {claiming ? 'Minting…' : '+ $100'}
+              </Text>
+            </AppPressable>
+          ) : null}
+        </View>
       </View>
 
       {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
@@ -205,7 +160,7 @@ function DevnetWalletCard({
   )
 }
 
-/** Pulse Exclusive: on-chain parimutuel pools powered by live Pyth & CoinGecko prices. Winners share the losing pool. */
+/** Pulse pools: on-chain parimutuel battles & targets settled via live Pyth/CoinGecko prices. */
 export function PredictFeaturePulse() {
   const { balance, faucet, markets, positions, settle, signedIn, stake } = usePulseMarkets()
   const { gate, open: openGate } = useGuestGate()
@@ -225,8 +180,8 @@ export function PredictFeaturePulse() {
         setFaucetUrl(res.explorerUrl)
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         notifyLocalTransaction({
-          actionLabel: 'Solscan',
-          body: `+$${res.mintedUsd} Test USDC minted on Devnet · Balance ${formatUsd(res.testUsdc)}`,
+          actionLabel: 'View on Solscan',
+          body: `Minted $${res.mintedUsd} Test USDC to your wallet on Solana Devnet. Your new balance is ${formatUsd(res.testUsdc)}.`,
           cluster: 'devnet',
           id: res.signature,
           mint: 'PREDICT',
@@ -249,9 +204,9 @@ export function PredictFeaturePulse() {
 
   if (!data?.live || data.markets.length === 0) {
     return (
-      <View style={{ gap: 14, marginTop: 8 }}>
+      <View style={{ gap: 14, marginTop: 4 }}>
         {devnet ? (
-          <DevnetWalletCard
+          <DevnetWalletBar
             balance={balance.data}
             claiming={faucet.isPending}
             error={faucetError}
@@ -264,8 +219,8 @@ export function PredictFeaturePulse() {
           {markets.error instanceof ApiError
             ? markets.error.message
             : !data?.live
-              ? 'Pulse Exclusive markets are not live yet.'
-              : 'No Pulse markets right now. New battles open automatically every hour.'}
+              ? 'Pulse pools are not live yet.'
+              : 'No active pools right now.'}
         </Text>
       </View>
     )
@@ -274,7 +229,7 @@ export function PredictFeaturePulse() {
   return (
     <>
       <FlatList
-        contentContainerStyle={{ gap: 14, paddingBottom: 28 }}
+        contentContainerStyle={{ gap: 12, paddingBottom: 28 }}
         data={data.markets}
         initialNumToRender={6}
         keyExtractor={(m) => m.id}
@@ -285,7 +240,7 @@ export function PredictFeaturePulse() {
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             {devnet ? (
-              <DevnetWalletCard
+              <DevnetWalletBar
                 balance={balance.data}
                 claiming={faucet.isPending}
                 error={faucetError}
@@ -294,49 +249,47 @@ export function PredictFeaturePulse() {
                 signedIn={signedIn}
               />
             ) : null}
+
             {receipt ? (
               <View
                 style={{
-                  backgroundColor: 'rgba(97,238,129,0.09)',
-                  borderColor: 'rgba(97,238,129,0.38)',
-                  borderRadius: radius.card,
+                  alignItems: 'center',
+                  backgroundColor: colors.surface,
+                  borderColor: 'rgba(97,238,129,0.28)',
+                  borderRadius: 14,
                   borderWidth: 1,
-                  gap: 8,
-                  padding: 14,
+                  flexDirection: 'row',
+                  gap: 10,
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 13,
+                  paddingVertical: 11,
                 }}
               >
-                <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-                    <CheckCircle2 color={colors.up} size={18} />
-                    <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
-                      {`Staked ${formatUsd(receipt.amountUsd)} on ${receipt.label}`}
-                    </Text>
-                  </View>
+                <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8 }}>
+                  <CheckCircle2 color={colors.up} size={16} />
+                  <Text numberOfLines={1} style={[text.caption, { color: colors.text, flex: 1, fontWeight: '600' }]}>
+                    {`Staked ${formatUsd(receipt.amountUsd)} on ${receipt.label}`}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
                   <AppPressable
                     accessibilityLabel="View stake on Solscan"
                     onPress={() => void Linking.openURL(receipt.url)}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: colors.accent,
-                      borderRadius: radius.pill,
-                      flexDirection: 'row',
-                      gap: 4,
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                    }}
+                    style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}
                   >
-                    <Text style={[text.micro, { color: colors.accentInk, fontWeight: '700' }]}>Solscan</Text>
-                    <ExternalLink color={colors.accentInk} size={11} />
+                    <Text style={[text.micro, { color: colors.up, fontWeight: '600' }]}>Solscan</Text>
+                    <ExternalLink color={colors.up} size={11} />
+                  </AppPressable>
+                  <AppPressable accessibilityLabel="Dismiss receipt" onPress={() => setReceipt(null)}>
+                    <X color={colors.textFaint} size={14} />
                   </AppPressable>
                 </View>
-                <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.textMuted }]}>
-                  {`Confirmed on-chain (${devnet ? 'Devnet' : 'Mainnet'}) · tx ${shortSig(receipt.signature)}`}
-                </Text>
               </View>
             ) : null}
+
             {mine.length > 0 ? (
               <View style={{ gap: 8 }}>
-                <Text style={[text.micro, { color: colors.textMuted, letterSpacing: 0.6 }]}>YOUR ACTIVE STAKES</Text>
+                <Text style={[text.label, { color: colors.textMuted, paddingHorizontal: 2 }]}>Active stakes</Text>
                 {mine.map((p) => (
                   <MyPosition
                     busy={settle.isPending}
@@ -349,14 +302,14 @@ export function PredictFeaturePulse() {
                           onSuccess: (sig) => {
                             const url = txUrl(sig, devnet)
                             notifyLocalTransaction({
-                              actionLabel: 'Solscan',
-                              body: `${p.question} · ${formatUsd(p.amountUsd)} sent back to your wallet`,
+                              actionLabel: 'View on Solscan',
+                              body: `${formatUsd(p.amountUsd)} from "${p.question}" has been sent back to your wallet.`,
                               cluster: devnet ? 'devnet' : 'mainnet',
                               id: sig,
                               mint: 'PREDICT',
                               screen: 'predict',
                               symbol: 'USDC',
-                              title: p.state === 'refund' ? 'Refund claimed on-chain' : 'Payout claimed on-chain',
+                              title: p.state === 'refund' ? 'Refund claimed' : 'Payout claimed',
                               tone: 'received',
                               url,
                             })
@@ -401,8 +354,8 @@ export function PredictFeaturePulse() {
               url,
             })
             notifyLocalTransaction({
-              actionLabel: 'Solscan',
-              body: `${pick.market.question} · Confirmed on-chain · Fee 0.000005 SOL`,
+              actionLabel: 'View on Solscan',
+              body: `Your ${formatUsd(amountUsd)} stake on ${label} for "${pick.market.question}" is confirmed with a 0.000005 SOL network fee.`,
               cluster: devnet ? 'devnet' : 'mainnet',
               id: sig,
               mint: 'PREDICT',
@@ -435,38 +388,22 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
   const isYesNo =
     isTwoWay && market.outcomes[0]?.label.toLowerCase() === 'yes' && market.outcomes[1]?.label.toLowerCase() === 'no'
 
-  const badgeIcon =
-    market.kind === 'battle' ? (
-      <Swords color={colors.accent} size={12} />
-    ) : market.kind === 'target' ? (
-      <Target color={colors.riskyFg} size={12} />
-    ) : (
-      <Sparkles color={colors.accent} size={12} />
-    )
-  const badgeLabel = market.kind === 'battle' ? 'BATTLE' : market.kind === 'target' ? 'PRICE TARGET' : 'EXCLUSIVE'
-  const badgeBg = market.kind === 'target' ? colors.riskyBg : colors.accentTint
-  const badgeFg = market.kind === 'target' ? colors.riskyFg : colors.accent
+  const typeLabel = market.kind === 'battle' ? 'Battle' : market.kind === 'target' ? 'Price target' : 'Pool'
 
   return (
     <View
-      style={[
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.hairline,
-          borderRadius: radius.card,
-          borderWidth: 1,
-          gap: 12,
-          overflow: 'hidden',
-          padding: 16,
-        },
-        glass.shadow,
-      ]}
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: colors.hairline,
+        borderRadius: 18,
+        borderWidth: 1,
+        gap: 12,
+        padding: 15,
+      }}
     >
-      <Sheen strength={0.1} />
-
-      {/* Top Row: Token Logos + Type Badge + Pool */}
+      {/* Top Row: Avatars + Clean Type/Status + Pool */}
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 9 }}>
           {headerSymbols.length > 0 ? (
             <View style={{ flexDirection: 'row' }}>
               {headerSymbols.map((sym, i) => (
@@ -474,78 +411,43 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
                   key={sym}
                   style={{
                     borderColor: colors.surface,
-                    borderRadius: 18,
+                    borderRadius: 16,
                     borderWidth: 2,
-                    marginLeft: i === 0 ? 0 : -10,
+                    marginLeft: i === 0 ? 0 : -9,
                   }}
                 >
-                  <TokenAvatar imageUrl={logoOf(sym)} size={30} symbol={sym} />
+                  <TokenAvatar imageUrl={logoOf(sym)} size={26} symbol={sym} />
                 </View>
               ))}
             </View>
           ) : null}
-          <View
-            style={{
-              alignItems: 'center',
-              backgroundColor: badgeBg,
-              borderRadius: radius.pill,
-              flexDirection: 'row',
-              gap: 5,
-              paddingHorizontal: 9,
-              paddingVertical: 4,
-            }}
-          >
-            {badgeIcon}
-            <Text style={[text.micro, { color: badgeFg, fontWeight: '700', letterSpacing: 0.4 }]}>{badgeLabel}</Text>
-          </View>
+          <Text style={[text.micro, { color: colors.textMuted, fontWeight: '600' }]}>{typeLabel}</Text>
         </View>
 
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: colors.surface2,
-            borderColor: colors.hairline,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            flexDirection: 'row',
-            gap: 5,
-            paddingHorizontal: 9,
-            paddingVertical: 4,
-          }}
-        >
-          <Coins color={colors.textMuted} size={12} />
-          <Text style={[text.micro, tabular, { color: colors.text }]}>{formatUsd(market.totalUsd)}</Text>
-        </View>
+        <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{`${formatUsd(market.totalUsd)} pool`}</Text>
       </View>
 
       {/* Question + Countdown */}
       <View style={{ gap: 4 }}>
-        <Text style={[text.headline, { color: colors.text, fontSize: 15.5, lineHeight: 21 }]}>{market.question}</Text>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-          <Clock color={open ? colors.accent : colors.textMuted} size={12} />
-          <Text style={[text.caption, { color: open ? colors.accent : colors.textMuted }]}>
+        <Text style={[text.bodyStrong, { color: colors.text, fontSize: 15, lineHeight: 21 }]}>{market.question}</Text>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+          <Clock color={open ? colors.textMuted : colors.textFaint} size={12} />
+          <Text style={[text.micro, { color: open ? colors.textMuted : colors.textFaint }]}>
             {[PHASE[market.phase], when].filter(Boolean).join(' · ')}
           </Text>
         </View>
       </View>
 
-      {/* Outcomes: 2-column visual cards for 2-way battles/Yes-No, sleek rows with avatars for 3+ outcomes */}
+      {/* Outcomes */}
       {isTwoWay ? (
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
           {market.outcomes.map((o, idx) => {
             const sym = inferSymbol(market, idx)
             const won = market.winner === o.index
             const isYes = isYesNo && idx === 0
             const isNo = isYesNo && idx === 1
-            const accent = won ? colors.up : isYes ? colors.up : isNo ? colors.down : colors.accent
-            const tint = isYes ? 'rgba(92,232,135,0.08)' : isNo ? 'rgba(248,98,116,0.08)' : colors.surface2
-            const border = won
-              ? colors.up
-              : isYes
-                ? 'rgba(92,232,135,0.34)'
-                : isNo
-                  ? 'rgba(248,98,116,0.34)'
-                  : colors.hairline
+            const accent = won ? colors.up : isYes ? colors.up : isNo ? colors.down : colors.text
+            const barColor = won ? colors.up : isYes ? colors.up : isNo ? colors.down : colors.accent
             return (
               <AppPressable
                 accessibilityLabel={`Back ${o.label}`}
@@ -553,68 +455,44 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
                 key={o.index}
                 onPress={() => onPick(o.index)}
                 style={{
-                  backgroundColor: tint,
-                  borderColor: border,
-                  borderRadius: 16,
+                  backgroundColor: colors.surface2,
+                  borderColor: won ? 'rgba(92,232,135,0.4)' : colors.hairline,
+                  borderRadius: 14,
                   borderWidth: 1,
-                  gap: 10,
+                  gap: 9,
                   padding: 12,
                 }}
                 wrapperStyle={{ flex: 1 }}
               >
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                   {sym ? (
-                    <TokenAvatar imageUrl={logoOf(sym)} size={30} symbol={sym} />
+                    <TokenAvatar imageUrl={logoOf(sym)} size={26} symbol={sym} />
                   ) : isYes ? (
-                    <View
-                      style={{
-                        alignItems: 'center',
-                        backgroundColor: colors.safeBg,
-                        borderRadius: 14,
-                        height: 28,
-                        justifyContent: 'center',
-                        width: 28,
-                      }}
-                    >
-                      <TrendingUp color={colors.up} size={15} />
-                    </View>
+                    <TrendingUp color={colors.up} size={17} />
                   ) : (
-                    <View
-                      style={{
-                        alignItems: 'center',
-                        backgroundColor: colors.dangerBg,
-                        borderRadius: 14,
-                        height: 28,
-                        justifyContent: 'center',
-                        width: 28,
-                      }}
-                    >
-                      <TrendingDown color={colors.down} size={15} />
-                    </View>
+                    <TrendingDown color={colors.down} size={17} />
                   )}
-                  <View
-                    style={{
-                      backgroundColor: colors.bg,
-                      borderRadius: radius.pill,
-                      paddingHorizontal: 8,
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={[text.micro, tabular, { color: accent, fontWeight: '700' }]}>
-                      {o.payoutPerDollar === null ? 'Stake' : `${o.payoutPerDollar.toFixed(2)}x`}
-                    </Text>
-                  </View>
+                  <Text style={[text.micro, tabular, { color: accent, fontWeight: '700' }]}>
+                    {o.payoutPerDollar === null ? 'Stake' : `${o.payoutPerDollar.toFixed(2)}×`}
+                  </Text>
                 </View>
 
-                <View style={{ gap: 5 }}>
-                  <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                <View style={{ gap: 6 }}>
+                  <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, fontSize: 13.5 }]}>
                     {won ? `${o.label} ✓` : o.label}
                   </Text>
-                  <View style={{ backgroundColor: colors.bg, borderRadius: 3, height: 4, overflow: 'hidden' }}>
+                  <View
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.06)',
+                      borderRadius: 3,
+                      height: 3,
+                      overflow: 'hidden',
+                    }}
+                  >
                     <View
                       style={{
-                        backgroundColor: accent,
-                        height: 4,
+                        backgroundColor: barColor,
+                        height: 3,
                         width: `${Math.max(o.share > 0 ? 8 : 0, Math.round(o.share * 100))}%`,
                       }}
                     />
@@ -625,7 +503,7 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
           })}
         </View>
       ) : (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 6 }}>
           {market.outcomes.map((o, idx) => {
             const sym = inferSymbol(market, idx)
             const won = market.winner === o.index
@@ -637,39 +515,32 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
                 onPress={() => onPick(o.index)}
                 style={{
                   backgroundColor: colors.surface2,
-                  borderColor: won ? colors.up : colors.hairline,
+                  borderColor: won ? 'rgba(92,232,135,0.4)' : colors.hairline,
                   borderRadius: 14,
                   borderWidth: 1,
-                  gap: 8,
+                  gap: 7,
                   paddingHorizontal: 12,
                   paddingVertical: 10,
                 }}
               >
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-                    {sym ? <TokenAvatar imageUrl={logoOf(sym)} size={26} symbol={sym} /> : null}
-                    <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: 9 }}>
+                    {sym ? <TokenAvatar imageUrl={logoOf(sym)} size={24} symbol={sym} /> : null}
+                    <Text style={[text.bodyStrong, { color: colors.text, fontSize: 13.5 }]}>
                       {won ? `${o.label} ✓` : o.label}
                     </Text>
                   </View>
-                  <View
-                    style={{
-                      backgroundColor: colors.bg,
-                      borderRadius: radius.pill,
-                      paddingHorizontal: 9,
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={[text.micro, tabular, { color: colors.accent, fontWeight: '700' }]}>
-                      {o.payoutPerDollar === null ? 'Stake' : `${o.payoutPerDollar.toFixed(2)}x`}
-                    </Text>
-                  </View>
+                  <Text style={[text.micro, tabular, { color: won ? colors.up : colors.text, fontWeight: '600' }]}>
+                    {o.payoutPerDollar === null ? 'Stake' : `${o.payoutPerDollar.toFixed(2)}×`}
+                  </Text>
                 </View>
-                <View style={{ backgroundColor: colors.bg, borderRadius: 3, height: 4, overflow: 'hidden' }}>
+                <View
+                  style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 3, height: 3, overflow: 'hidden' }}
+                >
                   <View
                     style={{
-                      backgroundColor: colors.accent,
-                      height: 4,
+                      backgroundColor: won ? colors.up : colors.accent,
+                      height: 3,
                       width: `${Math.max(o.share > 0 ? 6 : 0, Math.round(o.share * 100))}%`,
                     }}
                   />
@@ -683,7 +554,7 @@ function MarketCard({ market, onPick }: { market: PulseMarketView; onPick: (outc
   )
 }
 
-const AMOUNTS: readonly Choice<number>[] = [5, 10, 25, 50].map((n) => ({ id: String(n), label: `$${n}`, value: n }))
+const AMOUNTS = [5, 10, 25, 50] as const
 
 function StakeSheet({
   balance,
@@ -734,68 +605,81 @@ function StakeSheet({
   }
 
   return (
-    <GlassModal
-      eyebrow="Pulse Exclusive · On-Chain Vault"
-      onClose={onClose}
-      showClose
-      subtitle={market.question}
-      title={`Back ${o?.label ?? ''}`}
-      tone="accent"
-      visible
-    >
+    <GlassModal onClose={onClose} showClose subtitle={market.question} title={`Back ${o?.label ?? ''}`} visible>
       <View style={{ gap: 14 }}>
-        {/* Selected outcome + Balance strip */}
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: colors.surface2,
-            borderColor: colors.hairline,
+            backgroundColor: 'rgba(255,255,255,0.035)',
+            borderColor: 'rgba(255,255,255,0.08)',
             borderRadius: 14,
             borderWidth: 1,
             flexDirection: 'row',
             justifyContent: 'space-between',
-            paddingHorizontal: 12,
-            paddingVertical: 10,
+            paddingHorizontal: 13,
+            paddingVertical: 11,
           }}
         >
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
             {sym ? (
-              <TokenAvatar imageUrl={logoOf(sym)} size={26} symbol={sym} />
+              <TokenAvatar imageUrl={logoOf(sym)} size={24} symbol={sym} />
             ) : (
-              <Wallet color={colors.accent} size={18} />
+              <Wallet color={colors.textMuted} size={16} />
             )}
-            <Text style={[text.caption, { color: colors.textMuted }]}>Available Test USDC</Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Available</Text>
           </View>
-          <Text style={[text.bodyStrong, tabular, { color: needsFunds ? colors.riskyFg : colors.accent }]}>
+          <Text style={[text.bodyStrong, tabular, { color: needsFunds ? colors.riskyFg : colors.text }]}>
             {formatUsd(testUsdc)}
           </Text>
         </View>
 
-        <ChoiceChips
-          choices={AMOUNTS}
-          onChange={(v) => {
-            setCustom('')
-            setPreset(v)
-          }}
-          value={typed === null ? preset : -1}
-        />
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {AMOUNTS.map((n) => {
+            const active = typed === null && preset === n
+            return (
+              <AppPressable
+                key={n}
+                accessibilityLabel={`$${n}`}
+                onPress={() => {
+                  setCustom('')
+                  setPreset(n)
+                }}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.03)',
+                  borderColor: active ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  paddingVertical: 10,
+                }}
+                wrapperStyle={{ flex: 1 }}
+              >
+                <Text
+                  style={[text.bodyStrong, tabular, { color: active ? colors.text : colors.textMuted, fontSize: 13.5 }]}
+                >
+                  {`$${n}`}
+                </Text>
+              </AppPressable>
+            )
+          })}
+        </View>
 
         <TextInput
           accessibilityLabel="Custom stake in dollars"
           keyboardType="decimal-pad"
           onChangeText={(v) => setCustom(v.replace(',', '.').replace(/[^0-9.]/g, ''))}
-          placeholder="Or type custom amount ($)"
+          placeholder="Custom amount ($)"
           placeholderTextColor={colors.textFaint}
           style={[
             text.body,
             tabular,
             {
-              backgroundColor: '#15171C',
-              borderColor: glass.edgeSubtle,
-              borderRadius: radius.button,
+              backgroundColor: 'rgba(255,255,255,0.035)',
+              borderColor: 'rgba(255,255,255,0.1)',
+              borderRadius: 14,
               borderWidth: 1,
               color: colors.text,
-              height: 48,
+              height: 46,
               paddingHorizontal: 14,
             },
           ]}
@@ -805,36 +689,30 @@ function StakeSheet({
         {estimate !== null ? (
           <View
             style={{
-              backgroundColor: 'rgba(97,238,129,0.06)',
-              borderColor: 'rgba(97,238,129,0.2)',
+              alignItems: 'center',
+              backgroundColor: 'rgba(255,255,255,0.035)',
+              borderColor: 'rgba(255,255,255,0.08)',
               borderRadius: 14,
               borderWidth: 1,
-              gap: 4,
-              padding: 12,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              paddingHorizontal: 13,
+              paddingVertical: 11,
             }}
           >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>Est. payout if wins</Text>
-              <Text style={[text.bodyStrong, tabular, { color: colors.up }]}>{formatUsd(estimate)}</Text>
-            </View>
-            <Text style={[text.micro, { color: colors.textFaint }]}>
-              Locked in on-chain vault PDA · changes as more players join.
-            </Text>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Est. payout if wins</Text>
+            <Text style={[text.bodyStrong, tabular, { color: colors.up }]}>{formatUsd(estimate)}</Text>
           </View>
         ) : null}
 
-        {error ? <Text style={[text.body, { color: colors.dangerFg }]}>{error}</Text> : null}
+        {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
 
         {needsFunds ? (
-          <PrimaryButton
-            label={claiming ? 'Minting $100 Test USDC…' : 'Get $100 free Test USDC'}
-            loading={claiming}
-            onPress={onClaim}
-          />
+          <PrimaryButton label={claiming ? 'Minting…' : 'Get $100 Test USDC'} loading={claiming} onPress={onClaim} />
         ) : (
           <PrimaryButton
             disabled={!ok}
-            label={`Stake ${formatUsd(ok ? amount : 0)} Test USDC`}
+            label={`Stake ${formatUsd(ok ? amount : 0)}`}
             loading={busy}
             onPress={() => void go()}
           />
@@ -871,35 +749,35 @@ function MyPosition({
       style={{
         alignItems: 'center',
         backgroundColor: colors.surface,
-        borderColor: position.state === 'won' ? 'rgba(97,238,129,0.4)' : colors.hairline,
-        borderRadius: radius.card,
+        borderColor: position.state === 'won' ? 'rgba(97,238,129,0.34)' : colors.hairline,
+        borderRadius: 16,
         borderWidth: 1,
         flexDirection: 'row',
         gap: 12,
-        padding: 14,
+        padding: 13,
       }}
     >
       {sym ? (
-        <TokenAvatar imageUrl={logoOf(sym)} size={34} symbol={sym} />
+        <TokenAvatar imageUrl={logoOf(sym)} size={32} symbol={sym} />
       ) : (
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: colors.accentTint,
-            borderRadius: 17,
-            height: 34,
+            backgroundColor: colors.surface2,
+            borderRadius: 16,
+            height: 32,
             justifyContent: 'center',
-            width: 34,
+            width: 32,
           }}
         >
-          <Trophy color={colors.accent} size={16} />
+          <Trophy color={colors.textMuted} size={15} />
         </View>
       )}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
+        <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
           {`${position.outcomeLabel} · ${formatUsd(position.stakeUsd)}`}
         </Text>
-        <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.textMuted }]}>
+        <Text numberOfLines={1} style={[text.micro, tabular, { color: colors.textMuted }]}>
           {`${STATE[position.state]}${position.state === 'lost' ? '' : ` ${formatUsd(position.amountUsd)}`} · ${position.question}`}
         </Text>
       </View>
@@ -908,7 +786,7 @@ function MyPosition({
           disabled={busy}
           label={action}
           onPress={onSettle}
-          style={{ height: 40, paddingHorizontal: 14 }}
+          style={{ borderRadius: radius.pill, height: 36, paddingHorizontal: 14 }}
         />
       ) : (
         <AppPressable
@@ -926,8 +804,8 @@ function MyPosition({
             paddingVertical: 6,
           }}
         >
-          <Text style={[text.micro, { color: colors.accent }]}>Solscan</Text>
-          <ExternalLink color={colors.accent} size={11} />
+          <Text style={[text.micro, { color: colors.textMuted }]}>Solscan</Text>
+          <ExternalLink color={colors.textMuted} size={11} />
         </AppPressable>
       )}
     </View>

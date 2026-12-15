@@ -56,7 +56,7 @@ function TrackBlock({
     leg.state === 'tp'
       ? { color: colors.safeFg, label: `Target hit first${hitAt ? ` · ${hitAt}` : ''}` }
       : leg.state === 'sl'
-        ? { color: colors.dangerFg, label: `Stop-loss hit first${hitAt ? ` · ${hitAt}` : ''}` }
+        ? { color: colors.dangerFg, label: `Stop loss hit first${hitAt ? ` · ${hitAt}` : ''}` }
         : leg.state === 'pending'
           ? { color: colors.textMuted, label: 'Watching · neither level hit yet' }
           : { color: colors.textMuted, label: 'Neither level hit in 48h' }
@@ -76,7 +76,7 @@ function TrackBlock({
       <Text style={[text.caption, { color: status.color }]}>{status.label}</Text>
       {ambiguous ? (
         <Text style={[text.micro, { color: colors.riskyFg }]}>
-          Both levels were hit in the same 1-minute candle, so the order is unknown. Stop-loss is assumed.
+          Both levels were hit in the same 1 minute candle, so the order is unknown. Stop loss is assumed.
         </Text>
       ) : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -251,12 +251,12 @@ export function LensHistoryFeature() {
   const rows: RowItem[] = []
   if (journal.data) {
     if (journal.data.callers.length > 0) {
-      rows.push({ id: 'sec-callers', kind: 'section', title: 'Private caller scorecard' })
+      rows.push({ id: 'sec-callers', kind: 'section', title: 'Callers' })
       for (const c of journal.data.callers) {
         rows.push({ caller: c, id: `caller-${c.sourceTag}`, kind: 'caller' })
       }
     }
-    rows.push({ id: 'sec-entries', kind: 'section', title: '3-way Shadow comparisons' })
+    rows.push({ id: 'sec-entries', kind: 'section', title: 'Tracked setups' })
     for (const e of journal.data.entries) {
       rows.push({ entry: e, id: e.id, kind: 'entry' })
     }
@@ -278,8 +278,8 @@ export function LensHistoryFeature() {
 
       {!signedIn ? (
         <GroupCard style={{ gap: 10, marginTop: 12 }}>
-          <Text style={[text.bodyStrong, { color: colors.text }]}>Sign in to track Shadow setups & caller scores</Text>
-          <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Sign in to view your journal</Text>
+          <PrimaryButton label="Sign in" onPress={() => router.push(ROUTES.start)} />
         </GroupCard>
       ) : journal.isPending ? (
         <View style={{ alignItems: 'center', paddingVertical: 32 }}>
@@ -292,11 +292,10 @@ export function LensHistoryFeature() {
           getItemType={(item) => item.kind}
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
-            <GroupCard style={{ gap: 8, marginTop: 12 }}>
-              <Text style={[text.bodyStrong, { color: colors.text }]}>No imported setups yet</Text>
+            <GroupCard style={{ gap: 10, marginTop: 12 }}>
+              <Text style={[text.bodyStrong, { color: colors.text }]}>No setups yet</Text>
               <Text style={[text.caption, { color: colors.textMuted }]}>
-                Import any trading signal in Trade Lens to track caller accuracy, arrival drift, and money saved by
-                skipping late setups.
+                Checked setups and skipped calls appear here with 48h outcome tracking.
               </Text>
               <PrimaryButton label="Open Trade Lens" onPress={() => router.push(ROUTES.lens)} />
             </GroupCard>
@@ -305,13 +304,13 @@ export function LensHistoryFeature() {
             journal.data ? (
               <GroupCard style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
                 <View style={{ gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved by skipping (est.)</Text>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved</Text>
                   <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
                     {money(journal.data.summary.skippedSavedUsd ?? 0)}
                   </Text>
                 </View>
                 <View style={{ gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Imported</Text>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>Checked</Text>
                   <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
                     {journal.data.summary.totalImported}
                   </Text>

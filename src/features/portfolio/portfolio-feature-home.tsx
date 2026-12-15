@@ -9,7 +9,7 @@ import { PracticeBanner } from '@/features/practice/practice-banner'
 import { PracticePortfolio } from '@/features/practice/practice-portfolio'
 import { usePracticeActive } from '@/features/practice/use-practice'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, text } from '@/shared/tokens'
+import { colors, text } from '@/shared/tokens'
 import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
 import { AppHeader } from '@/shared/ui/app-header'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
@@ -57,22 +57,10 @@ export function PortfolioFeatureHome() {
       />
       <AppHeader connected={wallet !== null} />
       <PracticeBanner />
-      <View style={{ gap: 2, paddingBottom: 6, paddingHorizontal: 2, paddingTop: 2 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-          <View style={{ backgroundColor: '#FF5A26', borderRadius: 3, height: 6, width: 6 }} />
-          <Text
-            style={{
-              color: '#FF8A5B',
-              fontFamily: fonts.bold,
-              fontSize: 10,
-              letterSpacing: 1.4,
-              textTransform: 'uppercase',
-            }}
-          >
-            {wallet === null ? 'SOLANA PORTFOLIO' : practice ? 'PRACTICE VAULT' : 'PORTFOLIO · LIVE'}
-          </Text>
-        </View>
-        <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Own your edge</Text>
+      <View style={{ paddingBottom: 4, paddingHorizontal: 2, paddingTop: 2 }}>
+        <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>
+          {practice ? 'Practice Portfolio' : 'Portfolio'}
+        </Text>
       </View>
 
       {wallet === null ? (

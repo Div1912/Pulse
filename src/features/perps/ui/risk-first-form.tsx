@@ -131,12 +131,12 @@ export function RiskFirstForm({
         <Field label="Planned loss at stop" onChange={onPlannedLoss} suffix="USDC" value={plannedLoss} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Field
-            label={stopRequired ? 'Stop-loss · required' : 'Stop-loss'}
+            label={stopRequired ? 'Stop loss · required' : 'Stop loss'}
             onChange={onStopText}
             suffix="%"
             value={stopText}
           />
-          <Field label="Take-profit" onChange={onTargetText} placeholder="Off" suffix="%" value={targetText} />
+          <Field label="Take profit" onChange={onTargetText} placeholder="Off" suffix="%" value={targetText} />
         </View>
         <Field
           label="Margin limit · optional"
@@ -151,7 +151,7 @@ export function RiskFirstForm({
         <Text style={[text.label, { color: colors.textMuted, marginBottom: 6 }]}>Estimated position</Text>
         {!preview ? (
           <Text style={[text.body, { color: colors.textMuted }]}>
-            {loading ? 'Calculating…' : 'Enter a planned loss and a stop-loss distance.'}
+            {loading ? 'Calculating…' : 'Enter a planned loss and a stop loss distance.'}
           </Text>
         ) : preview.ok ? (
           <RiskPlanRows plan={preview.plan} />

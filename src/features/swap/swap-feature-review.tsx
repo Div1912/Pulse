@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
-import { Check, ChevronDown, ShieldCheck, X } from 'lucide-react-native'
+import { ArrowDown, Check, ChevronDown, X } from 'lucide-react-native'
 import { useState } from 'react'
-import { Linking, Modal, ScrollView, Text, View } from 'react-native'
+import { Linking, ScrollView, Text, View } from 'react-native'
 
 import { $session } from '@/features/auth/session-store'
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
@@ -16,6 +16,7 @@ import { usePracticeActive } from '@/features/practice/use-practice'
 import { executeSwap, requestOrder, requestSellOrder, requestTokenOrder } from '@/features/swap/data-access/swap-api'
 import { signOrderTransaction } from '@/features/swap/util/sign-order'
 import { USDC_MINT, WRAPPED_SOL } from '@/features/trade/trade-token'
+import { useTokenImages } from '@/features/trade/use-token-images'
 import { vaultAddress } from '@/features/wallet/pulse-wallet/vault'
 import { $walletKind } from '@/features/wallet/seeker-connect'
 import { isWalletCancel, isNoWalletFound } from '@/features/wallet/util/wallet-errors'
@@ -24,10 +25,11 @@ import { formatTokenAmount, formatUsd, shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
-import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
+import { GlassModal } from '@/shared/ui/glass-modal'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
+import { TokenAvatar } from '@/shared/ui/token-avatar'
 
 type Phase =
   | { kind: 'review' }
@@ -38,25 +40,21 @@ type Phase =
 
 const STALE_AFTER_MS = 10_000
 
-const ASSETS: readonly Choice<'usdc' | 'sol'>[] = [
-  { id: 'usdc', label: 'USDC', value: 'usdc' },
-  { id: 'sol', label: 'SOL', value: 'sol' },
+const ASSETS: readonly { id: 'usdc' | 'sol'; label: string }[] = [
+  { id: 'usdc', label: 'USDC' },
+  { id: 'sol', label: 'SOL' },
 ]
 
-/** Exits set with the buy (plan §04 #3): take-profit + stop-loss, or a trailing stop. */
 type ExitMode = 'off' | 'tpsl' | 'trail'
-const EXIT_MODES: readonly Choice<ExitMode>[] = [
-  { id: 'tpsl', label: 'TP + SL', value: 'tpsl' },
-  { id: 'trail', label: 'Trailing', value: 'trail' },
-  { id: 'off', label: 'Off', value: 'off' },
+const EXIT_MODES: readonly { id: ExitMode; label: string }[] = [
+  { id: 'tpsl', label: 'TP / SL' },
+  { id: 'trail', label: 'Trailing' },
+  { id: 'off', label: 'Off' },
 ]
-const pctChoices = (values: readonly number[], sign: string): readonly Choice<number>[] =>
-  values.map((n) => ({ id: String(n), label: `${sign}${n}%`, value: n }))
-const TP_CHOICES = pctChoices([25, 50, 100, 200], '+')
-const SL_CHOICES = pctChoices([10, 20, 30, 50], '−')
-const TRAIL_CHOICES = pctChoices([10, 15, 20, 30], '')
-
-const PERCENTS: readonly Choice<number>[] = [25, 50, 75, 100].map((n) => ({ id: String(n), label: `${n}%`, value: n }))
+const TP_VALUES = [25, 50, 100, 200] as const
+const SL_VALUES = [10, 20, 30, 50] as const
+const TRAIL_VALUES = [10, 15, 20, 30] as const
+const PERCENTS = [25, 50, 75, 100] as const
 
 type ReviewProps =
   | {
@@ -172,6 +170,15 @@ export function SwapFeatureReview(props: ReviewProps) {
   const recSym =
     data?.receiveSymbol ??
     (props.side === 'buy' ? symbol : (props.receiveSymbol ?? (data?.quoteAsset === 'sol' ? 'SOL' : 'USDC')))
+  const payMintAddr =
+    props.side === 'buy'
+      ? (props.payMint ?? (data?.quoteAsset === 'sol' || asset === 'sol' ? WRAPPED_SOL : USDC_MINT))
+      : mint
+  const recMintAddr =
+    props.side === 'buy'
+      ? mint
+      : (props.receiveMint ?? (data?.quoteAsset === 'sol' || asset === 'sol' ? WRAPPED_SOL : USDC_MINT))
+  const tokenImages = useTokenImages([payMintAddr, recMintAddr])
 
   async function executeRealSwap() {
     if (!data) return
@@ -187,10 +194,11 @@ export function SwapFeatureReview(props: ReviewProps) {
         void queryClient.refetchQueries({ queryKey: ['portfolio'] })
         void queryClient.invalidateQueries({ queryKey: ['alerts'] })
         notifyLocalTransaction({
+          actionLabel: 'View portfolio',
           body:
             side === 'buy'
-              ? `Bought ${formatTokenAmount(data.receiveAmount)} ${recSym} (${formatUsd(data.amountUsd)}) · updated in Pulse Portfolio`
-              : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol} for ${formatTokenAmount(data.receiveAmount)} ${recSym}`,
+              ? `Bought ${formatTokenAmount(data.receiveAmount)} ${recSym} for ${formatUsd(data.amountUsd)} on Solana. Your updated balance is live in Portfolio.`
+              : `Sold ${formatTokenAmount(data.sellAmount ?? '0')} ${symbol} for ${formatTokenAmount(data.receiveAmount)} ${recSym} on Solana. Your updated balance is live in Portfolio.`,
           id: result.signature,
           mint,
           screen: 'portfolio',
@@ -346,89 +354,178 @@ export function SwapFeatureReview(props: ReviewProps) {
 
   // ---- Review (S6) ----
   const busy = phase.kind === 'signing' || phase.kind === 'sending'
+  const payHeadline =
+    side === 'buy'
+      ? paySym === 'USDC'
+        ? formatUsd(data?.amountUsd ?? 0)
+        : `${formatTokenAmount(data?.payAmount ?? '0')} ${paySym}`
+      : `${formatTokenAmount(data?.sellAmount ?? '0')} ${symbol}`
+  const paySub =
+    side === 'buy'
+      ? paySym === 'USDC'
+        ? 'USDC'
+        : `≈ ${formatUsd(data?.amountUsd ?? 0)}`
+      : `≈ ${formatUsd(data?.amountUsd ?? 0)}`
+  const recHeadline =
+    side === 'sell' && recSym === 'USDC'
+      ? formatUsd(data?.amountUsd ?? 0)
+      : `${formatTokenAmount(data?.receiveAmount ?? '0')} ${recSym}`
+  const recSub =
+    side === 'sell' && recSym === 'USDC' ? 'USDC · estimated' : `≈ ${formatUsd(data?.amountUsd ?? 0)} · estimated`
 
   return (
     <Screen>
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
-        <Text style={[text.headline, { color: colors.text }]}>
-          {`${practice ? 'Practice · ' : ''}${
-            isCustomSwap
-              ? side === 'buy'
-                ? `Swap ${paySym} → ${symbol}`
-                : `Sell ${symbol} → ${recSym}`
-              : side === 'buy'
-                ? 'Review buy'
-                : `Sell ${symbol}`
-          }`}
+      {/* Clean Minimal Header */}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          marginBottom: 8,
+          minHeight: 46,
+        }}
+      >
+        <Text style={[text.title, { color: colors.text }]}>
+          {practice ? 'Practice swap' : side === 'buy' ? 'Review swap' : `Sell ${symbol}`}
         </Text>
         <AppPressable
           accessibilityLabel="Close"
           disabled={busy}
           onPress={close}
-          style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
+          style={{
+            alignItems: 'center',
+            backgroundColor: colors.surface2,
+            borderColor: colors.hairline,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            height: 34,
+            justifyContent: 'center',
+            width: 34,
+          }}
         >
-          <X color={colors.text} size={24} />
+          <X color={colors.text} size={17} />
         </AppPressable>
       </View>
 
       {practice ? (
-        <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.card, padding: 12 }}>
-          <Text style={[text.caption, { color: colors.riskyFg }]}>
-            Practice mode: live market price, practice USDC. No wallet signs and no real money moves.
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: 'rgba(242,193,78,0.28)',
+            borderRadius: 12,
+            borderWidth: 1,
+            marginBottom: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 9,
+          }}
+        >
+          <Text style={[text.micro, { color: colors.riskyFg }]}>
+            Practice mode · live market price, no real funds move
           </Text>
         </View>
       ) : null}
 
       {taker !== null && !practice && !isCustomSwap ? (
-        <View style={{ gap: 8, paddingTop: 4 }}>
+        <View
+          style={{
+            alignItems: 'center',
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            marginBottom: 10,
+          }}
+        >
           <Text style={[text.caption, { color: colors.textMuted }]}>{side === 'buy' ? 'Pay with' : 'Receive in'}</Text>
-          <ChoiceChips
-            choices={ASSETS}
-            onChange={(value) => {
-              setNotice(null)
-              setAsset(value)
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderRadius: 10,
+              borderWidth: 1,
+              flexDirection: 'row',
+              padding: 2,
+              width: 140,
             }}
-            value={asset}
-          />
+          >
+            {ASSETS.map((item) => {
+              const active = asset === item.id
+              return (
+                <AppPressable
+                  key={item.id}
+                  accessibilityLabel={item.label}
+                  onPress={() => {
+                    setNotice(null)
+                    setAsset(item.id)
+                  }}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                    borderRadius: 8,
+                    paddingVertical: 6,
+                  }}
+                  wrapperStyle={{ flex: 1 }}
+                >
+                  <Text style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
+                    {item.label}
+                  </Text>
+                </AppPressable>
+              )
+            })}
+          </View>
         </View>
       ) : null}
 
       {side === 'sell' && (taker !== null || practice) ? (
-        <View style={{ paddingTop: 8 }}>
-          <ChoiceChips
-            choices={PERCENTS}
-            onChange={(value) => {
-              setNotice(null)
-              setPercent(value)
-            }}
-            value={percent}
-          />
+        <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+          {PERCENTS.map((pct) => {
+            const active = percent === pct
+            return (
+              <AppPressable
+                key={pct}
+                accessibilityLabel={`Sell ${pct}%`}
+                onPress={() => {
+                  setNotice(null)
+                  setPercent(pct)
+                }}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : colors.surface,
+                  borderColor: active ? 'rgba(255,255,255,0.22)' : colors.hairline,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  paddingVertical: 8,
+                }}
+                wrapperStyle={{ flex: 1 }}
+              >
+                <Text
+                  style={[text.micro, tabular, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}
+                >
+                  {`${pct}%`}
+                </Text>
+              </AppPressable>
+            )
+          })}
         </View>
       ) : null}
 
       {taker === null && !practice ? (
         <Centered>
           <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
-            {side === 'buy' ? 'Sign in to buy' : 'Sign in to sell'}
+            {side === 'buy' ? 'Sign in to swap' : 'Sign in to sell'}
           </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             Your wallet signs every trade. Pulse never holds your keys.
           </Text>
-          <PrimaryButton
-            label="Sign up or sign in"
-            onPress={() => router.push(ROUTES.start)}
-            style={{ alignSelf: 'stretch' }}
-          />
+          <PrimaryButton label="Sign in" onPress={() => router.push(ROUTES.start)} style={{ alignSelf: 'stretch' }} />
         </Centered>
       ) : order.isFetching && !data ? (
         <Centered>
           <PulseLoader color={colors.accent} />
-          <Text style={[text.body, { color: colors.textMuted }]}>Getting the best price…</Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>Finding best route…</Text>
         </Centered>
       ) : order.isError || !data ? (
         <Centered>
           <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
-            {side === 'buy' ? 'Can’t buy right now' : 'Can’t sell right now'}
+            {side === 'buy' ? 'Can’t swap right now' : 'Can’t sell right now'}
           </Text>
           <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
             {order.error instanceof ApiError ? order.error.message : 'Please try again.'}
@@ -437,114 +534,290 @@ export function SwapFeatureReview(props: ReviewProps) {
         </Centered>
       ) : (
         <>
-          <ScrollView contentContainerStyle={{ gap: 24, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
-            {side === 'buy' ? (
-              <>
-                <View style={{ gap: 4 }}>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>You pay</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    {paySym === 'USDC' ? formatUsd(data.amountUsd) : `${formatTokenAmount(data.payAmount)} ${paySym}`}
+          <ScrollView
+            contentContainerStyle={{ gap: 14, paddingBottom: 16, paddingTop: 2 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Unified Pay -> Receive Card */}
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.hairline,
+                borderRadius: 18,
+                borderWidth: 1,
+                padding: 16,
+              }}
+            >
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+                <TokenAvatar imageUrl={tokenImages[payMintAddr] ?? null} size={38} symbol={paySym} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>
+                    {side === 'buy' ? 'You pay' : 'You sell'}
                   </Text>
-                  <Text style={[text.caption, { color: colors.textFaint }]}>
-                    {paySym === 'USDC' ? 'in USDC' : `≈ ${formatUsd(data.amountUsd)}`}
-                  </Text>
-                </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    ≈ {formatTokenAmount(data.receiveAmount)} {recSym}
-                  </Text>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={{ gap: 4 }}>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>You sell</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    {formatTokenAmount(data.sellAmount ?? '0')} {symbol}
+                  <Text style={[text.title, tabular, { color: colors.text, fontSize: 24, lineHeight: 28 }]}>
+                    {payHeadline}
                   </Text>
                 </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={[text.caption, { color: colors.textMuted }]}>You receive</Text>
-                  <Text style={[text.titleXl, tabular, { color: colors.text }]}>
-                    ≈{' '}
-                    {recSym === 'USDC'
-                      ? formatUsd(data.amountUsd)
-                      : `${formatTokenAmount(data.receiveAmount)} ${recSym}`}
-                  </Text>
-                  <Text style={[text.caption, { color: colors.textFaint }]}>
-                    {recSym === 'USDC' ? 'in USDC' : `≈ ${formatUsd(data.amountUsd)}`}
-                  </Text>
-                </View>
-              </>
-            )}
+                <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{paySub}</Text>
+              </View>
 
-            {side === 'buy' && exits.signedIn && !practice ? (
-              <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 10, padding: 16 }}>
-                <Text style={[text.bodyStrong, { color: colors.text }]}>Exits with this buy</Text>
-                <ChoiceChips choices={EXIT_MODES} onChange={setExitMode} value={exitMode} />
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, marginVertical: 12 }}>
+                <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
+                <View
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surface2,
+                    borderColor: colors.hairline,
+                    borderRadius: radius.pill,
+                    borderWidth: 1,
+                    height: 26,
+                    justifyContent: 'center',
+                    width: 26,
+                  }}
+                >
+                  <ArrowDown color={colors.textMuted} size={13} />
+                </View>
+                <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
+              </View>
+
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+                <TokenAvatar imageUrl={tokenImages[recMintAddr] ?? null} size={38} symbol={recSym} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>You receive</Text>
+                  <Text style={[text.title, tabular, { color: colors.text, fontSize: 24, lineHeight: 28 }]}>
+                    {recHeadline}
+                  </Text>
+                </View>
+                <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{recSub}</Text>
+              </View>
+            </View>
+
+            {/* Clean Restrained Auto Exits Card (volatile tokens only) */}
+            {side === 'buy' && !isBaseOutput && exits.signedIn && !practice ? (
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  gap: 12,
+                  padding: 15,
+                }}
+              >
+                <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>Auto exits</Text>
+                  <View
+                    style={{
+                      backgroundColor: colors.surface2,
+                      borderColor: colors.hairline,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      flexDirection: 'row',
+                      padding: 2,
+                      width: 196,
+                    }}
+                  >
+                    {EXIT_MODES.map((m) => {
+                      const active = exitMode === m.id
+                      return (
+                        <AppPressable
+                          key={m.id}
+                          accessibilityLabel={m.label}
+                          onPress={() => setExitMode(m.id)}
+                          style={{
+                            alignItems: 'center',
+                            backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                            borderRadius: 8,
+                            paddingVertical: 5,
+                          }}
+                          wrapperStyle={{ flex: 1 }}
+                        >
+                          <Text
+                            style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}
+                          >
+                            {m.label}
+                          </Text>
+                        </AppPressable>
+                      )
+                    })}
+                  </View>
+                </View>
+
                 {exitMode === 'tpsl' ? (
-                  <>
-                    <Text style={[text.caption, { color: colors.textMuted }]}>Take profit</Text>
-                    <ChoiceChips choices={TP_CHOICES} onChange={setTpPct} value={tpPct} />
-                    <Text style={[text.caption, { color: colors.textMuted }]}>Stop loss</Text>
-                    <ChoiceChips choices={SL_CHOICES} onChange={setSlPct} value={slPct} />
-                  </>
+                  <View style={{ gap: 10 }}>
+                    <View style={{ gap: 6 }}>
+                      <Text style={[text.micro, { color: colors.textMuted }]}>Take profit</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {TP_VALUES.map((v) => {
+                          const active = tpPct === v
+                          return (
+                            <AppPressable
+                              key={v}
+                              accessibilityLabel={`Take profit +${v}%`}
+                              onPress={() => setTpPct(v)}
+                              style={{
+                                alignItems: 'center',
+                                backgroundColor: active ? 'rgba(92,232,135,0.14)' : colors.surface2,
+                                borderColor: active ? 'rgba(92,232,135,0.36)' : colors.hairline,
+                                borderRadius: 10,
+                                borderWidth: 1,
+                                paddingVertical: 8,
+                              }}
+                              wrapperStyle={{ flex: 1 }}
+                            >
+                              <Text
+                                style={[
+                                  text.micro,
+                                  tabular,
+                                  { color: active ? colors.up : colors.textMuted, fontWeight: '600' },
+                                ]}
+                              >
+                                {`+${v}%`}
+                              </Text>
+                            </AppPressable>
+                          )
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={{ gap: 6 }}>
+                      <Text style={[text.micro, { color: colors.textMuted }]}>Stop loss</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {SL_VALUES.map((v) => {
+                          const active = slPct === v
+                          return (
+                            <AppPressable
+                              key={v}
+                              accessibilityLabel={`Stop loss -${v}%`}
+                              onPress={() => setSlPct(v)}
+                              style={{
+                                alignItems: 'center',
+                                backgroundColor: active ? 'rgba(248,98,116,0.14)' : colors.surface2,
+                                borderColor: active ? 'rgba(248,98,116,0.36)' : colors.hairline,
+                                borderRadius: 10,
+                                borderWidth: 1,
+                                paddingVertical: 8,
+                              }}
+                              wrapperStyle={{ flex: 1 }}
+                            >
+                              <Text
+                                style={[
+                                  text.micro,
+                                  tabular,
+                                  { color: active ? colors.down : colors.textMuted, fontWeight: '600' },
+                                ]}
+                              >
+                                {`−${v}%`}
+                              </Text>
+                            </AppPressable>
+                          )
+                        })}
+                      </View>
+                    </View>
+                  </View>
                 ) : exitMode === 'trail' ? (
-                  <>
-                    <Text style={[text.caption, { color: colors.textMuted }]}>
-                      Sell if it falls this far from its high
-                    </Text>
-                    <ChoiceChips choices={TRAIL_CHOICES} onChange={setTrailPct} value={trailPct} />
-                  </>
+                  <View style={{ gap: 6 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Trail distance from high</Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {TRAIL_VALUES.map((v) => {
+                        const active = trailPct === v
+                        return (
+                          <AppPressable
+                            key={v}
+                            accessibilityLabel={`Trailing stop ${v}%`}
+                            onPress={() => setTrailPct(v)}
+                            style={{
+                              alignItems: 'center',
+                              backgroundColor: active ? 'rgba(255,255,255,0.12)' : colors.surface2,
+                              borderColor: active ? 'rgba(255,255,255,0.22)' : colors.hairline,
+                              borderRadius: 10,
+                              borderWidth: 1,
+                              paddingVertical: 8,
+                            }}
+                            wrapperStyle={{ flex: 1 }}
+                          >
+                            <Text
+                              style={[
+                                text.micro,
+                                tabular,
+                                { color: active ? colors.text : colors.textMuted, fontWeight: '600' },
+                              ]}
+                            >
+                              {`${v}%`}
+                            </Text>
+                          </AppPressable>
+                        )
+                      })}
+                    </View>
+                  </View>
                 ) : null}
-                <Text style={[text.micro, { color: colors.textFaint }]}>
-                  {exitMode === 'off'
-                    ? 'No exits. You can set them later from the token.'
-                    : 'Pulse watches the price and alerts you with a ready sell when a level is hit. Measured from the price right after your buy.'}
-                </Text>
               </View>
             ) : null}
 
-            <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 12, paddingTop: 16 }}>
-              <Row label="Swap fee" value={data.feePct === null ? 'Included in price' : `${data.feePct}%`} />
-              <Row label="Pulse fee" value="$0.00" />
-              <Row label="Network fee" value={practice ? 'None (practice)' : 'Paid in SOL by your wallet'} />
+            {/* Unified Fees & Route Details Card */}
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.hairline,
+                borderRadius: 18,
+                borderWidth: 1,
+                paddingHorizontal: 15,
+                paddingVertical: 6,
+              }}
+            >
+              <Row label="Swap fee" value={data.feePct === null ? 'Included' : `${data.feePct}%`} />
+              <Row label="Pulse fee" value="$0.00" valueColor={colors.up} />
+              <Row
+                label="Network fee"
+                last={!detailsOpen && data.priorityFeeSol === null}
+                value={practice ? 'None' : 'Paid in SOL'}
+              />
               {data.priorityFeeSol !== null ? (
                 <Row
-                  label="Priority fee (fast sell)"
-                  value={`≈ ${data.priorityFeeSol < 0.000001 ? '<0.000001' : data.priorityFeeSol.toPrecision(2)} SOL`}
+                  label="Priority fee"
+                  last={!detailsOpen}
+                  value={`~${data.priorityFeeSol < 0.000001 ? '<0.000001' : data.priorityFeeSol.toPrecision(2)} SOL`}
                 />
+              ) : null}
+
+              <AppPressable
+                accessibilityState={{ expanded: detailsOpen }}
+                onPress={() => setDetailsOpen((value) => !value)}
+                style={{
+                  alignItems: 'center',
+                  borderTopColor: colors.hairline,
+                  borderTopWidth: 1,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  minHeight: 40,
+                }}
+              >
+                <Text style={[text.caption, { color: colors.textMuted }]}>Route details</Text>
+                <ChevronDown
+                  color={colors.textFaint}
+                  size={15}
+                  style={{ transform: [{ rotate: detailsOpen ? '180deg' : '0deg' }] }}
+                />
+              </AppPressable>
+
+              {detailsOpen ? (
+                <View style={{ paddingBottom: 4 }}>
+                  <Row label="Router" value={data.router ?? '—'} />
+                  <Row label="Quote price" value={`$${data.jupiterPriceUsd.toPrecision(4)}`} />
+                  <Row label="Market price" value={`$${data.coingeckoPriceUsd.toPrecision(4)}`} />
+                  <Row
+                    label="Price impact"
+                    last
+                    value={`${data.diffPct >= 0 ? '+' : '−'}${Math.abs(data.diffPct).toFixed(2)}%`}
+                  />
+                </View>
               ) : null}
             </View>
 
-            <AppPressable
-              accessibilityState={{ expanded: detailsOpen }}
-              onPress={() => setDetailsOpen((value) => !value)}
-              style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}
-            >
-              <Text style={[text.label, { color: colors.textMuted }]}>Details</Text>
-              <ChevronDown
-                color={colors.textMuted}
-                size={16}
-                style={{ transform: [{ rotate: detailsOpen ? '180deg' : '0deg' }] }}
-              />
-            </AppPressable>
-            {detailsOpen ? (
-              <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 12, padding: 16 }}>
-                <Row label="Route" value={data.router ?? '—'} />
-                <Row label="Swap price" value={`$${data.jupiterPriceUsd.toPrecision(4)}`} />
-                <Row label="Market price" value={`$${data.coingeckoPriceUsd.toPrecision(4)}`} />
-                <Row
-                  label="Difference"
-                  value={`${data.diffPct >= 0 ? '+' : '−'}${Math.abs(data.diffPct).toFixed(2)}% (limit 3%)`}
-                />
-              </View>
-            ) : null}
             {notice ? <Text style={[text.caption, { color: colors.riskyFg }]}>{notice}</Text> : null}
           </ScrollView>
 
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 8, paddingTop: 4 }}>
             <PrimaryButton
               label={
                 practice
@@ -555,115 +828,88 @@ export function SwapFeatureReview(props: ReviewProps) {
                       : `Practice sell ${percent === 100 ? 'all' : `${percent}%`}`
                   : phase.kind === 'signing'
                     ? isPulseWallet
-                      ? 'Signing in Pulse…'
-                      : 'Waiting for your wallet…'
+                      ? 'Signing…'
+                      : 'Confirm in wallet…'
                     : phase.kind === 'sending'
-                      ? 'Sending…'
+                      ? 'Submitting…'
                       : side === 'buy'
-                        ? withExits
-                          ? `Buy ${formatUsd(data.amountUsd)} · ${exitMode === 'trail' ? 'trailing stop on' : 'TP/SL on'}`
-                          : `Buy ${formatUsd(data.amountUsd)} · ${isPulseWallet ? 'approve in Pulse' : 'confirm in wallet'}`
-                        : `Sell ${percent === 100 ? 'all' : `${percent}%`} · ${isPulseWallet ? 'approve in Pulse' : 'confirm in wallet'}`
+                        ? `Confirm buy · ${formatUsd(data.amountUsd)}`
+                        : `Confirm sell · ${percent === 100 ? 'all' : `${percent}%`}`
               }
               loading={busy}
               onPress={() => void confirm()}
             />
             {!practice && !isPulseWallet ? (
               <Text style={[text.micro, { color: colors.textMuted, textAlign: 'center' }]}>
-                External wallet connected — use Pulse Wallet in Account to approve swaps directly inside Pulse.
+                Opens your connected Solana wallet to sign.
               </Text>
             ) : null}
-            <Text style={[text.caption, { color: colors.textFaint, textAlign: 'center' }]}>
-              Not financial advice. Prices can change before the swap lands.
-            </Text>
           </View>
 
-          <Modal animationType="fade" onRequestClose={() => setApproveOpen(false)} transparent visible={approveOpen}>
+          <GlassModal
+            onClose={() => setApproveOpen(false)}
+            placement="bottom"
+            showClose
+            subtitle={taker ? `${shortAddress(taker)} · signs on this device` : 'Signs on this device'}
+            title="Confirm swap"
+            visible={approveOpen}
+          >
             <View
               style={{
-                backgroundColor: 'rgba(0,0,0,0.72)',
-                flex: 1,
-                justifyContent: 'flex-end',
-                padding: 16,
+                backgroundColor: 'rgba(255,255,255,0.035)',
+                borderColor: 'rgba(255,255,255,0.08)',
+                borderRadius: 16,
+                borderWidth: 1,
+                paddingHorizontal: 14,
+                paddingVertical: 4,
               }}
             >
-              <View
-                style={{
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  gap: 14,
-                  padding: 20,
-                }}
-              >
-                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-                  <View
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: colors.accentTint,
-                      borderRadius: 20,
-                      height: 40,
-                      justifyContent: 'center',
-                      width: 40,
-                    }}
-                  >
-                    <ShieldCheck color={colors.accent} size={20} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[text.bodyStrong, { color: colors.text }]}>Approve with Pulse Wallet</Text>
-                    <Text style={[text.caption, { color: colors.textMuted }]}>
-                      {taker ? `${shortAddress(taker)} · signs on this device` : 'Signs on this device'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={{ backgroundColor: colors.bg, borderRadius: radius.card, gap: 8, padding: 14 }}>
-                  <Row
-                    label={side === 'buy' ? 'You pay' : 'You sell'}
-                    value={
-                      side === 'buy'
-                        ? paySym === 'USDC'
-                          ? formatUsd(data.amountUsd)
-                          : `${formatTokenAmount(data.payAmount)} ${paySym}`
-                        : `${formatTokenAmount(data.sellAmount ?? '0')} ${symbol}`
-                    }
-                  />
-                  <Row
-                    label="You receive"
-                    value={
-                      side === 'sell' && recSym === 'USDC'
-                        ? `≈ ${formatUsd(data.amountUsd)}`
-                        : `≈ ${formatTokenAmount(data.receiveAmount)} ${recSym}`
-                    }
-                  />
-                  <Row label="Destination" value="Your Pulse Portfolio" />
-                </View>
-
-                <View style={{ gap: 8 }}>
-                  <PrimaryButton
-                    label="Approve & Sign Swap"
-                    onPress={() => {
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-                      void executeRealSwap()
-                    }}
-                  />
-                  <SecondaryButton label="Cancel" onPress={() => setApproveOpen(false)} />
-                </View>
-              </View>
+              <Row label={side === 'buy' ? 'You pay' : 'You sell'} value={payHeadline} />
+              <Row label="You receive" value={`≈ ${recHeadline}`} />
+              <Row label="Pulse fee" last value="$0.00" valueColor={colors.up} />
             </View>
-          </Modal>
+
+            <View style={{ gap: 10 }}>
+              <PrimaryButton
+                label="Approve & sign"
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+                  void executeRealSwap()
+                }}
+              />
+              <SecondaryButton label="Cancel" onPress={() => setApproveOpen(false)} />
+            </View>
+          </GlassModal>
         </>
       )}
     </Screen>
   )
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({
+  label,
+  last,
+  value,
+  valueColor,
+}: {
+  label: string
+  last?: boolean
+  value: string
+  valueColor?: string
+}) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-      <Text style={[text.body, { color: colors.textMuted }]}>{label}</Text>
-      <Text style={[text.body, tabular, { color: colors.text }]}>{value}</Text>
+    <View
+      style={{
+        alignItems: 'center',
+        borderBottomColor: colors.hairline,
+        borderBottomWidth: last ? 0 : 1,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        minHeight: 38,
+      }}
+    >
+      <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
+      <Text style={[text.bodyStrong, tabular, { color: valueColor ?? colors.text, fontSize: 13.5 }]}>{value}</Text>
     </View>
   )
 }

@@ -6,16 +6,14 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ChevronDown,
+  ChevronRight,
   FlaskConical,
   Info,
   RotateCcw,
-  ShieldCheck,
-  Swords,
   Wallet,
-  X,
 } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ScrollView, Text, TextInput, View } from 'react-native'
 
 import { notifyLocalTransaction } from '@/features/alerts/notifications'
 import { $session } from '@/features/auth/session-store'
@@ -45,7 +43,8 @@ import type {
   VersusSymbol,
 } from '@/shared/api/types'
 import { colors, radius, tabular, text } from '@/shared/tokens'
-import { PrimaryButton } from '@/shared/ui/button'
+import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
+import { GlassModal } from '@/shared/ui/glass-modal'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
@@ -99,6 +98,17 @@ const FALLBACK_MARKETS: VersusMarketInfo[] = [
 
 const fmtRatio = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toFixed(5))
 const fmtSignedPct = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`
+const fmtSignedUsd = (v: number) => {
+  const abs = Math.abs(v)
+  const d = abs > 0 && abs < 0.01 ? 4 : 2
+  return `${v >= 0 ? '+' : '-'}$${abs.toFixed(d)}`
+}
+const fmtPrice = (v: number) =>
+  v >= 1000
+    ? `$${v.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`
+    : v >= 1
+      ? `$${v.toFixed(2)}`
+      : `$${v.toFixed(4)}`
 const messageOf = (e: unknown) => (e instanceof VersusError || e instanceof Error ? e.message : 'Something went wrong.')
 
 function sandboxReceiptToRejected(r: VersusReceipt): UnifiedRejected {
@@ -173,6 +183,8 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
   const [slippageIdx, setSlippageIdx] = useState(0)
   const [pickerSide, setPickerSide] = useState<'long' | 'short' | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [marginSheetOpen, setMarginSheetOpen] = useState(false)
+  const [depositChoice, setDepositChoice] = useState(5)
   const [error, setError] = useState<string | null>(null)
 
   // Active quotes & receipts
@@ -246,6 +258,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     onMutate: () => setError(null),
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      setMarginSheetOpen(false)
       refreshState()
     },
   })
@@ -265,6 +278,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     onMutate: () => setError(null),
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      setMarginSheetOpen(false)
       refreshState()
     },
   })
@@ -284,13 +298,14 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     onMutate: () => setError(null),
     onSuccess: ({ amountUsd, res }) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      setMarginSheetOpen(false)
       refreshState()
       void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
       void queryClient.invalidateQueries({ queryKey: ['history'] })
       void queryClient.invalidateQueries({ queryKey: ['alerts'] })
       notifyLocalTransaction({
-        actionLabel: 'Portfolio',
-        body: `$${amountUsd.toFixed(2)} USDC moved from Phoenix margin back to your Pulse Wallet`,
+        actionLabel: 'View portfolio',
+        body: `$${amountUsd.toFixed(2)} USDC has been moved from your Phoenix margin account back into your Pulse Wallet.`,
         cluster: 'mainnet',
         id: res.signature,
         mint: 'VERSUS',
@@ -315,6 +330,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     onMutate: () => setError(null),
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      setMarginSheetOpen(false)
       refreshState()
     },
   })
@@ -411,8 +427,11 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         setStep(r.kind === 'open' ? 'open' : 'pick')
         notifyLocalTransaction({
-          actionLabel: r.solscanUrl ? 'Solscan' : 'View',
-          body: `Both legs executed atomically · Fee $${r.estimatedFeesUsd.toFixed(3)} · Mainnet`,
+          actionLabel: r.solscanUrl ? 'View on Solscan' : 'Open Versus',
+          body:
+            r.kind === 'open'
+              ? `Both Long ${r.longSymbol} and Short ${r.shortSymbol} legs filled atomically in one Solana transaction with an estimated fee of $${r.estimatedFeesUsd.toFixed(3)}.`
+              : `Both ${r.longSymbol} and ${r.shortSymbol} legs closed atomically in one transaction. Your margin has returned to your Phoenix account.`,
           cluster: 'mainnet',
           id: r.signature,
           mint: 'VERSUS',
@@ -679,9 +698,14 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
 
   const marginPresets = mode === 'sandbox' ? [40, 100, 200, 500] : [2, 4, 10, 20]
   const totalMarginNum = Number(totalMarginText) || (mode === 'sandbox' ? 100 : 4)
+  const longMarket = allMarkets.find((m) => m.symbol.toUpperCase() === longSym.toUpperCase())
+  const shortMarket = allMarkets.find((m) => m.symbol.toUpperCase() === shortSym.toUpperCase())
+  const estNotional = totalMarginNum * leverage
+  const estFee = estNotional * 0.0005
   const liveNeedsRegister = mode === 'live' && Boolean(token) && liveStateQuery.data && !liveStateQuery.data.registered
   const liveNeedsSetup = mode === 'live' && liveStateQuery.data?.registered && !liveStateQuery.data.subaccountsReady
   const liveFreeUsd = liveStateQuery.data?.freeUsd ?? 0
+  const showMarginPill = mode === 'live' && Boolean(token) && Boolean(liveStateQuery.data?.registered)
   const liveNeedsDeposit =
     mode === 'live' &&
     Boolean(liveStateQuery.data?.registered) &&
@@ -689,176 +713,154 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
     !unifiedOpenPair &&
     liveFreeUsd + 0.01 < totalMarginNum
   const depositNeededUsd = Math.max(1, Math.ceil(totalMarginNum - liveFreeUsd))
+  const withdrawableUsd = Math.floor(liveFreeUsd * 100) / 100
 
   return (
     <Screen tabbed={tabbed}>
-      {/* Top Bar */}
+      {/* Clean Minimal Header */}
       <View
         style={{
           alignItems: 'center',
           flexDirection: 'row',
           justifyContent: 'space-between',
-          marginBottom: 10,
-          minHeight: 48,
+          marginBottom: 8,
+          minHeight: 46,
         }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          {tabbed ? (
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.accentTint,
-                borderColor: 'rgba(97,238,129,0.34)',
-                borderRadius: 12,
-                borderWidth: 1,
-                height: 36,
-                justifyContent: 'center',
-                width: 36,
-              }}
-            >
-              <Swords color={colors.accent} size={18} />
-            </View>
-          ) : (
+          {!tabbed ? (
             <AppPressable
               accessibilityLabel="Back"
               onPress={() => (router.canGoBack() ? router.back() : undefined)}
-              style={{ alignItems: 'center', height: 40, justifyContent: 'center', marginLeft: -8, width: 40 }}
+              style={{ alignItems: 'center', height: 38, justifyContent: 'center', marginLeft: -8, width: 38 }}
             >
               <ArrowLeft color={colors.text} size={22} />
             </AppPressable>
-          )}
-          <View>
-            <Text style={[text.title, { color: colors.text, lineHeight: 22 }]}>Versus</Text>
-            <Text style={[text.caption, { color: colors.textMuted }]}>Atomic pair trading</Text>
-          </View>
+          ) : null}
+          <Text style={[text.title, { color: colors.text }]}>Versus</Text>
         </View>
-        <AppPressable
-          accessibilityLabel="About Versus"
-          onPress={() => setInfoOpen(true)}
-          style={{
-            alignItems: 'center',
-            backgroundColor: colors.surface2,
-            borderColor: colors.hairline,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            height: 36,
-            justifyContent: 'center',
-            width: 36,
-          }}
-        >
-          <Info color={colors.textMuted} size={18} />
-        </AppPressable>
+
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          {showMarginPill ? (
+            <AppPressable
+              accessibilityLabel="Manage Phoenix margin"
+              onPress={() => setMarginSheetOpen(true)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderColor: colors.hairline,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                flexDirection: 'row',
+                gap: 6,
+                height: 34,
+                paddingHorizontal: 12,
+              }}
+            >
+              <Wallet color={colors.textMuted} size={13} />
+              <Text style={[text.micro, tabular, { color: colors.text, fontWeight: '600' }]}>
+                {`$${liveFreeUsd.toFixed(2)}`}
+              </Text>
+            </AppPressable>
+          ) : null}
+
+          <AppPressable
+            accessibilityLabel="About Versus"
+            onPress={() => setInfoOpen(true)}
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surface2,
+              borderColor: colors.hairline,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              height: 34,
+              justifyContent: 'center',
+              width: 34,
+            }}
+          >
+            <Info color={colors.textMuted} size={16} />
+          </AppPressable>
+        </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={{ gap: 14, paddingBottom: tabbed ? 120 : 32 }}
+        contentContainerStyle={{ gap: 12, paddingBottom: tabbed ? 120 : 32 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <ModeBanner
-          guardDeployed={guardDeployed}
-          mode={mode}
-          onToggleMode={toggleMode}
-          sandboxAvailable={versusSandboxEnabled}
-        />
+        <ModeBanner mode={mode} onToggleMode={toggleMode} sandboxAvailable={versusSandboxEnabled} />
 
-        {/* If a pair is already open, surface a crisp 1-tap banner to jump into Screen 3 */}
+        {/* Slim Open Pair Strip */}
         {unifiedOpenPair ? (
           <AppPressable
             accessibilityLabel="View open pair"
             onPress={() => setStep('open')}
             style={{
               alignItems: 'center',
-              backgroundColor: colors.safeBg,
-              borderColor: 'rgba(97,238,129,0.35)',
-              borderRadius: 16,
+              backgroundColor: colors.surface,
+              borderColor: 'rgba(97,238,129,0.28)',
+              borderRadius: 14,
               borderWidth: 1,
               flexDirection: 'row',
               justifyContent: 'space-between',
               paddingHorizontal: 14,
-              paddingVertical: 12,
+              paddingVertical: 11,
             }}
           >
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-              <View style={{ backgroundColor: colors.up, borderRadius: 4, height: 8, width: 8 }} />
-              <View>
-                <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
-                  {`Open: ${unifiedOpenPair.longSymbol} / ${unifiedOpenPair.shortSymbol}`}
-                </Text>
-                <Text style={[text.caption, { color: colors.safeFg }]}>Tap to view live Pair P&L or close</Text>
-              </View>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 9 }}>
+              <View style={{ backgroundColor: colors.up, borderRadius: 4, height: 7, width: 7 }} />
+              <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                {`${unifiedOpenPair.longSymbol} / ${unifiedOpenPair.shortSymbol}`}
+              </Text>
+              <Text style={[text.micro, { color: colors.textMuted }]}>Open</Text>
             </View>
-            <Text
-              style={[text.bodyStrong, tabular, { color: unifiedOpenPair.totalPnlUsd >= 0 ? colors.up : colors.down }]}
-            >
-              {`${unifiedOpenPair.totalPnlUsd >= 0 ? '+' : '-'}$${Math.abs(unifiedOpenPair.totalPnlUsd).toFixed(2)}`}
-            </Text>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+              <Text
+                style={[
+                  text.bodyStrong,
+                  tabular,
+                  { color: unifiedOpenPair.totalPnlUsd >= 0 ? colors.up : colors.down, fontSize: 14 },
+                ]}
+              >
+                {fmtSignedUsd(unifiedOpenPair.totalPnlUsd)}
+              </Text>
+              <ChevronRight color={colors.textFaint} size={16} />
+            </View>
           </AppPressable>
         ) : null}
 
-        {/* Ratio | Performance Segmented Control */}
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.hairline,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            flexDirection: 'row',
-            padding: 3,
-          }}
-        >
-          {(['ratio', 'performance'] as const).map((tab) => {
-            const active = chartTab === tab
-            return (
-              <AppPressable
-                key={tab}
-                accessibilityLabel={tab === 'ratio' ? 'Ratio chart' : 'Performance chart'}
-                onPress={() => setChartTab(tab)}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: active ? colors.accent : 'transparent',
-                  borderRadius: radius.pill,
-                  justifyContent: 'center',
-                  minHeight: 38,
-                }}
-                wrapperStyle={{ flex: 1 }}
-              >
-                <Text style={[text.label, { color: active ? colors.accentInk : colors.textMuted }]}>
-                  {tab === 'ratio' ? 'Ratio' : 'Performance'}
-                </Text>
-              </AppPressable>
-            )
-          })}
-        </View>
-
-        {/* Long ⇄ Short Selector Row (matching reference!) */}
+        {/* Pair Selector: Long ⇄ Short */}
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-          {/* Long Card */}
           <AppPressable
             accessibilityLabel="Choose Long token"
             onPress={() => setPickerSide('long')}
             style={{
-              backgroundColor: 'rgba(92,232,135,0.06)',
-              borderColor: 'rgba(92,232,135,0.45)',
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
               borderRadius: 16,
               borderWidth: 1,
-              gap: 8,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
+              gap: 6,
+              paddingHorizontal: 13,
+              paddingVertical: 11,
             }}
             wrapperStyle={{ flex: 1 }}
           >
-            <Text style={[text.caption, { color: colors.up, fontWeight: '600' }]}>Long</Text>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+              <View style={{ backgroundColor: colors.up, borderRadius: 3, height: 6, width: 6 }} />
+              <Text style={[text.micro, { color: colors.up, fontWeight: '600' }]}>Long</Text>
+            </View>
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-                <TokenAvatar imageUrl={imageFor(longSym)} size={28} symbol={longSym} />
-                <Text style={[text.headline, { color: colors.text }]}>{longSym}</Text>
+                <TokenAvatar imageUrl={imageFor(longSym)} size={26} symbol={longSym} />
+                <Text style={[text.headline, { color: colors.text, fontSize: 17 }]}>{longSym}</Text>
               </View>
-              <ChevronDown color={colors.textMuted} size={18} />
+              <ChevronDown color={colors.textFaint} size={16} />
             </View>
+            <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+              {longMarket ? fmtPrice(longMarket.markPrice) : '—'}
+            </Text>
           </AppPressable>
 
-          {/* Center Swap Button */}
           <AppPressable
             accessibilityLabel="Swap Long and Short"
             onPress={swapLegs}
@@ -868,41 +870,46 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
               borderColor: colors.hairline,
               borderRadius: radius.pill,
               borderWidth: 1,
-              height: 40,
+              height: 36,
               justifyContent: 'center',
-              width: 40,
+              width: 36,
             }}
           >
-            <ArrowLeftRight color={colors.text} size={17} />
+            <ArrowLeftRight color={colors.textMuted} size={15} />
           </AppPressable>
 
-          {/* Short Card */}
           <AppPressable
             accessibilityLabel="Choose Short token"
             onPress={() => setPickerSide('short')}
             style={{
-              backgroundColor: 'rgba(248,98,116,0.06)',
-              borderColor: 'rgba(248,98,116,0.45)',
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
               borderRadius: 16,
               borderWidth: 1,
-              gap: 8,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
+              gap: 6,
+              paddingHorizontal: 13,
+              paddingVertical: 11,
             }}
             wrapperStyle={{ flex: 1 }}
           >
-            <Text style={[text.caption, { color: colors.down, fontWeight: '600' }]}>Short</Text>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 5 }}>
+              <View style={{ backgroundColor: colors.down, borderRadius: 3, height: 6, width: 6 }} />
+              <Text style={[text.micro, { color: colors.down, fontWeight: '600' }]}>Short</Text>
+            </View>
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-                <TokenAvatar imageUrl={imageFor(shortSym)} size={28} symbol={shortSym} />
-                <Text style={[text.headline, { color: colors.text }]}>{shortSym}</Text>
+                <TokenAvatar imageUrl={imageFor(shortSym)} size={26} symbol={shortSym} />
+                <Text style={[text.headline, { color: colors.text, fontSize: 17 }]}>{shortSym}</Text>
               </View>
-              <ChevronDown color={colors.textMuted} size={18} />
+              <ChevronDown color={colors.textFaint} size={16} />
             </View>
+            <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+              {shortMarket ? fmtPrice(shortMarket.markPrice) : '—'}
+            </Text>
           </AppPressable>
         </View>
 
-        {/* Chart Card */}
+        {/* Chart Surface */}
         <View
           style={{
             backgroundColor: colors.surface,
@@ -910,130 +917,215 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
             borderRadius: 18,
             borderWidth: 1,
             gap: 10,
-            padding: 16,
+            padding: 15,
           }}
         >
-          <View style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
             <View style={{ gap: 2 }}>
-              <Text style={[text.caption, { color: colors.textMuted }]}>
-                {chartTab === 'ratio' ? `${longSym} / ${shortSym} ratio` : `${longSym} vs ${shortSym} spread`}
-              </Text>
-              <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 28, lineHeight: 34 }]}>
+              <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 28, lineHeight: 33 }]}>
                 {chartTab === 'ratio' ? (currentRatio > 0 ? fmtRatio(currentRatio) : '—') : fmtSignedPct(latestPerf)}
               </Text>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                <Text style={[text.micro, tabular, { color: chartColor, fontWeight: '600' }]}>
+                  {fmtSignedPct(headlineChange)}
+                </Text>
+                <Text style={[text.micro, { color: colors.textFaint }]}>
+                  {`${range.toUpperCase()} · ${longSym}/${shortSym}`}
+                </Text>
+              </View>
             </View>
+
+            {/* Compact inline Ratio / % toggle */}
             <View
               style={{
-                backgroundColor: chartUp ? colors.safeBg : colors.dangerBg,
-                borderRadius: radius.pill,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
+                backgroundColor: colors.surface2,
+                borderColor: colors.hairline,
+                borderRadius: 10,
+                borderWidth: 1,
+                flexDirection: 'row',
+                padding: 2,
               }}
             >
-              <Text style={[text.micro, tabular, { color: chartColor, fontWeight: '700' }]}>
-                {`${fmtSignedPct(headlineChange)} (${range.toUpperCase()})`}
-              </Text>
+              {(
+                [
+                  ['ratio', 'Ratio'],
+                  ['performance', 'Spread %'],
+                ] as const
+              ).map(([tab, label]) => {
+                const active = chartTab === tab
+                return (
+                  <AppPressable
+                    key={tab}
+                    accessibilityLabel={`${label} chart`}
+                    onPress={() => setChartTab(tab)}
+                    style={{
+                      backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                      borderRadius: 8,
+                      paddingHorizontal: 9,
+                      paddingVertical: 5,
+                    }}
+                  >
+                    <Text style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
+                      {label}
+                    </Text>
+                  </AppPressable>
+                )
+              })}
             </View>
           </View>
 
           <VersusChart
             color={chartColor}
-            height={144}
+            height={140}
             mode={chartTab}
             onRangeChange={setRange}
             points={chartPoints}
             range={range}
           />
-
-          <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-            {chartQuery.data?.source ?? 'Live Phoenix Eternal candles'}
-          </Text>
         </View>
 
-        {/* Total Margin + Leverage Side-by-Side Inputs */}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1.35, gap: 6 }}>
-            <Text style={[text.caption, { color: colors.textMuted }]}>Total margin</Text>
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.surface,
-                borderColor: colors.hairline,
-                borderRadius: 14,
-                borderWidth: 1,
-                flexDirection: 'row',
-                minHeight: 48,
-                paddingHorizontal: 14,
-              }}
-            >
-              <Text style={[text.headline, { color: colors.textMuted, marginRight: 4 }]}>$</Text>
+        {/* Unified Order Card */}
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: colors.hairline,
+            borderRadius: 18,
+            borderWidth: 1,
+            gap: 12,
+            padding: 15,
+          }}
+        >
+          {/* Margin input + quick presets */}
+          <View style={{ gap: 10 }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Margin</Text>
+              {showMarginPill ? (
+                <AppPressable accessibilityLabel="Open Phoenix margin sheet" onPress={() => setMarginSheetOpen(true)}>
+                  <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                    {`Available $${liveFreeUsd.toFixed(2)}`}
+                  </Text>
+                </AppPressable>
+              ) : null}
+            </View>
+
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+              <Text style={[text.title, { color: colors.textMuted, fontSize: 24, lineHeight: 28 }]}>$</Text>
               <TextInput
                 accessibilityLabel="Total margin in USD"
                 keyboardType="decimal-pad"
                 onChangeText={(t) => setTotalMarginText(t.replace(/[^0-9.]/g, ''))}
                 placeholder={mode === 'sandbox' ? '100' : '4'}
                 placeholderTextColor={colors.textFaint}
-                style={[text.headline, tabular, { color: colors.text, flex: 1, paddingVertical: 8 }]}
+                style={[text.title, tabular, { color: colors.text, flex: 1, fontSize: 26, lineHeight: 30, padding: 0 }]}
                 value={totalMarginText}
               />
             </View>
+
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {marginPresets.map((amt) => {
+                const active = Number(totalMarginText) === amt
+                return (
+                  <AppPressable
+                    key={amt}
+                    accessibilityLabel={`Set total margin $${amt}`}
+                    onPress={() => {
+                      void Haptics.selectionAsync()
+                      setTotalMarginText(String(amt))
+                    }}
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: active ? 'rgba(255,255,255,0.11)' : colors.surface2,
+                      borderColor: active ? 'rgba(255,255,255,0.18)' : colors.hairline,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      paddingVertical: 7,
+                    }}
+                    wrapperStyle={{ flex: 1 }}
+                  >
+                    <Text
+                      style={[
+                        text.micro,
+                        tabular,
+                        { color: active ? colors.text : colors.textMuted, fontWeight: '600' },
+                      ]}
+                    >
+                      {`$${amt}`}
+                    </Text>
+                  </AppPressable>
+                )
+              })}
+            </View>
           </View>
 
-          <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ backgroundColor: colors.hairline, height: 1 }} />
+
+          {/* Inline Leverage Selector */}
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
             <Text style={[text.caption, { color: colors.textMuted }]}>Leverage</Text>
-            <AppPressable
-              accessibilityLabel="Cycle leverage"
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-                const idx = LEVERAGES.indexOf(leverage as (typeof LEVERAGES)[number])
-                setLeverage(LEVERAGES[(idx + 1) % LEVERAGES.length] ?? 2)
-              }}
+            <View
               style={{
-                alignItems: 'center',
-                backgroundColor: colors.surface,
+                backgroundColor: colors.surface2,
                 borderColor: colors.hairline,
-                borderRadius: 14,
+                borderRadius: 10,
                 borderWidth: 1,
                 flexDirection: 'row',
-                justifyContent: 'space-between',
-                minHeight: 48,
-                paddingHorizontal: 14,
+                padding: 2,
+                width: 196,
               }}
             >
-              <Text style={[text.headline, tabular, { color: colors.text }]}>{`${leverage}x`}</Text>
-              <ChevronDown color={colors.textMuted} size={18} />
-            </AppPressable>
+              {LEVERAGES.map((lev) => {
+                const active = leverage === lev
+                return (
+                  <AppPressable
+                    key={lev}
+                    accessibilityLabel={`Set leverage ${lev}x`}
+                    onPress={() => {
+                      void Haptics.selectionAsync()
+                      setLeverage(lev)
+                    }}
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                      borderRadius: 8,
+                      paddingVertical: 6,
+                    }}
+                    wrapperStyle={{ flex: 1 }}
+                  >
+                    <Text
+                      style={[
+                        text.micro,
+                        tabular,
+                        { color: active ? colors.text : colors.textMuted, fontWeight: '600' },
+                      ]}
+                    >
+                      {`${lev}×`}
+                    </Text>
+                  </AppPressable>
+                )
+              })}
+            </View>
+          </View>
+
+          <View style={{ backgroundColor: colors.hairline, height: 1 }} />
+
+          {/* Compact Order Summary Row */}
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+              {`Notional $${estNotional.toFixed(2)}`}
+            </Text>
+            {liveNeedsDeposit ? (
+              <Text style={[text.micro, tabular, { color: colors.riskyFg, fontWeight: '600' }]}>
+                {`Deposit +$${depositNeededUsd} USDC to open`}
+              </Text>
+            ) : (
+              <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                {`Est. fee ~$${estFee.toFixed(3)}`}
+              </Text>
+            )}
           </View>
         </View>
 
-        {/* Quick margin preset chips */}
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {marginPresets.map((amt) => {
-            const active = Number(totalMarginText) === amt
-            return (
-              <AppPressable
-                key={amt}
-                accessibilityLabel={`Set total margin $${amt}`}
-                onPress={() => setTotalMarginText(String(amt))}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: active ? colors.surface3 : colors.surface,
-                  borderColor: active ? 'rgba(97,238,129,0.45)' : colors.hairline,
-                  borderRadius: radius.pill,
-                  borderWidth: 1,
-                  paddingVertical: 8,
-                }}
-                wrapperStyle={{ flex: 1 }}
-              >
-                <Text style={[text.micro, tabular, { color: active ? colors.accent : colors.textMuted }]}>
-                  {`$${amt}`}
-                </Text>
-              </AppPressable>
-            )
-          })}
-        </View>
-
-        {/* Live account readiness / Sandbox connecting states */}
+        {/* Sandbox Connecting / Error States */}
         {mode === 'sandbox' && sbSession.isPending ? (
           <View
             style={{
@@ -1041,10 +1133,10 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
               flexDirection: 'row',
               gap: 10,
               justifyContent: 'center',
-              paddingVertical: 8,
+              paddingVertical: 6,
             }}
           >
-            <PulseLoader color={colors.accent} size={20} />
+            <PulseLoader color={colors.accent} size={18} />
             <Text style={[text.caption, { color: colors.textMuted }]}>Starting local LiteSVM…</Text>
           </View>
         ) : null}
@@ -1053,7 +1145,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
           <View
             style={{
               backgroundColor: colors.dangerBg,
-              borderColor: 'rgba(248,98,116,0.35)',
+              borderColor: 'rgba(248,98,116,0.32)',
               borderRadius: 14,
               borderWidth: 1,
               gap: 6,
@@ -1067,90 +1159,58 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
           </View>
         ) : null}
 
-        {liveNeedsRegister ? (
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderRadius: 14,
-              borderWidth: 1,
-              padding: 12,
-            }}
-          >
-            <Text style={[text.caption, { color: colors.textMuted }]}>
-              Step 1 of 3: Enable your Phoenix Perps account (~0.015 SOL one-time rent).
-            </Text>
-          </View>
-        ) : liveNeedsSetup ? (
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderRadius: 14,
-              borderWidth: 1,
-              padding: 12,
-            }}
-          >
-            <Text style={[text.caption, { color: colors.textMuted }]}>
-              Step 2 of 3: Create your two isolated Versus subaccounts (~0.028 SOL one-time rent).
-            </Text>
-          </View>
-        ) : liveNeedsDeposit ? (
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderRadius: 14,
-              borderWidth: 1,
-              padding: 12,
-            }}
-          >
-            <Text style={[text.caption, { color: colors.textMuted }]}>
-              {`Phoenix margin balance: $${liveFreeUsd.toFixed(2)}. Deposit $${depositNeededUsd} USDC to trade this $${totalMarginNum.toFixed(0)} pair.`}
-            </Text>
-          </View>
-        ) : null}
-
         {error ? (
           <View
             style={{
               backgroundColor: colors.dangerBg,
-              borderColor: 'rgba(248,98,116,0.35)',
+              borderColor: 'rgba(248,98,116,0.32)',
               borderRadius: 14,
               borderWidth: 1,
-              padding: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 11,
             }}
           >
             <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text>
           </View>
         ) : null}
 
-        {/* Primary CTA */}
+        {/* One-time onboarding caption only when needed */}
+        {liveNeedsRegister ? (
+          <Text style={[text.micro, { color: colors.textMuted, textAlign: 'center' }]}>
+            Initial Phoenix account setup (~0.015 SOL network rent)
+          </Text>
+        ) : liveNeedsSetup ? (
+          <Text style={[text.micro, { color: colors.textMuted, textAlign: 'center' }]}>
+            Initial isolated pair subaccounts (~0.028 SOL network rent)
+          </Text>
+        ) : null}
+
+        {/* Single Confident Primary CTA */}
         {liveNeedsRegister ? (
           <PrimaryButton
             disabled={busy}
-            label="Enable Phoenix Perps (one-time)"
+            label="Enable Phoenix Perps"
             loading={registerPhoenix.isPending}
             onPress={() => registerPhoenix.mutate()}
           />
         ) : liveNeedsSetup ? (
           <PrimaryButton
             disabled={busy}
-            label="Enable Versus subaccounts (one-time)"
+            label="Enable Versus"
             loading={setupSubaccounts.isPending}
             onPress={() => setupSubaccounts.mutate()}
           />
         ) : liveNeedsDeposit ? (
           <PrimaryButton
             disabled={busy}
-            label={`Deposit $${depositNeededUsd} USDC to Phoenix`}
+            label={`Deposit $${depositNeededUsd} USDC`}
             loading={depositMargin.isPending}
             onPress={() => depositMargin.mutate(depositNeededUsd)}
           />
         ) : (
           <PrimaryButton
             disabled={busy || (mode === 'sandbox' && !sbId)}
-            label={unifiedOpenPair ? 'View open pair →' : 'Review pair →'}
+            label={unifiedOpenPair ? 'View open pair' : 'Review pair'}
             loading={previewMutation.isPending}
             onPress={() => {
               if (unifiedOpenPair) setStep('open')
@@ -1159,70 +1219,7 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
           />
         )}
 
-        {/* 1-tap Withdraw free Phoenix margin back to Pulse Wallet */}
-        {mode === 'live' && !unifiedOpenPair && liveFreeUsd >= 0.05 ? (
-          <View
-            style={{
-              alignItems: 'center',
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderRadius: 16,
-              borderWidth: 1,
-              flexDirection: 'row',
-              gap: 10,
-              justifyContent: 'space-between',
-              paddingHorizontal: 14,
-              paddingVertical: 11,
-            }}
-          >
-            <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10 }}>
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: colors.accentTint,
-                  borderRadius: 11,
-                  height: 34,
-                  justifyContent: 'center',
-                  width: 34,
-                }}
-              >
-                <Wallet color={colors.accent} size={16} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[text.bodyStrong, tabular, { color: colors.text, fontSize: 13.5 }]}>
-                  {`Phoenix margin · $${liveFreeUsd.toFixed(2)}`}
-                </Text>
-                <Text numberOfLines={1} style={[text.micro, { color: colors.textMuted }]}>
-                  Ready to trade or withdraw to wallet
-                </Text>
-              </View>
-            </View>
-            <AppPressable
-              accessibilityLabel="Withdraw Phoenix margin to Pulse Wallet"
-              disabled={busy}
-              onPress={() => {
-                const amt = Math.floor(liveFreeUsd * 100) / 100
-                if (amt >= 0.05) withdrawMargin.mutate(amt)
-              }}
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.surface2,
-                borderColor: 'rgba(97,238,129,0.38)',
-                borderRadius: radius.pill,
-                borderWidth: 1,
-                opacity: busy ? 0.55 : 1,
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-              }}
-            >
-              <Text style={[text.micro, { color: colors.accent, fontWeight: '700' }]}>
-                {withdrawMargin.isPending ? 'Withdrawing…' : 'Withdraw'}
-              </Text>
-            </AppPressable>
-          </View>
-        ) : null}
-
-        {/* Footer note / Sandbox test scenarios bar */}
+        {/* Sandbox Test Scenarios (Sandbox mode only) */}
         {mode === 'sandbox' && sbView ? (
           <View
             style={{
@@ -1236,8 +1233,8 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
           >
             <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                <FlaskConical color={colors.riskyFg} size={14} />
-                <Text style={[text.micro, { color: colors.textMuted }]}>Demo test scenario</Text>
+                <FlaskConical color={colors.riskyFg} size={13} />
+                <Text style={[text.micro, { color: colors.textMuted }]}>Sandbox scenario</Text>
               </View>
               <AppPressable
                 accessibilityLabel="Reset sandbox"
@@ -1265,9 +1262,9 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
                     onPress={() => scenarioMutation.mutate(id)}
                     style={{
                       alignItems: 'center',
-                      backgroundColor: active ? colors.surface3 : colors.surface2,
-                      borderColor: active ? 'rgba(242,193,78,0.45)' : colors.hairline,
-                      borderRadius: radius.pill,
+                      backgroundColor: active ? 'rgba(255,255,255,0.11)' : colors.surface2,
+                      borderColor: active ? 'rgba(242,193,78,0.4)' : colors.hairline,
+                      borderRadius: 10,
                       borderWidth: 1,
                       paddingVertical: 7,
                     }}
@@ -1279,19 +1276,10 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
               })}
             </View>
           </View>
-        ) : (
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6, justifyContent: 'center', paddingTop: 2 }}>
-            <ShieldCheck color={guardDeployed ? colors.accent : colors.textFaint} size={14} />
-            <Text style={[text.micro, { color: colors.textFaint }]}>
-              {guardDeployed
-                ? `Mainnet beta · $${liveMarketsQuery.data?.pilotMinMarginPerLegUsd ?? 1}–$${liveMarketsQuery.data?.pilotMaxMarginPerLegUsd ?? 25}/leg · Free: $${(liveStateQuery.data?.freeUsd ?? 0).toFixed(2)}`
-                : 'Live Phoenix prices · Deploy Spread Guard to enable mainnet signing'}
-            </Text>
-          </View>
-        )}
+        ) : null}
       </ScrollView>
 
-      {/* Token Picker Modal */}
+      {/* Token Picker Sheet */}
       <VersusTokenModal
         disabledSymbol={pickerSide === 'long' ? shortSym : longSym}
         markets={allMarkets}
@@ -1305,43 +1293,138 @@ export function VersusFeature({ tabbed = false }: { tabbed?: boolean } = {}) {
         visible={pickerSide !== null}
       />
 
-      {/* Info Modal */}
-      <Modal animationType="fade" onRequestClose={() => setInfoOpen(false)} transparent visible={infoOpen}>
-        <Pressable
-          onPress={() => setInfoOpen(false)}
-          style={{ backgroundColor: 'rgba(0,0,0,0.72)', flex: 1, justifyContent: 'center', padding: 24 }}
+      {/* Phoenix Margin Management Sheet */}
+      <GlassModal
+        onClose={() => setMarginSheetOpen(false)}
+        placement="bottom"
+        showClose
+        subtitle="Collateral returns here when a pair closes"
+        title="Phoenix margin"
+        visible={marginSheetOpen}
+      >
+        <View
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.035)',
+            borderColor: 'rgba(255,255,255,0.08)',
+            borderRadius: 16,
+            borderWidth: 1,
+            gap: 4,
+            padding: 16,
+          }}
         >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-              borderRadius: 22,
-              borderWidth: 1,
-              gap: 10,
-              padding: 20,
+          <Text style={[text.caption, { color: colors.textMuted }]}>Available balance</Text>
+          <Text style={[text.titleXl, tabular, { color: colors.text, fontSize: 30, lineHeight: 36 }]}>
+            {`$${liveFreeUsd.toFixed(2)}`}
+          </Text>
+          <Text style={[text.micro, { color: colors.textFaint }]}>
+            {unifiedOpenPair ? 'Close your open pair to withdraw margin' : 'Ready to trade or withdraw to wallet'}
+          </Text>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Text style={[text.caption, { color: colors.textMuted }]}>Quick deposit (USDC)</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {[2, 5, 10, 25].map((amt) => {
+              const active = depositChoice === amt
+              return (
+                <AppPressable
+                  key={amt}
+                  accessibilityLabel={`Select $${amt} deposit`}
+                  onPress={() => {
+                    void Haptics.selectionAsync()
+                    setDepositChoice(amt)
+                  }}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: active ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.03)',
+                    borderColor: active ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)',
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    paddingVertical: 10,
+                  }}
+                  wrapperStyle={{ flex: 1 }}
+                >
+                  <Text
+                    style={[
+                      text.bodyStrong,
+                      tabular,
+                      { color: active ? colors.text : colors.textMuted, fontSize: 13.5 },
+                    ]}
+                  >
+                    {`$${amt}`}
+                  </Text>
+                </AppPressable>
+              )
+            })}
+          </View>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <PrimaryButton
+            disabled={busy}
+            label={`Deposit $${depositChoice} USDC`}
+            loading={depositMargin.isPending}
+            onPress={() => depositMargin.mutate(depositChoice)}
+          />
+
+          {!unifiedOpenPair && withdrawableUsd >= 0.05 ? (
+            <SecondaryButton
+              disabled={busy}
+              label={withdrawMargin.isPending ? 'Withdrawing…' : `Withdraw $${withdrawableUsd.toFixed(2)} to wallet`}
+              onPress={() => withdrawMargin.mutate(withdrawableUsd)}
+            />
+          ) : null}
+        </View>
+      </GlassModal>
+
+      {/* About Versus Sheet */}
+      <GlassModal
+        onClose={() => setInfoOpen(false)}
+        placement="bottom"
+        showClose
+        subtitle="Atomic pair trading"
+        title="How Versus works"
+        visible={infoOpen}
+      >
+        <Text style={[text.body, { color: colors.textMuted, lineHeight: 21 }]}>
+          Go Long one token and Short another in a single Solana transaction. Spread Guard verifies exact lot fills,
+          price bounds, and the executed ratio before committing. If either leg misses, both revert together.
+        </Text>
+
+        <View
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.035)',
+            borderColor: 'rgba(255,255,255,0.08)',
+            borderRadius: 14,
+            borderWidth: 1,
+            gap: 6,
+            padding: 13,
+          }}
+        >
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Pilot limits</Text>
+            <Text style={[text.caption, tabular, { color: colors.text }]}>
+              {`$${liveMarketsQuery.data?.pilotMinMarginPerLegUsd ?? 1}–$${liveMarketsQuery.data?.pilotMaxMarginPerLegUsd ?? 25} / leg`}
+            </Text>
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[text.caption, { color: colors.textMuted }]}>Guard program</Text>
+            <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+              {(liveMarketsQuery.data?.guardProgramId ?? 'Ed429Dm9GpSWv').slice(0, 12)}…
+            </Text>
+          </View>
+        </View>
+
+        {versusSandboxEnabled && toggleMode ? (
+          <SecondaryButton
+            label={mode === 'sandbox' ? 'Switch to Mainnet' : 'Switch to Local Sandbox'}
+            onPress={() => {
+              setInfoOpen(false)
+              toggleMode()
             }}
-          >
-            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[text.headline, { color: colors.text }]}>How Versus works</Text>
-              <AppPressable onPress={() => setInfoOpen(false)}>
-                <X color={colors.textMuted} size={20} />
-              </AppPressable>
-            </View>
-            <Text style={[text.body, { color: colors.textMuted }]}>
-              Versus trades relative strength — Long one asset, Short another — in a single atomic Solana transaction.
-            </Text>
-            <Text style={[text.body, { color: colors.textMuted }]}>
-              Pulse’s on-chain Spread Guard executes both Phoenix Eternal legs via CPI and inspects actual fill return
-              data before committing: exact whole lots, per-leg price limits, executed ratio bound, and entry residual
-              cap. If any check fails, both legs revert together so you are never left one-legged.
-            </Text>
-            <Text style={[text.micro, { color: colors.textFaint }]}>
-              {`Guard program: ${liveMarketsQuery.data?.guardProgramId ?? 'Ed429Dm9…GpSWv'}`}
-            </Text>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          />
+        ) : null}
+      </GlassModal>
     </Screen>
   )
 }

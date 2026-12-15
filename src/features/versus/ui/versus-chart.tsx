@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import type { VersusRange } from '@/shared/api/types'
-import { colors, radius, tabular, text } from '@/shared/tokens'
+import { colors, tabular, text } from '@/shared/tokens'
 import { AppPressable } from '@/shared/ui/pressable'
 import { useScrub } from '@/shared/ui/use-scrub'
 
@@ -168,7 +168,9 @@ export function VersusChart({
       <View
         style={{
           backgroundColor: colors.surface2,
-          borderRadius: radius.chip,
+          borderColor: colors.hairline,
+          borderRadius: 12,
+          borderWidth: 1,
           flexDirection: 'row',
           padding: 3,
         }}
@@ -182,14 +184,14 @@ export function VersusChart({
               onPress={() => onRangeChange(r.id)}
               style={{
                 alignItems: 'center',
-                backgroundColor: active ? colors.accent : 'transparent',
-                borderRadius: 11,
+                backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                borderRadius: 9,
                 justifyContent: 'center',
-                minHeight: 32,
+                minHeight: 30,
               }}
               wrapperStyle={{ flex: 1 }}
             >
-              <Text style={[text.micro, { color: active ? colors.accentInk : colors.textMuted, fontWeight: '700' }]}>
+              <Text style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
                 {r.label}
               </Text>
             </AppPressable>

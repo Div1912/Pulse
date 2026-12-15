@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { Redirect, useRouter } from 'expo-router'
-import { Compass, Wallet } from 'lucide-react-native'
+import { Wallet } from 'lucide-react-native'
 import { useState } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
@@ -14,12 +14,15 @@ import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
-import { GlassButton } from '@/shared/ui/glass-button'
 import { GoogleMark } from '@/shared/ui/google-mark'
 import { PulseMark } from '@/shared/ui/pulse-mark'
 import { Screen } from '@/shared/ui/screen'
 
-/** Clean single-entry auth screen with sequential portrait video showcase + Google / Wallet / Guest entry. */
+/**
+ * Wallet-first Solana Mobile entry screen:
+ * Primary CTA = Connect Solana wallet (MWA / Seed Vault / Create / Restore),
+ * Secondary CTA = Continue with Google, Tertiary = Browse as guest.
+ */
 export function OnboardingFeatureStart() {
   const router = useRouter()
   const session = useStore($session)
@@ -30,7 +33,7 @@ export function OnboardingFeatureStart() {
   const [notSetUp, setNotSetUp] = useState(false)
 
   const shownMessage = message ?? googleError
-  const [stageHeight, setStageHeight] = useState(Math.round(Math.max(360, height * 0.58)))
+  const [stageHeight, setStageHeight] = useState(Math.round(Math.max(280, height * 0.44)))
 
   if (session) return <Redirect href={afterSignIn(session)} />
 
@@ -57,11 +60,6 @@ export function OnboardingFeatureStart() {
   function lookAround() {
     updatePrefs({ guest: true, onboardingDone: true })
     router.replace(ROUTES.discover)
-  }
-
-  function withoutGoogle() {
-    $googleAccount.set({ address: null, email: null, handle: null, hasAccount: false, hasBackup: false })
-    router.push(ROUTES.connect)
   }
 
   return (
@@ -99,9 +97,9 @@ export function OnboardingFeatureStart() {
             style={{
               color: colors.text,
               fontFamily: fonts.bold,
-              fontSize: 36,
-              letterSpacing: -1,
-              lineHeight: 40,
+              fontSize: 32,
+              letterSpacing: -0.8,
+              lineHeight: 36,
               textAlign: 'center',
             }}
           >
@@ -111,86 +109,58 @@ export function OnboardingFeatureStart() {
             style={{
               color: colors.textMuted,
               fontFamily: fonts.regular,
-              fontSize: 15.5,
-              lineHeight: 22,
+              fontSize: 15,
+              lineHeight: 21,
               maxWidth: 320,
               textAlign: 'center',
             }}
           >
-            Trade Solana with full control of your keys.
+            Connect your Solana wallet or create a private key on this device.
           </Text>
         </View>
       </View>
 
-      <View style={{ paddingBottom: 4, paddingHorizontal: 20 }}>
+      <View style={{ gap: 10, paddingBottom: 6, paddingHorizontal: 20 }}>
         {shownMessage ? (
-          <Text style={[text.body, { color: colors.dangerFg, marginBottom: 10, textAlign: 'center' }]}>
-            {shownMessage}
-          </Text>
+          <Text style={[text.caption, { color: colors.dangerFg, textAlign: 'center' }]}>{shownMessage}</Text>
         ) : null}
 
+        {/* Wallet-first primary CTA for Solana Mobile */}
         <PrimaryButton
-          icon={
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.accentInk,
-                borderRadius: 12,
-                height: 24,
-                justifyContent: 'center',
-                width: 24,
-              }}
-            >
-              <GoogleMark size={15} />
-            </View>
-          }
-          label="Continue with Google"
-          loading={busy}
-          onPress={() => void onGoogle()}
+          icon={<Wallet color={colors.accentInk} size={19} strokeWidth={2.2} />}
+          label="Connect Solana wallet"
+          onPress={connectWallet}
           style={{ borderRadius: radius.pill }}
         />
 
-        {notSetUp ? (
-          <TextButton label="Continue without Google (dev)" onPress={withoutGoogle} style={{ marginTop: 6 }} />
-        ) : null}
-
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, marginVertical: 11 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, marginVertical: 2 }}>
           <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
-          <Text style={[text.micro, { color: colors.textFaint, fontFamily: fonts.bold, letterSpacing: 1 }]}>OR</Text>
+          <Text style={[text.micro, { color: colors.textFaint, fontFamily: fonts.semibold, letterSpacing: 0.8 }]}>
+            OR
+          </Text>
           <View style={{ backgroundColor: colors.hairline, flex: 1, height: 1 }} />
         </View>
 
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <GlassButton
-            accessibilityLabel="Connect existing wallet"
-            icon={<Wallet color={colors.text} size={19} strokeWidth={1.9} />}
-            onPress={connectWallet}
-            style={{
-              backgroundColor: 'rgba(255,255,255,0.06)',
-              borderColor: 'rgba(255,255,255,0.14)',
-              borderRadius: 25,
-              height: 50,
-              width: 50,
-            }}
-            variant="icon"
-          />
-          <SecondaryButton
-            icon={<Compass color={colors.text} size={17} strokeWidth={2} />}
-            label="Look around first"
-            onPress={lookAround}
-            style={{
-              backgroundColor: 'rgba(255,255,255,0.06)',
-              borderColor: 'rgba(255,255,255,0.14)',
-              borderRadius: radius.pill,
-              height: 50,
-            }}
-            wrapperStyle={{ flex: 1 }}
-          />
-        </View>
+        <SecondaryButton
+          disabled={busy}
+          icon={<GoogleMark size={18} />}
+          label={busy ? 'Opening Google…' : 'Continue with Google'}
+          onPress={() => void onGoogle()}
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.06)',
+            borderColor: 'rgba(255,255,255,0.14)',
+            borderRadius: radius.pill,
+            height: 50,
+          }}
+        />
 
-        <Text style={[text.caption, { color: colors.textFaint, marginTop: 12, textAlign: 'center' }]}>
-          Pulse never holds your keys or funds.
-        </Text>
+        {notSetUp ? <TextButton label="Continue without Google (dev)" onPress={connectWallet} /> : null}
+
+        <TextButton
+          label="Browse markets as guest"
+          onPress={lookAround}
+          style={{ minHeight: 38, paddingVertical: 4 }}
+        />
       </View>
     </Screen>
   )

@@ -202,7 +202,7 @@ export function OnboardingFeatureCreateWallet() {
             <Text style={[text.titleXl, { color: colors.text }]}>Encrypt Google backup</Text>
             <Body>
               Optional. Save an encrypted copy of your wallet on your Google account so a lost phone is never a lost
-              wallet. Only your passphrase can decrypt it — neither Google nor Pulse can read it.
+              wallet. Only your passphrase can decrypt it. Neither Google nor Pulse can read it.
             </Body>
             {token ? (
               <View style={{ gap: 12 }}>

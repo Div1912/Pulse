@@ -8,6 +8,7 @@ import {
   ChartCandlestick,
   CheckCircle2,
   CircleAlert,
+  ExternalLink,
   Gift,
   Receipt,
   Repeat,
@@ -17,8 +18,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { useState } from 'react'
-import { Linking, Platform, SectionList, Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { Linking, Platform, ScrollView, SectionList, Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { $session } from '@/features/auth/session-store'
@@ -26,9 +27,8 @@ import { api, ApiError } from '@/shared/api/client'
 import type { HistoryItem, HistoryKind, HistoryResponse } from '@/shared/api/types'
 import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
+import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
-import { glass } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
@@ -36,22 +36,55 @@ import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refres
 import { Screen } from '@/shared/ui/screen'
 import { useMoney } from '@/shared/use-money'
 
-const KIND_META: Record<HistoryKind, { bg: string; fg: string; Icon: LucideIcon; label: string }> = {
-  buy: { bg: colors.accentTint, fg: colors.accent, Icon: ArrowDownRight, label: 'Swap Buy' },
-  claim: { bg: colors.accentTint, fg: colors.up, Icon: Trophy, label: 'Payout Claim' },
-  faucet: { bg: colors.cyanTint, fg: colors.cyan, Icon: Gift, label: 'Devnet Faucet' },
-  other: { bg: colors.surface2, fg: colors.textMuted, Icon: Repeat, label: 'On-Chain Activity' },
-  paid: { bg: colors.violetTint, fg: colors.violet, Icon: Receipt, label: 'Payment' },
-  perp: { bg: colors.cyanTint, fg: colors.cyan, Icon: ChartCandlestick, label: 'Phoenix Perps' },
-  received: { bg: colors.accentTint, fg: colors.up, Icon: ArrowDownLeft, label: 'Received' },
-  sell: { bg: colors.riskyBg, fg: colors.riskyFg, Icon: ArrowUpRight, label: 'Swap Sell' },
-  sent: { bg: colors.surface2, fg: colors.text, Icon: ArrowUpRight, label: 'Sent' },
-  stake: { bg: colors.accentTint, fg: colors.accent, Icon: Swords, label: 'Pulse Stake' },
-  versus: { bg: colors.violetTint, fg: colors.violet, Icon: Scale, label: 'Versus Pair' },
+type FilterId = 'all' | 'swaps' | 'versus' | 'transfers' | 'predict'
+
+const FILTERS: readonly { id: FilterId; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'swaps', label: 'Swaps' },
+  { id: 'versus', label: 'Versus' },
+  { id: 'transfers', label: 'Transfers' },
+  { id: 'predict', label: 'Predict' },
+]
+
+function matchesFilter(kind: HistoryKind, filter: FilterId): boolean {
+  if (filter === 'all') return true
+  if (filter === 'swaps') return kind === 'buy' || kind === 'sell'
+  if (filter === 'versus') return kind === 'versus' || kind === 'perp'
+  if (filter === 'transfers') return kind === 'sent' || kind === 'received' || kind === 'paid'
+  if (filter === 'predict') return kind === 'stake' || kind === 'claim' || kind === 'faucet'
+  return true
+}
+
+const KIND_ICON: Record<HistoryKind, LucideIcon> = {
+  buy: ArrowDownRight,
+  claim: Trophy,
+  faucet: Gift,
+  other: Repeat,
+  paid: Receipt,
+  perp: ChartCandlestick,
+  received: ArrowDownLeft,
+  sell: ArrowUpRight,
+  sent: ArrowUpRight,
+  stake: Swords,
+  versus: Scale,
+}
+
+const KIND_LABEL: Record<HistoryKind, string> = {
+  buy: 'Swap',
+  claim: 'Claim',
+  faucet: 'Faucet',
+  other: 'Activity',
+  paid: 'Payment',
+  perp: 'Perps',
+  received: 'Received',
+  sell: 'Swap',
+  sent: 'Sent',
+  stake: 'Predict',
+  versus: 'Versus',
 }
 
 function formatSolFee(sol: number): string {
-  if (sol === 0) return 'Free (0 SOL)'
+  if (sol === 0) return '0 SOL'
   const s = sol.toFixed(6).replace(/\.?0+$/, '')
   return `${s} SOL`
 }
@@ -73,7 +106,7 @@ function dayLabel(at: number) {
   })
 }
 
-function sections(items: HistoryItem[]) {
+function groupByDay(items: HistoryItem[]) {
   const out: { data: HistoryItem[]; title: string }[] = []
   for (const item of items) {
     const title = dayLabel(item.at)
@@ -85,45 +118,119 @@ function sections(items: HistoryItem[]) {
 }
 
 /**
- * Full Wallet Activity & History: swaps, sends, receives, Phoenix Perps, Versus pairs,
- * Pulse Exclusive stakes/claims/faucet, plus decoded external on-chain activity with exact network fees.
+ * Clean wallet activity feed: swaps, transfers, Versus pairs, perps, and Predict transactions.
  */
 export function HistoryFeature() {
   const router = useRouter()
   const session = useStore($session)
   const money = useMoney()
+  const [filter, setFilter] = useState<FilterId>('all')
   const [selected, setSelected] = useState<HistoryItem | null>(null)
   const signedIn = session !== null && !session.user.local
+
   const query = useQuery({
     enabled: signedIn,
     queryFn: () => api<HistoryResponse>('/history', { token: session?.token }),
     queryKey: ['history', session?.user.wallet],
     staleTime: 10_000,
   })
+
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
+
+  const grouped = useMemo(() => {
+    const items = (query.data?.items ?? []).filter((item) => matchesFilter(item.kind, filter))
+    return groupByDay(items)
+  }, [filter, query.data?.items])
 
   return (
     <Screen>
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 56 }}>
-        <View>
-          <Text style={[text.headline, { color: colors.text }]}>Activity &amp; History</Text>
-          <Text style={[text.micro, { color: colors.textMuted }]}>
-            On-chain receipts, decoded transfers &amp; gas fees
-          </Text>
+      {/* Clean Minimal Header */}
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          marginBottom: 10,
+          minHeight: 46,
+        }}
+      >
+        <Text style={[text.title, { color: colors.text }]}>Activity</Text>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          {session ? (
+            <AppPressable
+              accessibilityLabel="Open wallet on Solscan"
+              onPress={() => void Linking.openURL(`https://solscan.io/account/${session.user.wallet}`)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderColor: colors.hairline,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                height: 34,
+                justifyContent: 'center',
+                width: 34,
+              }}
+            >
+              <ExternalLink color={colors.textMuted} size={15} />
+            </AppPressable>
+          ) : null}
+          <AppPressable
+            accessibilityLabel="Close"
+            onPress={close}
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surface2,
+              borderColor: colors.hairline,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              height: 34,
+              justifyContent: 'center',
+              width: 34,
+            }}
+          >
+            <X color={colors.text} size={17} />
+          </AppPressable>
         </View>
-        <AppPressable
-          accessibilityLabel="Close"
-          onPress={close}
-          style={{ alignItems: 'center', height: 48, justifyContent: 'center', width: 48 }}
-        >
-          <X color={colors.text} size={24} />
-        </AppPressable>
       </View>
 
+      {signedIn ? (
+        <ScrollView
+          contentContainerStyle={{ gap: 6, paddingBottom: 10 }}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+        >
+          {FILTERS.map((f) => {
+            const active = filter === f.id
+            return (
+              <AppPressable
+                key={f.id}
+                accessibilityLabel={f.label}
+                accessibilityState={{ selected: active }}
+                onPress={() => setFilter(f.id)}
+                style={{
+                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : colors.surface,
+                  borderColor: active ? 'rgba(255,255,255,0.2)' : colors.hairline,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  height: 34,
+                  justifyContent: 'center',
+                  paddingHorizontal: 13,
+                }}
+              >
+                <Text style={[text.micro, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
+                  {f.label}
+                </Text>
+              </AppPressable>
+            )
+          })}
+        </ScrollView>
+      ) : null}
+
       {!signedIn ? (
-        <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
-          <Text style={[text.title, { color: colors.text }]}>Sign in to see your history</Text>
-          <PrimaryButton label="Sign up or sign in" onPress={() => router.replace(ROUTES.start)} />
+        <View style={{ flex: 1, gap: 12, justifyContent: 'center' }}>
+          <Text style={[text.title, { color: colors.text }]}>Sign in to see activity</Text>
+          <PrimaryButton label="Sign in" onPress={() => router.replace(ROUTES.start)} />
         </View>
       ) : query.isPending ? (
         <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
@@ -131,53 +238,53 @@ export function HistoryFeature() {
         </View>
       ) : query.isError ? (
         <View style={{ alignItems: 'center', flex: 1, gap: 8, justifyContent: 'center' }}>
-          <Text style={[text.bodyStrong, { color: colors.text }]}>Couldn’t load your history</Text>
-          <Text style={[text.body, { color: colors.textMuted }]}>
+          <Text style={[text.bodyStrong, { color: colors.text }]}>Couldn’t load activity</Text>
+          <Text style={[text.caption, { color: colors.textMuted }]}>
             {query.error instanceof ApiError ? query.error.message : 'Please try again.'}
           </Text>
           <TextButton label="Try again" onPress={() => void query.refetch()} />
         </View>
       ) : (
         <PulseRefresh onRefresh={() => void query.refetch()} refreshing={query.isRefetching}>
-          <Animated.View entering={FadeInDown.duration(240)} style={{ flex: 1 }}>
+          <Animated.View entering={FadeInDown.duration(220)} style={{ flex: 1 }}>
             <SectionList
-              contentContainerStyle={{ paddingBottom: 28 }}
-              initialNumToRender={10}
+              contentContainerStyle={{ paddingBottom: 32 }}
+              initialNumToRender={12}
               keyExtractor={(i) => i.id}
-              maxToRenderPerBatch={8}
+              maxToRenderPerBatch={10}
               overScrollMode="never"
               removeClippedSubviews={Platform.OS === 'android'}
               updateCellsBatchingPeriod={40}
               windowSize={7}
               ListEmptyComponent={
-                <Text style={[text.body, { color: colors.textMuted, paddingTop: 40, textAlign: 'center' }]}>
-                  Nothing yet. Swaps, transfers, Versus pairs, and Pulse stakes show up here with full gas fees.
+                <Text style={[text.caption, { color: colors.textMuted, paddingTop: 44, textAlign: 'center' }]}>
+                  {filter === 'all'
+                    ? 'No activity yet. Swaps, transfers, and pairs will appear here.'
+                    : `No ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} activity yet.`}
                 </Text>
               }
               ListFooterComponent={
-                <View style={{ gap: 6, paddingTop: 16 }}>
+                <View style={{ gap: 6, paddingTop: 18 }}>
                   {query.data.chainMissing ? (
-                    <Text style={[text.caption, { color: colors.riskyFg, textAlign: 'center' }]}>
-                      Other wallet activity could not be read right now.
+                    <Text style={[text.micro, { color: colors.riskyFg, textAlign: 'center' }]}>
+                      External wallet activity could not be loaded right now.
                     </Text>
                   ) : null}
-                  <TextButton label="Shadow Swap: what your trades cost" onPress={() => router.push(ROUTES.shadow)} />
-                  {session ? (
-                    <TextButton
-                      label="See everything on Solscan"
-                      onPress={() => void Linking.openURL(`https://solscan.io/account/${session.user.wallet}`)}
-                    />
-                  ) : null}
+                  <TextButton label="View trade cost report" onPress={() => router.push(ROUTES.shadow)} />
                 </View>
               }
-              renderItem={({ item }) => {
-                const meta = KIND_META[item.kind] ?? KIND_META.other
-                const Icon = item.ok ? meta.Icon : CircleAlert
+              renderItem={({ index, item, section }) => {
+                const Icon = item.ok ? (KIND_ICON[item.kind] ?? Repeat) : CircleAlert
                 const incoming =
                   item.kind === 'received' || item.kind === 'sell' || item.kind === 'claim' || item.kind === 'faucet'
                 const timeStr = new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                const hasFee = typeof item.feeSol === 'number'
                 const isDevnet = item.cluster === 'devnet'
+                const isLast = index === section.data.length - 1
+                const secondaryText = item.subtitle
+                  ? item.subtitle
+                  : typeof item.feeSol === 'number'
+                    ? `Fee ${formatSolFee(item.feeSol)}`
+                    : KIND_LABEL[item.kind]
 
                 return (
                   <AppPressable
@@ -185,71 +292,45 @@ export function HistoryFeature() {
                     onPress={() => setSelected(item)}
                     style={{
                       alignItems: 'center',
-                      backgroundColor: colors.surface,
-                      borderColor: glass.edgeSubtle,
-                      borderRadius: 16,
-                      borderWidth: 1,
+                      borderBottomColor: colors.hairline,
+                      borderBottomWidth: isLast ? 0 : 1,
                       flexDirection: 'row',
                       gap: 12,
-                      marginBottom: 8,
-                      paddingHorizontal: 12,
-                      paddingVertical: 11,
+                      paddingVertical: 13,
                     }}
                   >
                     <View
                       style={{
                         alignItems: 'center',
-                        backgroundColor: item.ok ? meta.bg : colors.dangerBg,
-                        borderRadius: 14,
-                        height: 42,
+                        backgroundColor: !item.ok ? colors.dangerBg : colors.surface,
+                        borderColor: !item.ok ? 'rgba(248,98,116,0.28)' : colors.hairline,
+                        borderRadius: radius.pill,
+                        borderWidth: 1,
+                        height: 38,
                         justifyContent: 'center',
-                        width: 42,
+                        width: 38,
                       }}
                     >
-                      <Icon color={item.ok ? meta.fg : colors.dangerFg} size={19} />
+                      <Icon
+                        color={!item.ok ? colors.dangerFg : incoming ? colors.up : colors.textMuted}
+                        size={17}
+                        strokeWidth={1.9}
+                      />
                     </View>
 
-                    <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
                       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
                         <Text
                           numberOfLines={1}
-                          style={[text.bodyStrong, { color: colors.text, flexShrink: 1, fontSize: 14 }]}
+                          style={[text.bodyStrong, { color: colors.text, flexShrink: 1, fontSize: 14.5 }]}
                         >
                           {item.title}
                         </Text>
-                        {isDevnet ? (
-                          <View
-                            style={{
-                              backgroundColor: colors.accentTint,
-                              borderRadius: radius.pill,
-                              paddingHorizontal: 6,
-                              paddingVertical: 1.5,
-                            }}
-                          >
-                            <Text style={{ color: colors.accent, fontFamily: fonts.bold, fontSize: 9 }}>DEVNET</Text>
-                          </View>
-                        ) : null}
+                        {isDevnet ? <Text style={[text.micro, { color: colors.textFaint }]}>Devnet</Text> : null}
                       </View>
-
-                      {item.subtitle ? (
-                        <Text numberOfLines={1} style={[text.caption, { color: colors.textMuted, fontSize: 12 }]}>
-                          {item.subtitle}
-                        </Text>
-                      ) : null}
-
-                      <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                        <Text style={[text.micro, tabular, { color: colors.textFaint }]}>{timeStr}</Text>
-                        {hasFee ? (
-                          <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
-                            {`· Fee ${formatSolFee(item.feeSol as number)}`}
-                          </Text>
-                        ) : null}
-                        {item.signature ? (
-                          <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
-                            {`· ${shortAddress(item.signature, 4, 4)}`}
-                          </Text>
-                        ) : null}
-                      </View>
+                      <Text numberOfLines={1} style={[text.caption, { color: colors.textMuted }]}>
+                        {secondaryText}
+                      </Text>
                     </View>
 
                     <View style={{ alignItems: 'flex-end', gap: 2 }}>
@@ -258,7 +339,7 @@ export function HistoryFeature() {
                           style={[
                             text.bodyStrong,
                             tabular,
-                            { color: incoming ? colors.up : colors.text, fontSize: 14 },
+                            { color: incoming ? colors.up : colors.text, fontSize: 14.5 },
                           ]}
                         >
                           {incoming ? '+' : '−'}
@@ -269,34 +350,20 @@ export function HistoryFeature() {
                           {item.tokenAmount}
                         </Text>
                       ) : null}
-                      <Text style={[text.micro, { color: item.ok ? colors.textFaint : colors.dangerFg }]}>
-                        {item.ok ? 'Details' : 'Failed'}
+                      <Text style={[text.micro, tabular, { color: item.ok ? colors.textFaint : colors.dangerFg }]}>
+                        {item.ok ? timeStr : 'Failed'}
                       </Text>
                     </View>
                   </AppPressable>
                 )
               }}
               renderSectionHeader={({ section }) => (
-                <View style={{ backgroundColor: colors.bg, paddingBottom: 6, paddingTop: 12 }}>
-                  <View
-                    style={{
-                      alignSelf: 'flex-start',
-                      backgroundColor: colors.surface,
-                      borderColor: glass.edgeSubtle,
-                      borderRadius: radius.pill,
-                      borderWidth: 1,
-                      paddingHorizontal: 11,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    <Text style={[text.micro, { color: colors.textMuted, fontFamily: fonts.semibold }]}>
-                      {section.title}
-                    </Text>
-                  </View>
+                <View style={{ backgroundColor: colors.bg, paddingBottom: 4, paddingTop: 14 }}>
+                  <Text style={[text.micro, { color: colors.textMuted, fontWeight: '600' }]}>{section.title}</Text>
                 </View>
               )}
               renderScrollComponent={renderPulseRefreshScroll}
-              sections={sections(query.data.items)}
+              sections={grouped}
               showsVerticalScrollIndicator={false}
               stickySectionHeadersEnabled
             />
@@ -318,36 +385,34 @@ function HistoryDetailModal({
   money: (usd: number) => string
   onClose: () => void
 }) {
-  const meta = KIND_META[item.kind] ?? KIND_META.other
   const isDevnet = item.cluster === 'devnet'
   const feeText =
     typeof item.feeSol === 'number'
-      ? `${formatSolFee(item.feeSol)}${item.feeUsd !== null && item.feeUsd !== undefined && item.feeUsd > 0 ? ` (≈ ${money(item.feeUsd)})` : ''}`
-      : 'Standard Solana fee (~0.000005 SOL)'
+      ? `${formatSolFee(item.feeSol)}${item.feeUsd !== null && item.feeUsd !== undefined && item.feeUsd > 0 ? ` (~${money(item.feeUsd)})` : ''}`
+      : '~0.000005 SOL'
 
   return (
     <GlassModal
-      eyebrow={`${meta.label} · ${isDevnet ? 'Solana Devnet' : 'Solana Mainnet'}`}
       onClose={onClose}
       showClose
-      subtitle={item.subtitle ?? undefined}
+      subtitle={item.subtitle ?? KIND_LABEL[item.kind]}
       title={item.title}
-      tone={item.ok ? 'accent' : 'danger'}
+      tone={item.ok ? 'default' : 'danger'}
       visible
     >
       <View
         style={{
-          backgroundColor: colors.surface2,
-          borderColor: glass.edgeSubtle,
+          backgroundColor: 'rgba(255,255,255,0.035)',
+          borderColor: 'rgba(255,255,255,0.08)',
           borderRadius: 16,
           borderWidth: 1,
-          gap: 10,
-          padding: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 4,
         }}
       >
         <DetailRow
           label="Status"
-          value={item.ok ? 'Confirmed on-chain' : 'Reverted / Failed'}
+          value={item.ok ? 'Confirmed' : 'Failed'}
           valueColor={item.ok ? colors.up : colors.dangerFg}
           icon={
             item.ok ? <CheckCircle2 color={colors.up} size={14} /> : <CircleAlert color={colors.dangerFg} size={14} />
@@ -356,9 +421,10 @@ function HistoryDetailModal({
         <DetailRow label="Network" value={isDevnet ? 'Solana Devnet' : 'Solana Mainnet'} />
         {item.tokenAmount ? <DetailRow label="Amount" value={item.tokenAmount} /> : null}
         {item.usd !== null ? <DetailRow label="Value" value={money(Math.abs(item.usd))} /> : null}
-        <DetailRow label="Network fee" value={feeText} valueColor={colors.text} />
+        <DetailRow label="Network fee" value={feeText} />
         <DetailRow
           label="Time"
+          last={!item.signature}
           value={new Date(item.at).toLocaleString([], {
             day: 'numeric',
             hour: '2-digit',
@@ -366,12 +432,12 @@ function HistoryDetailModal({
             month: 'short',
           })}
         />
-        {item.signature ? <DetailRow label="Signature" value={shortAddress(item.signature, 8, 8)} /> : null}
+        {item.signature ? <DetailRow label="Signature" last value={shortAddress(item.signature, 8, 8)} /> : null}
       </View>
 
       {item.signature ? (
         <PrimaryButton
-          label={`View on Solscan (${isDevnet ? 'Devnet' : 'Mainnet'})`}
+          label="View on Solscan"
           onPress={() => void Linking.openURL(solscanTxUrl(item.signature as string, item.cluster))}
         />
       ) : (
@@ -384,20 +450,32 @@ function HistoryDetailModal({
 function DetailRow({
   icon,
   label,
+  last,
   value,
   valueColor = colors.text,
 }: {
   icon?: React.ReactNode
   label: string
+  last?: boolean
   value: string
   valueColor?: string
 }) {
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
+    <View
+      style={{
+        alignItems: 'center',
+        borderBottomColor: colors.hairline,
+        borderBottomWidth: last ? 0 : 1,
+        flexDirection: 'row',
+        gap: 10,
+        justifyContent: 'space-between',
+        minHeight: 40,
+      }}
+    >
       <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
       <View style={{ alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: 5 }}>
         {icon}
-        <Text numberOfLines={1} style={[text.bodyStrong, tabular, { color: valueColor, fontSize: 13 }]}>
+        <Text numberOfLines={1} style={[text.bodyStrong, tabular, { color: valueColor, fontSize: 13.5 }]}>
           {value}
         </Text>
       </View>

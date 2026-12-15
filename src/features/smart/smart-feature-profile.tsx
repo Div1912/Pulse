@@ -92,7 +92,7 @@ export function SmartFeatureProfile({ address }: { address: string }) {
             style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}
           >
             <Stat
-              label="All-time profit"
+              label="All time profit"
               value={
                 data.pnl
                   ? `${data.pnl.totalUsd >= 0 ? '+' : '−'}${formatCompactUsd(Math.abs(data.pnl.totalUsd))}`
@@ -124,7 +124,7 @@ export function SmartFeatureProfile({ address }: { address: string }) {
               ? '30-day figures: realized profit from this wallet’s own trades (CoinGecko wallet trades). '
               : ''}
             {data.pnl
-              ? 'All-time profit on Solana (realized + unrealized) from CoinGecko wallet PnL.'
+              ? 'All time profit on Solana (realized + unrealized) from CoinGecko wallet PnL.'
               : data.rank === null
                 ? 'CoinGecko has no profit figure for this wallet yet.'
                 : 'Profit is realized profit on today’s trending tokens, from CoinGecko beta data.'}

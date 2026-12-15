@@ -122,7 +122,6 @@ export default function TabsLayout() {
             <Tabs.Screen name="trade" />
             <Tabs.Screen name="versus" />
             <Tabs.Screen name="portfolio" />
-            <Tabs.Screen name="alerts" options={{ href: null }} />
             <Tabs.Screen name="smart-money" options={{ href: null }} />
           </Tabs>
         </BlurTargetView>

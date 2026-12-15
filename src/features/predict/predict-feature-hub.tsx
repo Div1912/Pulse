@@ -13,9 +13,8 @@ import { PredictFeaturePulse } from '@/features/predict/predict-feature-pulse'
 import type { PredictCall } from '@/shared/api/types'
 import { formatUsd } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
-import { colors, radius, tabular, text } from '@/shared/tokens'
+import { colors, tabular, text } from '@/shared/tokens'
 import { BackButton } from '@/shared/ui/back-button'
-import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { Screen } from '@/shared/ui/screen'
@@ -26,17 +25,16 @@ const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 const MIN_LIQUIDITY = 100_000
 
 type Tab = 'global' | 'pulse' | 'quick'
-const TABS: readonly Choice<Tab>[] = [
-  { id: 'global', label: 'Events', value: 'global' },
-  { id: 'pulse', label: 'Pulse', value: 'pulse' },
-  { id: 'quick', label: 'Quick Calls', value: 'quick' },
+const TABS: readonly { id: Tab; label: string }[] = [
+  { id: 'global', label: 'Events' },
+  { id: 'pulse', label: 'Pulse' },
+  { id: 'quick', label: 'Quick' },
 ]
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 /**
- * T2 Predict hub. Events: real-world YES/NO markets with live odds. Quick Calls: your streak and points, tokens to
- * call, and how your last calls went (points only).
+ * Predict hub: real-world YES/NO markets, Pulse on-chain pools, and quick candle calls.
  */
 export function PredictFeatureHub() {
   const router = useRouter()
@@ -57,12 +55,46 @@ export function PredictFeatureHub() {
 
   return (
     <Screen>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, marginLeft: -12, minHeight: 56 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, marginLeft: -12, minHeight: 50 }}>
         <BackButton onPress={back} />
-        <Text style={[text.headline, { color: colors.text }]}>Predict</Text>
+        <Text style={[text.title, { color: colors.text }]}>Predict</Text>
       </View>
-      <View style={{ marginBottom: 12 }}>
-        <ChoiceChips choices={TABS} onChange={setTab} value={tab} />
+
+      {/* Clean obsidian segmented control */}
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.hairline,
+          borderRadius: 14,
+          borderWidth: 1,
+          flexDirection: 'row',
+          marginBottom: 14,
+          padding: 3,
+        }}
+      >
+        {TABS.map((item) => {
+          const active = tab === item.id
+          return (
+            <AppPressable
+              key={item.id}
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => setTab(item.id)}
+              style={{
+                alignItems: 'center',
+                backgroundColor: active ? 'rgba(255,255,255,0.11)' : 'transparent',
+                borderRadius: 11,
+                justifyContent: 'center',
+                minHeight: 36,
+              }}
+              wrapperStyle={{ flex: 1 }}
+            >
+              <Text style={[text.label, { color: active ? colors.text : colors.textMuted, fontWeight: '600' }]}>
+                {item.label}
+              </Text>
+            </AppPressable>
+          )
+        })}
       </View>
 
       {tab === 'pulse' ? (
@@ -70,90 +102,142 @@ export function PredictFeatureHub() {
       ) : tab === 'global' ? (
         <PredictFeatureGlobal onOpen={(id) => router.push(ROUTES.predictEvent(id))} />
       ) : (
-        <ScrollView contentContainerStyle={{ gap: 24, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ gap: 20, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
           <AppPressable
             accessibilityLabel="Open weekly leaderboard"
             onPress={() => router.push(ROUTES.predictLeaderboard)}
-            style={{ backgroundColor: colors.surface, borderRadius: radius.card, flexDirection: 'row', padding: 16 }}
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderRadius: 18,
+              borderWidth: 1,
+              gap: 12,
+              padding: 16,
+            }}
           >
-            <Stat label="Streak" value={stats ? String(stats.streak) : '—'} />
-            <Stat label="Points this week" value={stats ? String(stats.weekPoints) : '—'} />
-            {stats?.isSeeker ? (
-              <Stat
-                label="Weekly rank (Seeker)"
-                value={stats.seekerRank === null ? '—' : `#${stats.seekerRank}`}
-                note={stats.seekerRank !== null ? `of ${stats.seekerPlayers}` : null}
-              />
-            ) : (
-              <Stat
-                label="Weekly rank"
-                value={stats ? (stats.weekRank === null ? '—' : `#${stats.weekRank}`) : '—'}
-                note={stats && stats.weekRank !== null ? `of ${stats.weekPlayers}` : null}
-              />
-            )}
+            <View style={{ flexDirection: 'row' }}>
+              <Stat label="Streak" value={stats ? String(stats.streak) : '—'} />
+              <Stat label="Points" value={stats ? String(stats.weekPoints) : '—'} />
+              {stats?.isSeeker ? (
+                <Stat
+                  label="Seeker rank"
+                  value={stats.seekerRank === null ? '—' : `#${stats.seekerRank}`}
+                  note={stats.seekerRank !== null ? `/${stats.seekerPlayers}` : null}
+                />
+              ) : (
+                <Stat
+                  label="Rank"
+                  value={stats ? (stats.weekRank === null ? '—' : `#${stats.weekRank}`) : '—'}
+                  note={stats && stats.weekRank !== null ? `/${stats.weekPlayers}` : null}
+                />
+              )}
+            </View>
+            <View
+              style={{
+                alignItems: 'center',
+                borderTopColor: colors.hairline,
+                borderTopWidth: 1,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingTop: 10,
+              }}
+            >
+              <Text style={[text.caption, { color: colors.textMuted }]}>Weekly leaderboard</Text>
+              <ChevronRight color={colors.textFaint} size={16} />
+            </View>
           </AppPressable>
-          <Text style={[text.caption, { color: colors.accent, marginTop: -16 }]}>See the weekly top 50</Text>
+
           {!wallet ? (
             <Text style={[text.caption, { color: colors.textMuted }]}>
-              Connect your wallet to make calls and keep a streak.
+              Sign in to call candles and track your streak.
             </Text>
           ) : null}
 
           {held.length > 0 ? (
             <Section title="Your tokens">
-              {held.map((h) => (
-                <TokenRow
-                  imageUrl={null}
-                  key={h.mint}
-                  onPress={() => open(h.mint, h.symbol)}
-                  subtitle={`You hold ${formatUsd(h.valueUsd)}`}
-                  symbol={h.symbol}
-                />
-              ))}
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  paddingHorizontal: 14,
+                }}
+              >
+                {held.map((h, i) => (
+                  <TokenRow
+                    imageUrl={null}
+                    key={h.mint}
+                    last={i === held.length - 1}
+                    onPress={() => open(h.mint, h.symbol)}
+                    subtitle={`Hold ${formatUsd(h.valueUsd)}`}
+                    symbol={h.symbol}
+                  />
+                ))}
+              </View>
             </Section>
           ) : null}
 
-          <Section title="Hot to call">
+          <Section title="Trending">
             {feed.isPending ? (
-              <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+              <View style={{ alignItems: 'center', paddingVertical: 16 }}>
                 <PulseLoader color={colors.accent} />
               </View>
             ) : hot.length === 0 ? (
               <Text style={[text.body, { color: colors.textMuted }]}>
-                {feed.isError ? "Couldn't load tokens right now." : 'No trending token has enough liquidity right now.'}
+                {feed.isError ? "Couldn't load tokens right now." : 'No trending tokens available right now.'}
               </Text>
             ) : (
-              hot.map((c) => (
-                <TokenRow
-                  imageUrl={c.imageUrl}
-                  key={c.mint}
-                  onPress={() => open(c.mint, c.symbol)}
-                  subtitle={c.context}
-                  symbol={c.symbol}
-                />
-              ))
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  paddingHorizontal: 14,
+                }}
+              >
+                {hot.map((c, i) => (
+                  <TokenRow
+                    imageUrl={c.imageUrl}
+                    key={c.mint}
+                    last={i === hot.length - 1}
+                    onPress={() => open(c.mint, c.symbol)}
+                    subtitle={c.context}
+                    symbol={c.symbol}
+                  />
+                ))}
+              </View>
             )}
           </Section>
 
           <Section title="Recent calls">
             {!wallet ? (
-              <Text style={[text.body, { color: colors.textMuted }]}>Your results will show up here.</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Your recent calls will appear here.</Text>
             ) : me.isPending ? (
               <View style={{ alignItems: 'center', paddingVertical: 12 }}>
                 <PulseLoader color={colors.accent} />
               </View>
             ) : (stats?.recent.length ?? 0) === 0 ? (
-              <Text style={[text.body, { color: colors.textMuted }]}>
-                No calls yet. Pick a token above and call the next candle.
+              <Text style={[text.caption, { color: colors.textMuted }]}>
+                No calls yet. Pick a token above to call the next candle.
               </Text>
             ) : (
-              stats?.recent.map((call) => <ResultRow call={call} key={call.id} />)
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  paddingHorizontal: 14,
+                }}
+              >
+                {stats?.recent.map((call, i) => (
+                  <ResultRow call={call} key={call.id} last={i === (stats?.recent.length ?? 1) - 1} />
+                ))}
+              </View>
             )}
           </Section>
-
-          <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-            Points only · nothing to buy · can&apos;t be cashed out · Data by CoinGecko
-          </Text>
         </ScrollView>
       )}
     </Screen>
@@ -163,8 +247,11 @@ export function PredictFeatureHub() {
 function Stat({ label, note, value }: { label: string; note?: string | null; value: string }) {
   return (
     <View style={{ flex: 1, gap: 2 }}>
-      <Text style={[text.titleXl, tabular, { color: colors.text }]}>{value}</Text>
-      <Text style={[text.caption, { color: colors.textMuted }]}>{note ? `${label} · ${note}` : label}</Text>
+      <Text style={[text.title, tabular, { color: colors.text, fontSize: 24, lineHeight: 28 }]}>
+        {value}
+        {note ? <Text style={[text.caption, { color: colors.textFaint }]}>{note}</Text> : null}
+      </Text>
+      <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
     </View>
   )
 }
@@ -172,7 +259,7 @@ function Stat({ label, note, value }: { label: string; note?: string | null; val
 function Section({ children, title }: { children: React.ReactNode; title: string }) {
   return (
     <View style={{ gap: 8 }}>
-      <Text style={[text.headline, { color: colors.text }]}>{title}</Text>
+      <Text style={[text.label, { color: colors.textMuted, paddingHorizontal: 2 }]}>{title}</Text>
       {children}
     </View>
   )
@@ -180,11 +267,13 @@ function Section({ children, title }: { children: React.ReactNode; title: string
 
 function TokenRow({
   imageUrl,
+  last,
   onPress,
   subtitle,
   symbol,
 }: {
   imageUrl: string | null
+  last?: boolean
   onPress: () => void
   subtitle: string
   symbol: string
@@ -196,14 +285,14 @@ function TokenRow({
       style={{
         alignItems: 'center',
         borderBottomColor: colors.hairline,
-        borderBottomWidth: 1,
+        borderBottomWidth: last ? 0 : 1,
         flexDirection: 'row',
-        gap: 14,
-        minHeight: 64,
+        gap: 12,
+        minHeight: 60,
         paddingVertical: 10,
       }}
     >
-      <TokenAvatar imageUrl={imageUrl} symbol={symbol} />
+      <TokenAvatar imageUrl={imageUrl} size={36} symbol={symbol} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={1} style={[text.bodyStrong, { color: colors.text }]}>
           {symbol}
@@ -212,43 +301,43 @@ function TokenRow({
           {subtitle}
         </Text>
       </View>
-      <ChevronRight color={colors.textFaint} size={20} />
+      <ChevronRight color={colors.textFaint} size={18} />
     </AppPressable>
   )
 }
 
 const RESULT = {
   lost: { color: colors.down, label: 'Wrong' },
-  pending: { color: colors.textMuted, label: 'Waiting' },
+  pending: { color: colors.textMuted, label: 'Open' },
   void: { color: colors.textMuted, label: 'Refunded' },
   won: { color: colors.up, label: 'Right' },
 } as const
 
-function ResultRow({ call }: { call: PredictCall }) {
+function ResultRow({ call, last }: { call: PredictCall; last?: boolean }) {
   const result = RESULT[call.outcome]
   return (
     <View
       style={{
         alignItems: 'center',
         borderBottomColor: colors.hairline,
-        borderBottomWidth: 1,
+        borderBottomWidth: last ? 0 : 1,
         flexDirection: 'row',
         gap: 12,
-        minHeight: 56,
-        paddingVertical: 8,
+        minHeight: 54,
+        paddingVertical: 10,
       }}
     >
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[text.bodyStrong, { color: colors.text }]}>
-          {call.symbol} · {call.direction === 'up' ? 'UP' : 'DOWN'} · {call.tf} min
+        <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+          {`${call.symbol} · ${call.direction === 'up' ? 'UP' : 'DOWN'} · ${call.tf}m`}
         </Text>
         <Text style={[text.caption, { color: colors.textMuted }]}>
-          {hhmm(call.candleOpen)} candle{call.note ? ` · ${call.note}` : ''}
+          {`${hhmm(call.candleOpen)} candle${call.note ? ` · ${call.note}` : ''}`}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <Text style={[text.bodyStrong, { color: result.color }]}>{result.label}</Text>
-        {call.points > 0 ? <Text style={[text.caption, tabular, { color: colors.up }]}>+{call.points}</Text> : null}
+        <Text style={[text.bodyStrong, { color: result.color, fontSize: 13.5 }]}>{result.label}</Text>
+        {call.points > 0 ? <Text style={[text.micro, tabular, { color: colors.up }]}>{`+${call.points}`}</Text> : null}
       </View>
     </View>
   )

@@ -103,7 +103,15 @@ export function PredictFeatureEvent({ id }: { id: string }) {
         {single ? (
           <SingleMarket market={single} onPick={pick} />
         ) : (
-          <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, paddingHorizontal: 16 }}>
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderRadius: 18,
+              borderWidth: 1,
+              paddingHorizontal: 16,
+            }}
+          >
             {markets.map((m, i) => (
               <OutcomeRow key={m.id} last={i === markets.length - 1} market={m} onPick={pick} />
             ))}
@@ -169,13 +177,28 @@ function Result({ market }: { market: GlobalMarket }) {
 function SingleMarket({ market, onPick }: { market: GlobalMarket; onPick: (m: GlobalMarket, side: Side) => void }) {
   const share = yesShare(market)
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 14, padding: 16 }}>
+    <View
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: colors.hairline,
+        borderRadius: 18,
+        borderWidth: 1,
+        gap: 14,
+        padding: 16,
+      }}
+    >
       <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
         <Text style={[text.titleXl, tabular, { color: colors.text }]}>{pct(market)}</Text>
         <Text style={[text.caption, { color: colors.textMuted }]}>chance of YES</Text>
       </View>
       <View
-        style={{ backgroundColor: colors.down, borderRadius: 4, flexDirection: 'row', height: 6, overflow: 'hidden' }}
+        style={{
+          backgroundColor: 'rgba(248,98,116,0.35)',
+          borderRadius: 4,
+          flexDirection: 'row',
+          height: 5,
+          overflow: 'hidden',
+        }}
       >
         <View style={{ backgroundColor: colors.up, flex: share ?? 0 }} />
         <View style={{ flex: share === null ? 1 : 1 - share }} />

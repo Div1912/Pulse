@@ -103,25 +103,20 @@ export function TokenFeatureDetail({ mint }: { mint: string }) {
           <TokenSmart mint={token.data.mint} />
           <TokenBuy token={token.data} />
           <GlassSurface
-            radius={20}
+            radius={18}
             style={{
-              padding: 16,
+              padding: 15,
             }}
           >
             <AppPressable
               accessibilityLabel="Predict the next candle"
               onPress={() => router.push(ROUTES.predict(token.data.mint, token.data.symbol))}
-              style={{ gap: 3 }}
+              style={{ gap: 2 }}
             >
-              <Text style={[text.bodyStrong, { color: colors.text }]}>Predict the next candle</Text>
-              <Text style={[text.caption, { color: colors.textMuted }]}>Free · Points only, nothing to buy.</Text>
+              <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14.5 }]}>Predict next candle</Text>
+              <Text style={[text.caption, { color: colors.textMuted }]}>Call 1m, 5m, or 10m direction</Text>
             </AppPressable>
           </GlassSurface>
-
-          <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-            Data by CoinGecko ·{' '}
-            {new Date(token.data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </Text>
         </ScrollView>
       )}
     </Screen>

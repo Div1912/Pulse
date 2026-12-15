@@ -8,15 +8,13 @@ import type { GlobalMarket, PracticePredictionView } from '@/shared/api/types'
 import { formatUsd } from '@/shared/format'
 import { colors, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, SecondaryButton } from '@/shared/ui/button'
-import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
-import { glass } from '@/shared/ui/glass'
 import { GlassModal } from '@/shared/ui/glass-modal'
-import { GroupCard } from '@/shared/ui/group-card'
+import { AppPressable } from '@/shared/ui/pressable'
 
 const MIN = 5
-const AMOUNTS: readonly Choice<number>[] = [5, 10, 25, 50].map((n) => ({ id: String(n), label: `$${n}`, value: n }))
+const AMOUNTS = [5, 10, 25, 50] as const
 
-/** Buy YES / NO sheet (mount it with a key per market and side so it starts fresh) (practice money): amount → contracts, payout if right, profit. The server fills at its live price. */
+/** Buy YES / NO sheet (practice balance). */
 export function TradeSheet({
   cashUsd,
   eventId,
@@ -52,7 +50,7 @@ export function TradeSheet({
       await onBuy({ amountUsd: amount, eventId, marketId: market.id, side })
       onClose()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not place the practice order. Try again.')
+      setError(e instanceof ApiError ? e.message : 'Could not place order. Try again.')
     } finally {
       setBusy(false)
     }
@@ -60,46 +58,78 @@ export function TradeSheet({
 
   return (
     <GlassModal
-      eyebrow="Practice · No real money"
       onClose={onClose}
       showClose
       subtitle={market.title}
       title={`Buy ${side === 'yes' ? 'YES' : 'NO'} · ${cents(price)}`}
-      tone="accent"
       visible={side !== null}
     >
       <View style={{ gap: 14 }}>
-        <ChoiceChips
-          choices={AMOUNTS}
-          onChange={(v) => {
-            setCustom('')
-            setPreset(v)
-          }}
-          value={typed === null ? preset : -1}
-        />
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {AMOUNTS.map((n) => {
+            const active = typed === null && preset === n
+            return (
+              <AppPressable
+                key={n}
+                accessibilityLabel={`$${n}`}
+                onPress={() => {
+                  setCustom('')
+                  setPreset(n)
+                }}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.03)',
+                  borderColor: active ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  paddingVertical: 10,
+                }}
+                wrapperStyle={{ flex: 1 }}
+              >
+                <Text
+                  style={[text.bodyStrong, tabular, { color: active ? colors.text : colors.textMuted, fontSize: 13.5 }]}
+                >
+                  {`$${n}`}
+                </Text>
+              </AppPressable>
+            )
+          })}
+        </View>
+
         <TextInput
           accessibilityLabel="Custom amount in dollars"
           keyboardType="decimal-pad"
           onChangeText={(v) => setCustom(v.replace(',', '.').replace(/[^0-9.]/g, ''))}
-          placeholder={`Or type an amount ($${MIN} or more)`}
+          placeholder={`Custom amount ($${MIN}+)`}
           placeholderTextColor={colors.textFaint}
           style={[
             text.body,
+            tabular,
             {
-              backgroundColor: '#15171C',
-              borderColor: glass.edgeSubtle,
-              borderRadius: radius.button,
+              backgroundColor: 'rgba(255,255,255,0.035)',
+              borderColor: 'rgba(255,255,255,0.1)',
+              borderRadius: 14,
               borderWidth: 1,
               color: colors.text,
-              height: 48,
+              height: 46,
               paddingHorizontal: 14,
             },
           ]}
           value={custom}
         />
-        <GroupCard style={{ borderRadius: radius.card, gap: 8, padding: 14 }}>
+
+        <View
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.035)',
+            borderColor: 'rgba(255,255,255,0.08)',
+            borderRadius: 16,
+            borderWidth: 1,
+            gap: 8,
+            padding: 14,
+          }}
+        >
           <Row label="Contracts" value={contracts === null ? '—' : contracts.toFixed(2)} />
-          <Row label="Pays if right" value={contracts === null ? '—' : formatUsd(contracts)} />
+          <Row label="Payout if right" value={contracts === null ? '—' : formatUsd(contracts)} />
           <Row
             color={colors.up}
             label="Profit if right"
@@ -107,18 +137,17 @@ export function TradeSheet({
               profit === null || amount <= 0 ? '—' : `+${formatUsd(profit)} (${Math.round((profit / amount) * 100)}%)`
             }
           />
-          {cashUsd !== null ? <Row label="Practice cash" value={formatUsd(cashUsd)} /> : null}
-        </GroupCard>
-        {error ? <Text style={[text.body, { color: colors.dangerFg }]}>{error}</Text> : null}
+          {cashUsd !== null ? <Row label="Practice balance" value={formatUsd(cashUsd)} /> : null}
+        </View>
+
+        {error ? <Text style={[text.caption, { color: colors.dangerFg }]}>{error}</Text> : null}
+
         <PrimaryButton
           disabled={!amountOk || price === null}
-          label={`Buy ${side === 'yes' ? 'YES' : 'NO'} for ${formatUsd(Number.isFinite(amount) ? amount : 0)}`}
+          label={`Buy ${side === 'yes' ? 'YES' : 'NO'} · ${formatUsd(Number.isFinite(amount) ? amount : 0)}`}
           loading={busy}
           onPress={() => void buy()}
         />
-        <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-          Fills at the live price when you tap. Fees on the real market are not included in practice.
-        </Text>
       </View>
     </GlassModal>
   )
@@ -128,12 +157,12 @@ function Row({ color, label, value }: { color?: string; label: string; value: st
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
       <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
-      <Text style={[text.label, tabular, { color: color ?? colors.text }]}>{value}</Text>
+      <Text style={[text.bodyStrong, tabular, { color: color ?? colors.text, fontSize: 13.5 }]}>{value}</Text>
     </View>
   )
 }
 
-/** One practice position with its live value and a Cash out button. */
+/** One practice position with live value and Cash out action. */
 export function PositionRow({
   busy,
   onCashOut,
@@ -148,25 +177,39 @@ export function PositionRow({
   const pnl = position.pnlUsd
   const canSell = position.status === 'open' && position.markPrice !== null
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, gap: 10, padding: 14 }}>
+    <View
+      style={{
+        backgroundColor: colors.surface,
+        borderColor: colors.hairline,
+        borderRadius: 16,
+        borderWidth: 1,
+        gap: 10,
+        padding: 14,
+      }}
+    >
       <View style={{ gap: 2 }}>
-        <Text
-          numberOfLines={1}
-          onPress={onPress}
-          style={[text.bodyStrong, { color: colors.text }]}
-        >{`${position.side === 'yes' ? 'YES' : 'NO'} · ${position.marketTitle}`}</Text>
+        <Text numberOfLines={1} onPress={onPress} style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+          <Text style={{ color: position.side === 'yes' ? colors.up : colors.down }}>
+            {position.side === 'yes' ? 'YES' : 'NO'}
+          </Text>
+          {` · ${position.marketTitle}`}
+        </Text>
         <Text numberOfLines={1} style={[text.caption, { color: colors.textMuted }]}>
           {position.eventTitle}
         </Text>
       </View>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <View style={{ gap: 2 }}>
-          <Text style={[text.label, tabular, { color: colors.text }]}>
+          <Text style={[text.bodyStrong, tabular, { color: colors.text, fontSize: 14 }]}>
             {position.valueUsd === null ? '—' : formatUsd(position.valueUsd)}
-            {pnl === null ? '' : `  ${pnl >= 0 ? '+' : '−'}${formatUsd(Math.abs(pnl))}`}
+            {pnl === null ? null : (
+              <Text style={{ color: pnl >= 0 ? colors.up : colors.down }}>
+                {`  ${pnl >= 0 ? '+' : '−'}${formatUsd(Math.abs(pnl))}`}
+              </Text>
+            )}
           </Text>
-          <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-            {`Paid ${formatUsd(position.costUsd)} · pays ${formatUsd(position.maxPayoutUsd)} if right`}
+          <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+            {`Cost ${formatUsd(position.costUsd)} · max ${formatUsd(position.maxPayoutUsd)}`}
           </Text>
         </View>
         {onCashOut && canSell ? (
@@ -174,10 +217,10 @@ export function PositionRow({
             disabled={busy}
             label="Cash out"
             onPress={onCashOut}
-            style={{ height: 40, paddingHorizontal: 14 }}
+            style={{ borderRadius: radius.pill, height: 36, paddingHorizontal: 14 }}
           />
         ) : position.status !== 'open' ? (
-          <Text style={[text.caption, { color: colors.textMuted }]}>Waiting for result</Text>
+          <Text style={[text.micro, { color: colors.textMuted }]}>Settling</Text>
         ) : null}
       </View>
     </View>

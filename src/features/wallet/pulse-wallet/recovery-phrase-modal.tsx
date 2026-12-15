@@ -209,7 +209,7 @@ export function RecoveryPhraseModal({ address, onClose, visible }: RecoveryPhras
             )}
 
             <Text style={[text.micro, { color: colors.textFaint, textAlign: 'center' }]}>
-              Standard Solana path (m/44&apos;/501&apos;/0&apos;/0&apos;) — restores in Pulse, Phantom, Solflare &
+              Standard Solana path (m/44&apos;/501&apos;/0&apos;/0&apos;). Restores in Pulse, Phantom, Solflare &amp;
               Jupiter.
             </Text>
           </ScrollView>

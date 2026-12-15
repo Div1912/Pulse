@@ -11,7 +11,7 @@ import { ApiError } from '@/shared/api/client'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
-import { AppHeader } from '@/shared/ui/app-header'
+import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
 import { glass, GlassSurface } from '@/shared/ui/glass'
@@ -42,8 +42,10 @@ export function AlertsFeatureHome() {
     })
   }
 
+  const back = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.discover))
+
   return (
-    <Screen tabbed>
+    <Screen>
       <AnimatedHeaderBg
         accentColor="#F86274"
         aspectRatio={1.58}
@@ -55,48 +57,38 @@ export function AlertsFeatureHome() {
         source={ALERTS_HEADER_IMG}
         topScrimOpacity={0.52}
       />
-      <AppHeader connected={signedIn} />
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 }}>
-        <View style={{ gap: 2 }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-            <View style={{ backgroundColor: colors.dangerFg, borderRadius: 3, height: 6, width: 6 }} />
-            <Text
+      <View
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          marginLeft: -12,
+          minHeight: 50,
+        }}
+      >
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+          <BackButton onPress={back} />
+          <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Alerts</Text>
+          {data?.enabled && data.unread > 0 ? (
+            <View
               style={{
-                color: colors.dangerFg,
-                fontFamily: fonts.bold,
-                fontSize: 10,
-                letterSpacing: 1.4,
-                textTransform: 'uppercase',
+                backgroundColor: colors.accentTint,
+                borderColor: 'rgba(97,238,129,0.34)',
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
               }}
             >
-              ON-CHAIN RADAR · LIVE
-            </Text>
-          </View>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-            <Text style={[text.title, { color: colors.text, fontSize: 22, lineHeight: 28 }]}>Alerts</Text>
-            {data?.enabled && data.unread > 0 ? (
-              <View
-                style={{
-                  backgroundColor: colors.accentTint,
-                  borderColor: 'rgba(97,238,129,0.34)',
-                  borderRadius: radius.pill,
-                  borderWidth: 1,
-                  paddingHorizontal: 9,
-                  paddingVertical: 2,
-                }}
-              >
-                <Text style={[text.micro, tabular, { color: colors.accent, fontFamily: fonts.bold }]}>
-                  {data.unread} new
-                </Text>
-              </View>
-            ) : null}
-          </View>
+              <Text style={[text.micro, tabular, { color: colors.accent, fontFamily: fonts.bold }]}>
+                {data.unread} new
+              </Text>
+            </View>
+          ) : null}
         </View>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <TextButton label="Trade Watch" onPress={() => router.push(ROUTES.watch)} />
-          {data?.enabled && data.unread > 0 ? (
-            <TextButton label="Mark all read" onPress={() => readAll.mutate()} />
-          ) : null}
+          <TextButton label="Watch" onPress={() => router.push(ROUTES.watch)} />
+          {data?.enabled && data.unread > 0 ? <TextButton label="Mark read" onPress={() => readAll.mutate()} /> : null}
         </View>
       </View>
 
@@ -117,7 +109,7 @@ export function AlertsFeatureHome() {
             >
               <BellRing color={colors.accent} size={24} />
             </View>
-            <Text style={[text.headline, { color: colors.text, textAlign: 'center' }]}>Real-time on-chain radar</Text>
+            <Text style={[text.headline, { color: colors.text, textAlign: 'center' }]}>Live market alerts</Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
               Get notified when a coin you hold drops sharply, pool liquidity is pulled, or a smart wallet you follow
               enters.
@@ -179,7 +171,7 @@ export function AlertsFeatureHome() {
                     All clear this week
                   </Text>
                   <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-                    We monitor your holdings every minute and surface unusual drops, liquidity pulls, or smart-wallet
+                    We monitor your holdings every minute and surface unusual drops, liquidity pulls, or smart wallet
                     buys here.
                   </Text>
                 </GlassSurface>

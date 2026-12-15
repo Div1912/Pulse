@@ -93,7 +93,7 @@ export function useLensExecute() {
     }
     const sizing = isLimit ? ev.limitSizing : ev.marketSizing
     if (!ev.asset.perpSymbol || !sizing?.ok || !sizing.marginUsd || !sizing.safeLeverage) {
-      Alert.alert('Cannot build order', sizing?.reason ?? 'Check margin and stop-loss levels.')
+      Alert.alert('Cannot build order', sizing?.reason ?? 'Check margin and stop loss levels.')
       return
     }
     const limitPrice = isLimit ? ev.math.entryRef : null

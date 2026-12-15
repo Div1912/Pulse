@@ -193,7 +193,7 @@ export function AccountFeatureSheet() {
             </View>
             <Note>
               Your 12-word recovery phrase is stored only in this phone’s Android Keystore. Back it up offline so you
-              can recover your wallet on any device — or in Phantom, Solflare, and Jupiter.
+              can recover your wallet on any device, or in Phantom, Solflare, and Jupiter.
             </Note>
             <PrimaryButton label="Show recovery phrase" onPress={() => setPhraseOpen(true)} />
             <TextButton
@@ -305,7 +305,7 @@ export function AccountFeatureSheet() {
                     onSuccess: (res) => {
                       if (res.sent) {
                         setDialog({
-                          body: 'Check your Android notification shade — Firebase delivered the test alert.',
+                          body: 'Check your Android notification shade. Firebase delivered the test alert.',
                           confirmLabel: 'OK',
                           eyebrow: 'Alerts',
                           Icon: ShieldAlert,

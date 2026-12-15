@@ -262,7 +262,7 @@ export function PerpTradeFeature() {
     if (!before || !after) return null
     const sizeMoved = Math.abs(after.notionalUsd - before.notionalUsd) / before.notionalUsd > 0.01
     if (!sizeMoved && after.stopLoss === before.stopLoss) return null
-    return `Prices moved since the preview, so Pulse recalculated: position ${money(before.notionalUsd)} → ${money(after.notionalUsd)}, stop-loss ${formatPerpPrice(after.stopLoss)}.`
+    return `Prices moved since the preview, so Pulse recalculated: position ${money(before.notionalUsd)} → ${money(after.notionalUsd)}, stop loss ${formatPerpPrice(after.stopLoss)}.`
   }
 
   async function review() {
@@ -324,7 +324,8 @@ export function PerpTradeFeature() {
       const result = await submitPerp(session.token, { requestId: quote.requestId, signedTransaction: signed })
       if (result.status === 'success') {
         notifyLocalTransaction({
-          body: `${quote.side === 'long' ? 'Long' : 'Short'} ${quote.symbol} ${quote.leverage}x with $${quote.marginUsd.toFixed(2)} margin`,
+          actionLabel: 'View position',
+          body: `${quote.side === 'long' ? 'Long' : 'Short'} ${quote.symbol} ${quote.leverage}x position opened with $${quote.marginUsd.toFixed(2)} margin on Phoenix.`,
           id: result.signature,
           mint: 'PERPS',
           screen: 'perps',
@@ -451,8 +452,8 @@ export function PerpTradeFeature() {
             />
             {q.worstPrice !== null ? <Row label="Worst fill price" value={formatPerpPrice(q.worstPrice)} /> : null}
             <Row label="Liquidation price" tone={colors.dangerFg} value={formatPerpPrice(q.liquidationPrice)} />
-            <Row label="Take-profit" value={formatPerpPrice(q.takeProfit)} />
-            <Row label="Stop-loss" value={formatPerpPrice(q.stopLoss)} />
+            <Row label="Take profit" value={formatPerpPrice(q.takeProfit)} />
+            <Row label="Stop loss" value={formatPerpPrice(q.stopLoss)} />
             <Row
               label={q.execution === 'limit' ? 'Phoenix fee (maker)' : 'Phoenix fee (taker)'}
               value={money(q.feeUsd)}
@@ -622,9 +623,9 @@ export function PerpTradeFeature() {
             <GroupCard style={{ gap: 10 }}>
               <Text
                 style={[text.label, { color: colors.textMuted }]}
-              >{`Stop-loss${stopRequired ? ' · required in Protect' : ''}`}</Text>
+              >{`Stop loss${stopRequired ? ' · required in Protect' : ''}`}</Text>
               <ChoiceChips choices={stopChoices} onChange={changeStop} value={stopPct} />
-              <Text style={[text.label, { color: colors.textMuted }]}>Take-profit</Text>
+              <Text style={[text.label, { color: colors.textMuted }]}>Take profit</Text>
               <ChoiceChips choices={takeChoices} onChange={changeTake} value={takePct} />
               <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
                 {`Stop at ${formatPerpPrice(stopLoss)} · take profit at ${formatPerpPrice(takeProfit)}`}

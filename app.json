@@ -57,8 +57,8 @@
           "widgets": [
             {
               "name": "PulseToday",
-              "label": "Pulse · today",
-              "description": "Today's profit, biggest mover, streak and alerts",
+              "label": "Pulse",
+              "description": "Portfolio, Versus pairs, Market Matrix, and Risk Calculator",
               "minWidth": "250dp",
               "minHeight": "170dp",
               "targetCellWidth": 4,

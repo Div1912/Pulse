@@ -169,7 +169,7 @@ export function LensEditModal({
             />
           </View>
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[text.micro, { color: colors.textMuted }]}>Stop-loss</Text>
+            <Text style={[text.micro, { color: colors.textMuted }]}>Stop loss</Text>
             <TextInput
               keyboardType="decimal-pad"
               onChangeText={setSlText}

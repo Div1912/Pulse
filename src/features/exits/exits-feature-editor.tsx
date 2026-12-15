@@ -86,9 +86,9 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
       showInAppNotification({
         body:
           action === 'create'
-            ? `Jupiter auto-sell order is live for ${symbol}`
+            ? `Jupiter auto sell order is live for ${symbol}`
             : `Jupiter order cancelled · ${symbol} returned to your wallet`,
-        title: action === 'create' ? `Auto-sell active · ${symbol}` : `Order cancelled · ${symbol}`,
+        title: action === 'create' ? `Auto sell active · ${symbol}` : `Order cancelled · ${symbol}`,
         tone: 'success',
       })
       if (action === 'cancel') close()
@@ -175,7 +175,7 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
               <Text style={[text.bodyStrong, { color: colors.text, flex: 1 }]}>{symbol} is a $1.00 stablecoin</Text>
             </View>
             <Text style={[text.body, { color: colors.textMuted, lineHeight: 20 }]}>
-              Take-profit and stop-loss exits are meant for volatile tokens like SOL, JUP, BONK, or WIF — not dollar
+              Take profit and stop loss exits are meant for volatile tokens like SOL, JUP, BONK, or WIF, not dollar
               stablecoins.
             </Text>
             <PrimaryButton label="Back to Portfolio" onPress={close} />
@@ -197,13 +197,13 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
                 <Sheen strength={0.18} />
                 <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
                   <CheckCircle2 color={colors.accent} size={18} />
-                  <Text style={[text.bodyStrong, { color: colors.accent }]}>Jupiter auto-sell order is live</Text>
+                  <Text style={[text.bodyStrong, { color: colors.accent }]}>Jupiter auto sell order is live</Text>
                 </View>
                 <Text style={[text.caption, { color: colors.textMuted, lineHeight: 18 }]}>
                   {onchain.trailPct !== null
                     ? `Automatically sells ${symbol} for USDC if price drops ${onchain.trailPct}% from its peak.`
                     : `Automatically sells ${symbol} for USDC at +${onchain.tpPct}% or −${onchain.slPct}%.`}{' '}
-                  Runs on-chain even while Pulse is closed.
+                  Runs automatically even while Pulse is closed.
                 </Text>
                 <SecondaryButton
                   disabled={jupBusy}
@@ -223,9 +223,9 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
               <GlassSurface radius={16} style={{ gap: 4, padding: 14 }}>
                 <Text style={[text.bodyStrong, { color: colors.accent }]}>
                   {current.status === 'tp_hit'
-                    ? 'Take-profit target was reached'
+                    ? 'Take profit target was reached'
                     : current.status === 'sl_hit'
-                      ? 'Stop-loss target was reached'
+                      ? 'Stop loss target was reached'
                       : 'Trailing stop was triggered'}
                 </Text>
                 <Text style={[text.caption, { color: colors.textMuted }]}>
@@ -430,7 +430,7 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
                 <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
                   <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
                     <Zap color={colors.cyan} size={17} />
-                    <Text style={[text.bodyStrong, { color: colors.text }]}>Auto-sell on-chain (Jupiter)</Text>
+                    <Text style={[text.bodyStrong, { color: colors.text }]}>Auto sell with Jupiter</Text>
                   </View>
                   <View
                     style={{
@@ -445,10 +445,10 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
                 </View>
                 <Text style={[text.caption, { color: colors.textMuted, lineHeight: 18 }]}>
                   {jupChoice === null
-                    ? 'Pick both Take-profit & Stop-loss (or a Trailing stop) above to place an automatic on-chain order.'
+                    ? 'Pick both Take profit and Stop loss (or a Trailing stop) above to place an automatic order.'
                     : 'trailPct' in jupChoice
-                      ? `Jupiter auto-sells your ${symbol} into USDC if price drops ${jupChoice.trailPct}% from its high — even when your phone is off.`
-                      : `Jupiter auto-sells your ${symbol} into USDC at +${jupChoice.tpPct}% or −${jupChoice.slPct}% — even when your phone is off.`}
+                      ? `Jupiter sells your ${symbol} into USDC if price drops ${jupChoice.trailPct}% from its high, even when your phone is off.`
+                      : `Jupiter sells your ${symbol} into USDC at +${jupChoice.tpPct}% or −${jupChoice.slPct}%, even when your phone is off.`}
                 </Text>
                 <SecondaryButton
                   disabled={!signedIn || jupChoice === null || jupBusy}
@@ -456,7 +456,7 @@ export function ExitsFeatureEditor({ mint, symbol }: { mint: string; symbol: str
                     jupBusy
                       ? 'Placing order…'
                       : inAppWallet
-                        ? 'Place Jupiter auto-order'
+                        ? 'Place Jupiter auto order'
                         : 'Place Jupiter order · sign in wallet'
                   }
                   onPress={() => void jupiter('create')}
