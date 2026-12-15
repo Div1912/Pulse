@@ -212,11 +212,8 @@ export function LensFeature() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.trade))
 
-  const tradable =
-    ev !== null &&
-    (ev.lifecycle.status === 'valid_entry' ||
-      ev.lifecycle.status === 'waiting_for_entry' ||
-      ev.lifecycle.status === 'late_drifted')
+  const canTradeNow = ev !== null && (ev.lifecycle.status === 'valid_entry' || ev.lifecycle.status === 'late_drifted')
+  const showSizing = ev !== null && (canTradeNow || ev.lifecycle.status === 'waiting_for_entry')
 
   const activeSizing =
     ev?.lifecycle.status === 'late_drifted' && ev.limitSizing?.ok ? ev.limitSizing : (ev?.marketSizing ?? null)
@@ -489,7 +486,7 @@ export function LensFeature() {
           <>
             <LensVerdictCard ev={ev} header={assetHeader} />
 
-            {tradable ? (
+            {showSizing ? (
               <GroupCard style={{ gap: 12 }}>
                 <Text style={[text.caption, { color: colors.textMuted }]}>Risk at stop loss</Text>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -566,7 +563,7 @@ export function LensFeature() {
                       ) : null}
                     </View>
                     <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                      {`SL −${money(activeSizing.expectedLossAtSlUsd ?? effectiveRisk)} · TP +${
+                      {`If stopped out you lose ≈ ${money(activeSizing.expectedLossAtSlUsd ?? effectiveRisk)} (incl. fees) · TP +${
                         activeSizing.expectedGainAtTpUsd !== null ? money(activeSizing.expectedGainAtTpUsd) : '—'
                       }`}
                     </Text>
@@ -609,6 +606,24 @@ export function LensFeature() {
                 <PrimaryButton label="Add stop loss" onPress={() => setEditOpen(true)} />
               ) : ev.lifecycle.status === 'already_played_out' ? (
                 <PrimaryButton label="Check another setup" onPress={startOver} />
+              ) : ev.lifecycle.status === 'waiting_for_entry' ? (
+                <>
+                  {ev.asset.activeVenue === 'perp' && ev.limitSizing?.ok && ev.math.entryRef !== null ? (
+                    <PrimaryButton
+                      disabled={!execute?.onLimitExecute}
+                      label={`Limit at ${formatPerpPrice(ev.math.entryRef)} · ${money(ev.limitSizing.marginUsd ?? 0)}`}
+                      loading={execute?.busyLabel === 'limit'}
+                      onPress={() => execute?.onLimitExecute?.(ev)}
+                    />
+                  ) : null}
+                  {practiceSkip}
+                  {activeDraft ? (
+                    <TextButton
+                      label={`Enter now at ${formatPerpPrice(ev.asset.priceUsd)} (re-size from live price)`}
+                      onPress={() => setDraft({ ...activeDraft, entry: null })}
+                    />
+                  ) : null}
+                </>
               ) : ev.lifecycle.status === 'late_drifted' &&
                 ev.lifecycle.canLimitAtOriginalEntry &&
                 ev.asset.activeVenue === 'perp' &&

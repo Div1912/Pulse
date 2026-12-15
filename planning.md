@@ -166,7 +166,7 @@ silently become "SL −10 %".
 **Done when:** test "exact levels are passed unchanged to Jupiter"; test "sl ≥ price rejected"; test "tp ≤ price
 rejected"; Lens plan with SL 0.82 shows 0.82 on review and in the active order list (T4 later, `activeOrders` now).
 
-### 0.2 Spot size from the approved stop — ⬜ (F5)
+### 0.2 Spot size from the approved stop — 🧪 (F5)
 
 **What:** position size = risk budget ÷ stop distance, using costs from the real quote, so a stop-out loses ≈ the
 approved risk.
@@ -204,7 +204,7 @@ words.
 **How:** filter by the new states from 0.3; skip `prepared/cancelled/failed/unknown`.
 **Done when:** unit test with mixed rows → only confirmed + tracked rows are watched.
 
-### 0.5 "Waiting for entry" cannot market-buy — ⬜ (F5)
+### 0.5 "Waiting for entry" cannot market-buy — 🧪 (F5)
 
 **What:** when price is outside the entry band, the Trade-now button is replaced by Watch entry (L4) / Limit (T3) or an
 explicit "Enter now at a worse price" plan that is re-sized and re-graded.
@@ -578,7 +578,8 @@ Perps: several reduce-only exits if Phoenix supports it; spot: extra targets bec
 
 ## I. Progress log
 
-| Date        | Change                                                                                                                                                                                                         | Evidence          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping. | `trigger.test.ts` |
-| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                     | this file         |
+| Date        | Change                                                                                                                                                                                                                                                                           | Evidence          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`. | `lens.test.ts`    |
+| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                   | `trigger.test.ts` |
+| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                       | this file         |

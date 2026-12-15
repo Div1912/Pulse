@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   activeTargetOf,
+  canTradeNow,
   classifyLifecycle,
   evaluateSetupMath,
   type LensCandle,
@@ -116,10 +117,90 @@ describe('classifyLifecycle', () => {
     expect(classifyLifecycle(baseDraft(), 94.8, [], (t0 + 60) * 1000).playedOutHit).toBe('sl')
   })
 
-  it('marks waiting_for_entry when price has not yet reached entry trigger', () => {
+  it('marks waiting_for_entry when price has not yet reached entry trigger and disallows market trade-now', () => {
     const res = classifyLifecycle(baseDraft({ entry: 100, stopLoss: 92 }), 97, [], (t0 + 60) * 1000)
     expect(res.status).toBe('waiting_for_entry')
     expect(res.canLimitAtOriginalEntry).toBe(true)
+    expect(canTradeNow('waiting_for_entry')).toBe(false)
+    expect(canTradeNow('already_played_out')).toBe(false)
+    expect(canTradeNow('incomplete')).toBe(false)
+    expect(canTradeNow('valid_entry')).toBe(true)
+    expect(canTradeNow('late_drifted')).toBe(true)
+  })
+})
+
+describe('spot sizeForRisk table (0.2)', () => {
+  it('sizes long spot setups from risk budget, stop distance, and roundtrip costs', () => {
+    const plan = sizeForRisk({
+      entryCostRate: 0.005,
+      entryUsed: 100,
+      exitCostRate: 0.005,
+      riskBudgetUsd: 10,
+      side: 'long',
+      stopLoss: 90,
+      target: 130,
+      venue: 'spot',
+    })
+    expect(plan.ok).toBe(true)
+    // 10% stop + 1% roundtrip costs = 11% => notional = 10 / 0.11 = $90.909...
+    expect(plan.notionalUsd).toBeCloseTo(10 / 0.11, 2)
+    expect(plan.expectedLossAtSlUsd).toBeCloseTo(10, 4)
+  })
+
+  it('rejects spot shorts, clamps tight stops to max notional, and caps to wallet balance / daily limit', () => {
+    expect(
+      sizeForRisk({
+        entryUsed: 100,
+        riskBudgetUsd: 10,
+        side: 'short',
+        stopLoss: 110,
+        target: 80,
+        venue: 'spot',
+      }).ok,
+    ).toBe(false)
+
+    const tight = sizeForRisk({
+      entryCostRate: 0.002,
+      entryUsed: 100,
+      exitCostRate: 0.002,
+      maxNotionalCapUsd: 1000,
+      riskBudgetUsd: 50,
+      side: 'long',
+      stopLoss: 99,
+      target: 110,
+      venue: 'spot',
+    })
+    expect(tight.ok).toBe(true)
+    expect(tight.notionalUsd).toBe(1000)
+
+    const capped = sizeForRisk({
+      entryCostRate: 0.002,
+      entryUsed: 100,
+      exitCostRate: 0.002,
+      riskBudgetUsd: 50,
+      side: 'long',
+      stopLoss: 90,
+      target: 120,
+      venue: 'spot',
+      walletBalanceUsd: 120,
+    })
+    expect(capped.ok).toBe(true)
+    expect(capped.notionalUsd).toBe(120)
+    expect(capped.expectedLossAtSlUsd).toBeLessThan(50)
+    expect(capped.leverageWarning).toContain('wallet balance')
+
+    const dailyCapped = sizeForRisk({
+      entryUsed: 100,
+      remainingDailyLossUsd: 5,
+      riskBudgetUsd: 25,
+      side: 'long',
+      stopLoss: 90,
+      target: 120,
+      venue: 'spot',
+    })
+    expect(dailyCapped.ok).toBe(true)
+    expect(dailyCapped.cappedByDailyLimit).toBe(true)
+    expect(dailyCapped.expectedLossAtSlUsd).toBeCloseTo(5, 4)
   })
 })
 

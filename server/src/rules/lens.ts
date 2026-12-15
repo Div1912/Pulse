@@ -261,6 +261,11 @@ export function classifyLifecycle(
   }
 }
 
+/** Whether immediate market entry is permitted for a lifecycle state (`waiting_for_entry` must not market-buy). */
+export function canTradeNow(status: LifecycleStatus): boolean {
+  return status === 'valid_entry' || status === 'late_drifted'
+}
+
 export interface RiskSizeInput {
   side: SetupSide
   venue: VenueKind
@@ -280,6 +285,8 @@ export interface RiskSizeInput {
   maintenancePct?: number
   remainingDailyLossUsd?: number | null
   maxNotionalCapUsd?: number
+  /** Available wallet balance in USD to clamp spot position size so sizing never exceeds funds. */
+  walletBalanceUsd?: number | null
 }
 
 export interface RiskSizePlan {
@@ -376,8 +383,20 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
 
   if (input.venue === 'spot') {
     if (!long) return emptyPlan('Short setups require a listed Perp market.')
-    const cap = input.maxNotionalCapUsd ?? SPOT_MAX_NOTIONAL_USD
+    if (
+      input.walletBalanceUsd !== undefined &&
+      input.walletBalanceUsd !== null &&
+      (!Number.isFinite(input.walletBalanceUsd) || input.walletBalanceUsd <= 0)
+    ) {
+      return emptyPlan('Wallet balance is too low to size this spot setup.', effectiveRiskUsd, cappedByDailyLimit)
+    }
+    const balanceCap =
+      input.walletBalanceUsd !== undefined && input.walletBalanceUsd !== null
+        ? input.walletBalanceUsd
+        : Number.POSITIVE_INFINITY
+    const cap = Math.min(input.maxNotionalCapUsd ?? SPOT_MAX_NOTIONAL_USD, balanceCap)
     const notionalUsd = Math.min(rawNotional, cap)
+    const cappedByBalance = rawNotional > balanceCap
     return {
       cappedByDailyLimit,
       effectiveRiskUsd,
@@ -385,8 +404,11 @@ export function sizeForRisk(input: RiskSizeInput): RiskSizePlan {
       exitCostUsd: notionalUsd * exitRate,
       expectedGainAtTpUsd: gainFor(notionalUsd),
       expectedLossAtSlUsd: notionalUsd * unitLoss,
-      leverageWarning:
-        input.callerLeverage && input.callerLeverage > 1 ? 'Spot execution uses 1x (no liquidation risk).' : null,
+      leverageWarning: cappedByBalance
+        ? `Position capped to available wallet balance ($${notionalUsd.toFixed(2)}).`
+        : input.callerLeverage && input.callerLeverage > 1
+          ? 'Spot execution uses 1x (no liquidation risk).'
+          : null,
       liquidationUsd: null,
       marginUsd: notionalUsd,
       netRR: netRewardRisk(gainFor(notionalUsd), notionalUsd * unitLoss),
