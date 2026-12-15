@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildChecklist } from './checklist'
 import type { SafetyInput } from './safety'
+import { getVerifiedAsset } from './verified-assets'
 
 const now = Date.parse('2026-12-13T12:00:00Z')
 const base: SafetyInput = {
@@ -54,5 +55,27 @@ describe('checklist', () => {
   it('treats majors as known tokens for authority checks', () => {
     const items = buildChecklist({ ...base, isMajor: true, mintAuthority: 'yes' })
     expect(find(items, 'mint-authority')).toMatchObject({ status: 'ok', detail: 'Well-known token' })
+  })
+
+  it('transparently labels protocol-managed mints and WSOL vs native SOL concentration', () => {
+    const wbtc = getVerifiedAsset('3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh')
+    const wbtcItems = buildChecklist({ ...base, mintAuthority: 'yes', top10Pct: 88, verifiedAsset: wbtc })
+    expect(find(wbtcItems, 'asset-class')).toMatchObject({ detail: 'Wrapped asset · Wormhole', status: 'ok' })
+    expect(find(wbtcItems, 'mint-authority')).toMatchObject({
+      detail: 'Protocol bridge mint (Wormhole Portal)',
+      status: 'ok',
+    })
+    expect(find(wbtcItems, 'top10')).toMatchObject({
+      detail: '88% · Bridge & DeFi liquidity vaults',
+      status: 'ok',
+    })
+
+    const wsol = getVerifiedAsset('So11111111111111111111111111111111111111112')
+    const wsolItems = buildChecklist({ ...base, mintAuthority: 'yes', top10Pct: 82, verifiedAsset: wsol })
+    expect(find(wsolItems, 'top10')).toMatchObject({
+      detail: '82% · WSOL DEX & bridge vaults (not native SOL)',
+      status: 'ok',
+      title: 'Top 10 WSOL accounts',
+    })
   })
 })

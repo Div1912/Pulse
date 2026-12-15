@@ -192,7 +192,7 @@ export function decodeParsedTx(
       ok: false,
       programLabel,
       signature,
-      subtitle: programLabel ? `${programLabel} · Failed on-chain` : 'Transaction reverted on Solana',
+      subtitle: programLabel ? `${programLabel} transaction failed` : 'Transaction reverted on Solana',
       symbol: null,
       title: programLabel ? `${programLabel} failed` : 'Failed transaction',
       tokenAmount: null,
@@ -246,7 +246,7 @@ export function decodeParsedTx(
       ? `${programLabel} · ${incoming ? 'Credited' : 'Debited'}`
       : counterparty
         ? `${incoming ? 'From' : 'To'} ${short(counterparty)}`
-        : 'On-chain token transfer'
+        : 'Solana token transfer'
     return {
       counterparty,
       feeSol,
@@ -307,7 +307,7 @@ export function decodeParsedTx(
     programLabel,
     signature,
     subtitle: programLabel
-      ? `${programLabel} · On-chain contract call`
+      ? `${programLabel} contract call`
       : hasAta
         ? 'Created associated token account'
         : nonSystemProgram

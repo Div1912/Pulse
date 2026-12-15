@@ -52,7 +52,11 @@ alerts.post('/alerts/enable', async (c) => {
   const token = isPushToken(body?.pushToken) ? body.pushToken : null
   enableAlerts(user, token)
   if (token && body?.quiet !== true)
-    void sendPush({ body: 'We will tell you when a coin you hold drops.', title: 'Pulse alerts are on', to: token })
+    void sendPush({
+      body: 'Price alerts, swap receipts, incoming transfers, and market settlements will now be delivered directly to this phone.',
+      title: 'Pulse notifications enabled',
+      to: token,
+    })
   return c.json(snapshot(user))
 })
 
@@ -67,8 +71,9 @@ alerts.post('/alerts/test', async (c) => {
   if (!token) {
     return c.json({ reason: 'No push token registered for this device build.', sent: false })
   }
-  const title = 'Pulse test alert'
-  const message = 'Push notifications are connected and working on this phone.'
+  const title = 'Pulse notifications active'
+  const message =
+    'Real time push notifications are connected on this device for trades, incoming transfers, and price alerts.'
   if (isExpoPushToken(token)) {
     await sendPush({ body: message, title, to: token })
     return c.json({ reason: null, sent: true })
@@ -81,8 +86,8 @@ alerts.post('/alerts/test', async (c) => {
         : result === 'not_configured'
           ? 'Firebase push is not configured on the server.'
           : result === 'unregistered'
-            ? 'Device token expired — reopen the app and try again.'
-            : 'Firebase delivery failed — check server logs.',
+            ? 'Device token expired. Reopen the app and try again.'
+            : 'Firebase delivery failed. Check server logs.',
     sent: result === 'sent',
   })
 })

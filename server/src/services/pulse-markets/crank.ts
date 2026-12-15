@@ -131,17 +131,17 @@ async function notifyMarketSettled(marketId: bigint, stakeMint: string) {
     const pickLabel = meta?.outcomes[pos.outcome] ?? `Outcome ${pos.outcome + 1}`
     if (market.status === 'voided') {
       notifyTransaction({
-        caption: `${question} · Tap to claim your $${stakeUsd.toFixed(2)} refund back to your wallet.`,
+        caption: `"${question}" was refunded. Tap to claim your $${stakeUsd.toFixed(2)} stake back into your wallet.`,
         cluster,
         mint: 'PREDICT',
         screen: 'predict',
         symbol: 'USDC',
-        title: `Market refunded · $${stakeUsd.toFixed(2)} ready`,
+        title: `Market refunded ($${stakeUsd.toFixed(2)} ready)`,
         wallet: pos.owner,
       })
     } else if (pos.outcome === market.winner) {
       notifyTransaction({
-        caption: `${question} · Your "${pickLabel}" pick won! Tap to claim your on-chain payout.`,
+        caption: `Your "${pickLabel}" pick won on "${question}". Tap to claim your payout directly to your wallet.`,
         cluster,
         mint: 'PREDICT',
         screen: 'predict',
@@ -151,12 +151,12 @@ async function notifyMarketSettled(marketId: bigint, stakeMint: string) {
       })
     } else {
       notifyTransaction({
-        caption: `${question} · Winner: ${winnerLabel}. Open Pulse Predict to see final pools.`,
+        caption: `"${question}" has settled with ${winnerLabel} winning. Open Pulse Predict to view the final pool.`,
         cluster,
         mint: 'PREDICT',
         screen: 'predict',
         symbol: 'USDC',
-        title: `Market settled · ${winnerLabel} won`,
+        title: `Market settled: ${winnerLabel} won`,
         wallet: pos.owner,
       })
     }

@@ -190,17 +190,96 @@ async function stockCards() {
 
 export const market = new Hono()
 
-/** Search by name, symbol or address. Results are the most liquid pool of each token, with the usual safety label. */
+const SOLANA_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+const SERVER_ALIASES: Record<string, string> = {
+  bitcoin: 'WBTC',
+  blaze: 'bSOL',
+  btc: 'WBTC',
+  dogwifhat: 'WIF',
+  eth: 'WETH',
+  ethereum: 'WETH',
+  helium: 'HNT',
+  jito: 'JitoSOL',
+  jupiter: 'JUP',
+  kamino: 'KMNO',
+  marinade: 'mSOL',
+  pudgy: 'PENGU',
+  raydium: 'RAY',
+  render: 'RENDER',
+  sanctum: 'INF',
+  solana: 'SOL',
+  tether: 'USDT',
+  wormhole: 'W',
+}
+
+function serverSearchScore(card: FeedCard, rawQuery: string): number {
+  const q = rawQuery.trim().toLowerCase()
+  const sym = card.symbol.trim().toLowerCase()
+  const name = card.name.trim().toLowerCase()
+  const mint = card.mint.trim().toLowerCase()
+  const aliasTarget = SERVER_ALIASES[q]?.toLowerCase()
+
+  let score = 0
+  if (mint === q) score = 1000
+  else if (sym === q || (aliasTarget && sym === aliasTarget)) score = 600
+  else if (sym.startsWith(q)) score = 420
+  else if (name.split(/\s+/).some((w) => w.startsWith(q))) score = 260
+  else if (sym.includes(q)) score = 200
+  else if (name.includes(q)) score = 150
+  else score = 40
+
+  const liqBoost = card.liquidityUsd && card.liquidityUsd > 0 ? Math.min(80, Math.log10(card.liquidityUsd + 1) * 11) : 0
+  const safetyBoost = card.label === 'safe' ? 30 : card.label === 'danger' ? -25 : 0
+  return score + liqBoost + safetyBoost
+}
+
+/** Elastic search by name, symbol, alias, or Solana mint address. Ranks exact/canonical matches + liquidity first. */
 market.get('/search', async (c) => {
   const q = cleanSearch(c.req.query('q'))
   if (!q) return c.json({ cards: [], tab: 'top', updatedAt: new Date().toISOString() } satisfies FeedResponse)
   try {
-    const pools = await searchPools(q)
+    // 1. Direct Solana mint lookup for pasted contract addresses.
+    if (SOLANA_MINT_RE.test(q)) {
+      const pools = await tokenPools(q)
+      const one = bestBasePool(pools.value, q)
+      const cards = one ? await buildCards({ at: pools.at, value: one }) : []
+      return c.json({
+        cards,
+        tab: 'top',
+        updatedAt: new Date(pools.at).toISOString(),
+      } satisfies FeedResponse)
+    }
+
+    // 2. Query CoinGecko (expanding common aliases like "solana" -> "SOL") + merge cached canonical tokens.
+    const lookupTerm = SERVER_ALIASES[q.toLowerCase()] ?? q
+    const [pools, top] = await Promise.all([
+      searchPools(lookupTerm),
+      topCards().catch(() => ({ at: Date.now(), cards: [] as FeedCard[], volumeUsd: 0 })),
+    ])
+
     const reserve = (p: (typeof pools.value.data)[number]) => num(p.attributes.reserve_in_usd) ?? 0
-    const data = [...pools.value.data].sort((a, b) => reserve(b) - reserve(a))
-    const cards = await buildCards({ at: pools.at, value: { ...pools.value, data } })
+    const data = [...pools.value.data].sort((a, b) => reserve(b) - reserve(a)).slice(0, 20)
+    const remoteCards = await buildCards({ at: pools.at, value: { ...pools.value, data } })
+
+    const qLow = q.toLowerCase()
+    const matchingTop = top.cards.filter((card) => {
+      const s = card.symbol.toLowerCase()
+      const n = card.name.toLowerCase()
+      const target = SERVER_ALIASES[qLow]?.toLowerCase()
+      return s.includes(qLow) || n.includes(qLow) || (target !== undefined && s === target)
+    })
+
+    const dedup = new Map<string, FeedCard>()
+    for (const card of [...matchingTop, ...remoteCards]) {
+      const prev = dedup.get(card.mint)
+      if (!prev || (card.liquidityUsd ?? 0) > (prev.liquidityUsd ?? 0)) dedup.set(card.mint, card)
+    }
+
+    const ranked = [...dedup.values()].sort((a, b) => serverSearchScore(b, q) - serverSearchScore(a, q)).slice(0, 14)
+
     return c.json({
-      cards: cards.slice(0, 10),
+      cards: ranked,
       tab: 'top',
       updatedAt: new Date(pools.at).toISOString(),
     } satisfies FeedResponse)

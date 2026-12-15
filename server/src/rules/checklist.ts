@@ -1,11 +1,27 @@
 import type { ChecklistItem } from '../api-types'
 import type { SafetyInput } from './safety'
+import type { VerifiedAssetProfile } from './verified-assets'
 
 const usd = (n: number) =>
   n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`
 
-function authority(name: string, value: string | null, isMajor: boolean, activeStatus: 'bad' | 'warn'): ChecklistItem {
+function authority(
+  name: 'Mint authority' | 'Freeze authority',
+  value: string | null,
+  isMajor: boolean,
+  verified: VerifiedAssetProfile | null,
+  activeStatus: 'bad' | 'warn',
+): ChecklistItem {
   const id = name.toLowerCase().replace(' ', '-')
+  if (verified?.protocolMintControlled) {
+    if (value === 'no') return { detail: 'Renounced (cannot be used)', id, status: 'ok', title: name }
+    return {
+      detail: name === 'Mint authority' ? verified.mintDetail : verified.freezeDetail,
+      id,
+      status: 'ok',
+      title: name,
+    }
+  }
   if (isMajor) return { detail: 'Well-known token', id, status: 'ok', title: name }
   if (value === null || value === '' || value === 'unknown')
     return { detail: 'Not available', id, status: 'unknown', title: name }
@@ -13,9 +29,19 @@ function authority(name: string, value: string | null, isMajor: boolean, activeS
   return { detail: 'Still active', id, status: activeStatus, title: name }
 }
 
-/** The plain-words checks behind the label, in the same order the rules read them (PRODUCT §7.1). */
+/** Transparent checks behind every risk label, including explicit protocol-managed & WSOL context. */
 export function buildChecklist(i: SafetyInput): ChecklistItem[] {
   const items: ChecklistItem[] = []
+  const verified = i.verifiedAsset ?? null
+
+  if (verified) {
+    items.push({
+      detail: verified.classificationLabel,
+      id: 'asset-class',
+      status: 'ok',
+      title: 'Asset class',
+    })
+  }
 
   items.push(
     i.liquidityUsd === null
@@ -39,19 +65,27 @@ export function buildChecklist(i: SafetyInput): ChecklistItem[] {
         },
   )
 
+  const top10Title = verified?.assetClass === 'native_wrapped' ? 'Top 10 WSOL accounts' : 'Top 10 holders'
   items.push(
     i.top10Pct === null
-      ? { detail: 'Not available', id: 'top10', status: 'unknown', title: 'Top 10 holders' }
-      : {
-          detail: `Hold ${Math.round(i.top10Pct)}%`,
-          id: 'top10',
-          status: i.top10Pct > 75 ? 'bad' : i.top10Pct >= 50 ? 'warn' : 'ok',
-          title: 'Top 10 holders',
-        },
+      ? { detail: 'Not available', id: 'top10', status: 'unknown', title: top10Title }
+      : verified?.custodialConcentrationExpected
+        ? {
+            detail: `${Math.round(i.top10Pct)}% · ${verified.concentrationDetail}`,
+            id: 'top10',
+            status: 'ok',
+            title: top10Title,
+          }
+        : {
+            detail: `Hold ${Math.round(i.top10Pct)}%`,
+            id: 'top10',
+            status: i.top10Pct > 75 ? 'bad' : i.top10Pct >= 50 ? 'warn' : 'ok',
+            title: top10Title,
+          },
   )
 
-  items.push(authority('Mint authority', i.mintAuthority, i.isMajor, 'bad'))
-  items.push(authority('Freeze authority', i.freezeAuthority, i.isMajor, 'warn'))
+  items.push(authority('Mint authority', i.mintAuthority, i.isMajor, verified, 'bad'))
+  items.push(authority('Freeze authority', i.freezeAuthority, i.isMajor, verified, 'warn'))
 
   items.push(
     i.gtScore === null

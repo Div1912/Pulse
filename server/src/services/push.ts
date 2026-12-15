@@ -16,6 +16,13 @@ export const isFcmToken = (token: unknown): token is string =>
 
 export const isPushToken = (token: unknown): token is string => isExpoPushToken(token) || isFcmToken(token)
 
+function cleanPushText(raw: string): string {
+  return raw
+    .replace(/\s+[—–]\s+/g, '. ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export async function sendPush(args: {
   body: string
   categoryId?: string
@@ -25,8 +32,9 @@ export async function sendPush(args: {
   title: string
   to: string
 }) {
-  if (!isExpoPushToken(args.to)) {
-    const { to, ...rest } = args
+  const cleanArgs = { ...args, body: cleanPushText(args.body), title: cleanPushText(args.title) }
+  if (!isExpoPushToken(cleanArgs.to)) {
+    const { to, ...rest } = cleanArgs
     if ((await sendFcm({ ...rest, token: to })) === 'unregistered') forgetPushToken(to)
     return
   }
@@ -34,7 +42,12 @@ export async function sendPush(args: {
     const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' }
     if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`
     const response = await fetch(EXPO_ENDPOINT, {
-      body: JSON.stringify({ ...args, channelId: args.channelId ?? 'alerts', priority: 'high', sound: 'default' }),
+      body: JSON.stringify({
+        ...cleanArgs,
+        channelId: cleanArgs.channelId ?? 'alerts',
+        priority: 'high',
+        sound: 'default',
+      }),
       headers,
       method: 'POST',
       signal: AbortSignal.timeout(10_000),

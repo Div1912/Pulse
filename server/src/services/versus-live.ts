@@ -1173,7 +1173,7 @@ export async function submitLivePairTx(
     environment: 'mainnet',
     errorCode: passed ? null : parsed.errorCode,
     errorDetail: passed ? null : (parsed.errorName ?? (txErr ? JSON.stringify(txErr) : null)),
-    errorName: passed ? null : (parsed.errorName ?? 'Bound exceeded — both legs reverted'),
+    errorName: passed ? null : (parsed.errorName ?? 'Bound exceeded. Both legs reverted.'),
     estimatedFeesUsd: actualFees,
     executedRatio: executedRatio ?? (passed ? q.expectedRatio : null),
     guardProgram: q.guardProgramId,

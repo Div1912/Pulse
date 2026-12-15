@@ -1,4 +1,5 @@
 import type { SafetyLabel } from '../api-types'
+import type { VerifiedAssetProfile } from './verified-assets'
 
 /** PRODUCT.md §7.1. Pure function: evaluate in order, first match wins. */
 export interface SafetyInput {
@@ -18,6 +19,8 @@ export interface SafetyInput {
   createdAt: string | null
   /** Known programs / stablecoins skip the authority checks (D-06). */
   isMajor: boolean
+  /** Protocol-aware profile for canonical wrapped, staked, stablecoin, and verified Solana assets. */
+  verifiedAsset?: VerifiedAssetProfile | null
   /** Age of the oldest data used, in ms. */
   dataAgeMs: number
   now: number
@@ -43,25 +46,29 @@ function authorityActive(value: string | null): boolean | null {
 
 export function evaluateSafety(i: SafetyInput): SafetyResult {
   const score = i.gtScore === null ? null : Math.round(i.gtScore)
-  const mint = i.isMajor ? false : authorityActive(i.mintAuthority)
-  const freeze = i.isMajor ? false : authorityActive(i.freezeAuthority)
+  const verified = i.verifiedAsset ?? null
+  const skipAuthority = i.isMajor || Boolean(verified?.protocolMintControlled)
+  const skipConcentration = Boolean(verified?.custodialConcentrationExpected)
+
+  const mint = skipAuthority ? false : authorityActive(i.mintAuthority)
+  const freeze = skipAuthority ? false : authorityActive(i.freezeAuthority)
   const ageMs = i.createdAt ? i.now - Date.parse(i.createdAt) : null
 
-  // Danger
+  // Danger (honeypot & severe liquidity collapse ALWAYS apply, even to canonical assets)
   if (i.isHoneypot === true || i.isHoneypot === 'yes')
     return { label: 'danger', reason: 'Flagged as a honeypot', score }
   if (i.liquidityUsd !== null && i.liquidityUsd < 10_000)
     return { label: 'danger', reason: `Liquidity only ${usd(i.liquidityUsd)}`, score }
   if (i.liquidityChange1hPct !== null && i.liquidityChange1hPct < -30)
     return { label: 'danger', reason: `Liquidity down ${pct(-i.liquidityChange1hPct)} in 1 h`, score }
-  if (i.top10Pct !== null && i.top10Pct > 75)
+  if (!skipConcentration && i.top10Pct !== null && i.top10Pct > 75)
     return { label: 'danger', reason: `Top 10 hold ${pct(i.top10Pct)}`, score }
   if (mint === true) return { label: 'danger', reason: 'Mint authority still active', score }
 
   // Risky
   if (i.liquidityUsd !== null && i.liquidityUsd < 100_000)
     return { label: 'risky', reason: `Low liquidity (${usd(i.liquidityUsd)})`, score }
-  if (i.top10Pct !== null && i.top10Pct >= 50)
+  if (!skipConcentration && i.top10Pct !== null && i.top10Pct >= 50)
     return { label: 'risky', reason: `Top 10 hold ${pct(i.top10Pct)}`, score }
   if (freeze === true) return { label: 'risky', reason: 'Freeze authority present', score }
   if (i.gtScore !== null && i.gtScore < 40) return { label: 'risky', reason: `Low CoinGecko score (${score})`, score }
@@ -70,7 +77,7 @@ export function evaluateSafety(i: SafetyInput): SafetyResult {
   // Safe only with every required input present and fresh.
   const missing =
     i.liquidityUsd === null ||
-    i.top10Pct === null ||
+    (!skipConcentration && i.top10Pct === null) ||
     i.gtScore === null ||
     i.createdAt === null ||
     mint === null ||

@@ -16,14 +16,23 @@ export interface TxNotification {
  * Records a confirmed transaction in the wallet's Alerts inbox and fires a Firebase push notification when the wallet
  * has a registered push token. Never throws or blocks the transaction response.
  */
+function cleanText(raw: string): string {
+  return raw
+    .replace(/\s+[—–]\s+/g, '. ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function notifyTransaction(n: TxNotification): void {
+  const title = cleanText(n.title)
+  const caption = cleanText(n.caption)
   try {
     addAlert({
       at: Date.now(),
-      caption: n.caption,
+      caption,
       mint: n.mint,
       symbol: n.symbol,
-      title: n.title,
+      title,
       type: 'transaction',
       user: n.wallet,
     })
@@ -34,7 +43,7 @@ export function notifyTransaction(n: TxNotification): void {
   const token = pushTokenOf(n.wallet)
   if (!token) return
   void sendPush({
-    body: n.caption,
+    body: caption,
     channelId: 'alerts',
     data: {
       ...(n.cluster ? { cluster: n.cluster } : {}),
@@ -45,7 +54,7 @@ export function notifyTransaction(n: TxNotification): void {
       type: 'transaction',
     },
     tag: n.signature ? `tx:${n.signature}` : undefined,
-    title: n.title,
+    title,
     to: token,
   }).catch((error: unknown) => console.error('tx push failed', String(error)))
 }

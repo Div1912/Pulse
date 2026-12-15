@@ -50,10 +50,10 @@ export async function checkIncomingForWallet(wallet: string, solUsd: number | nu
     const info = decoded.get(sig)
     if (!info || !info.ok || info.kind !== 'received') continue
     const usdPart = info.usd !== null && info.usd >= 0.01 ? ` ($${info.usd.toFixed(2)})` : ''
-    const feePart = info.feeSol !== null ? ` · Fee ${info.feeSol.toFixed(6).replace(/\.?0+$/, '')} SOL` : ''
-    const fromPart = info.subtitle ?? 'On-chain transfer'
+    const feePart = info.feeSol !== null ? ` Network fee was ${info.feeSol.toFixed(6).replace(/\.?0+$/, '')} SOL.` : ''
+    const fromPart = info.subtitle ?? 'Incoming Solana transfer'
     notifyTransaction({
-      caption: `${fromPart}${usdPart} · Now in your wallet${feePart}`,
+      caption: `${fromPart}${usdPart}. Funds are now available in your Pulse Wallet.${feePart}`,
       cluster: 'mainnet',
       mint: info.symbol ?? 'SOL',
       screen: 'history',

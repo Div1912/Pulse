@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { evaluateSafety, type SafetyInput } from './safety'
+import { getVerifiedAsset } from './verified-assets'
 
 const now = Date.parse('2026-12-13T12:00:00Z')
 const base: SafetyInput = {
@@ -88,5 +89,32 @@ describe('safety label (PRODUCT §7.1)', () => {
 
   it('still warns on stale data when a Danger/Risky condition matches', () => {
     expect(run({ dataAgeMs: 6 * 60 * 1000, top10Pct: 80 }).label).toBe('danger')
+  })
+
+  it('does not falsely classify verified wrapped, staked, or native WSOL assets as Danger', () => {
+    const wbtc = getVerifiedAsset('3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh')
+    const weth = getVerifiedAsset('7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs')
+    const jupsol = getVerifiedAsset('jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v')
+    const wsol = getVerifiedAsset('So11111111111111111111111111111111111111112')
+
+    expect(wbtc).not.toBeNull()
+    expect(weth).not.toBeNull()
+    expect(jupsol).not.toBeNull()
+    expect(wsol).not.toBeNull()
+
+    for (const verifiedAsset of [wbtc, weth, jupsol, wsol]) {
+      expect(
+        run({
+          freezeAuthority: 'yes',
+          isMajor: true,
+          mintAuthority: 'yes',
+          top10Pct: 86,
+          verifiedAsset,
+        }),
+      ).toMatchObject({ label: 'safe', reason: null })
+    }
+
+    // Severe liquidity collapse still triggers Danger even on verified assets.
+    expect(run({ liquidityUsd: 4_000, verifiedAsset: wbtc }).label).toBe('danger')
   })
 })

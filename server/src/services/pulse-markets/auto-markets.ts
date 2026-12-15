@@ -69,7 +69,7 @@ function blueprints(solPrice: number, btcPrice: number): MarketBlueprint[] {
       key: 'battle:SOL-ETH-BTC',
       meta: {
         outcomes: ['SOL wins', 'ETH wins', 'BTC wins'],
-        question: '2-Hour Major Battle: SOL vs ETH vs BTC — top gainer?',
+        question: '2 Hour Major Battle: SOL vs ETH vs BTC. Top gainer?',
         symbols: ['SOL', 'ETH', 'BTC'],
       },
     },
@@ -88,7 +88,7 @@ function blueprints(solPrice: number, btcPrice: number): MarketBlueprint[] {
       key: 'battle:BONK-WIF',
       meta: {
         outcomes: ['BONK wins', 'WIF wins'],
-        question: '2-Hour Meme Battle: BONK vs WIF — who pumps harder?',
+        question: '2 Hour Meme Battle: BONK vs WIF. Who leads next?',
         symbols: ['BONK', 'WIF'],
       },
     },
@@ -107,7 +107,7 @@ function blueprints(solPrice: number, btcPrice: number): MarketBlueprint[] {
       key: 'battle:JUP-SUI',
       meta: {
         outcomes: ['JUP wins', 'SUI wins'],
-        question: '2-Hour Ecosystem Battle: JUP vs SUI — who outperforms?',
+        question: '2 Hour Ecosystem Battle: JUP vs SUI. Who outperforms?',
         symbols: ['JUP', 'SUI'],
       },
     },

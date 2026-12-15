@@ -97,13 +97,14 @@ versusLive.post('/versus/live/setup/submit', async (c) => {
       wallet,
     })
     notifyTransaction({
-      caption: 'Phoenix isolated subaccounts #20 & #21 ready · confirmed on Solana Mainnet',
+      caption:
+        'Your isolated Phoenix subaccounts #20 and #21 are ready on Solana Mainnet. You can now open atomic Versus pairs.',
       cluster: 'mainnet',
       mint: 'VERSUS',
       screen: 'versus',
       signature,
       symbol: 'USDC',
-      title: 'Versus subaccounts enabled',
+      title: 'Versus accounts enabled',
       wallet,
     })
     return c.json({ signature, solscanUrl: `https://solscan.io/tx/${signature}`, status: 'success' })
@@ -185,7 +186,9 @@ versusLive.post('/versus/live/submit', async (c) => {
         wallet,
       })
       notifyTransaction({
-        caption: `Both legs executed atomically in 1 tx · Est. fee $${receipt.estimatedFeesUsd.toFixed(3)}`,
+        caption: isOpen
+          ? `Both Long ${longSym} and Short ${shortSym} legs filled atomically in one Solana transaction (est. fee $${receipt.estimatedFeesUsd.toFixed(3)}).`
+          : `Both ${longSym} and ${shortSym} legs closed atomically in one transaction. Your margin has returned to your Phoenix account.`,
         cluster: 'mainnet',
         mint: 'VERSUS',
         screen: 'versus',
