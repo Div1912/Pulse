@@ -20,6 +20,8 @@ export interface JupiterOrder {
   router?: string
   transactionVersion?: string
   feeBps?: number
+  gasless?: boolean
+  rentFeeLamports?: number
   errorCode?: number
   errorMessage?: string
 }

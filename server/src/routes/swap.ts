@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import type { SwapOrder, SwapResult } from '../api-types'
 import { fail, upstreamDown } from '../http'
 import { lamportsToUsd, percentOfRaw, rawToDecimal, SOL_FEE_RESERVE, usdToLamports } from '../rules/amount'
-import { priceCheck } from '../rules/price-check'
+import { effectiveBuyPrice, effectiveSellPrice, priceCheck } from '../rules/price-check'
 import { solPriceUsd, tokenPools } from '../services/coingecko/rest'
 import { execute, getOrder, JupiterError, USDC_MINT, type JupiterExecute } from '../services/jupiter'
 import { buildFastSell, submitSigned, waitForConfirmation } from '../services/jupiter-build'
@@ -174,7 +174,14 @@ swap.post('/swap/token-order', async (c) => {
     const spentTokens = Number(amountRaw) / 10 ** inAsset.decimals
     const spentUsd = spentTokens * inAsset.priceUsd
 
-    let order: { outAmount: string; requestId: string; transaction: string; feeBps?: number; router?: string }
+    let order: {
+      outAmount: string
+      requestId: string
+      transaction: string
+      feeBps?: number
+      gasless?: boolean
+      router?: string
+    }
     let priorityFeeSol: number | null = null
     const useFastSell = hasPercent && isExitToBase && inputMint !== USDC_MINT && inputMint !== WRAPPED_SOL
     if (useFastSell) {
@@ -205,7 +212,8 @@ swap.post('/swap/token-order', async (c) => {
 
     const receiveAmount = rawToDecimal(order.outAmount, outAsset.decimals)
     const received = Number(order.outAmount) / 10 ** outAsset.decimals
-    const check = priceCheck(spentUsd / received, outAsset.priceUsd)
+    const jupPrice = effectiveBuyPrice(spentUsd, received, order)
+    const check = priceCheck(jupPrice, outAsset.priceUsd)
     if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
     if (!check.ok) {
       return fail(
@@ -248,7 +256,7 @@ swap.post('/swap/token-order', async (c) => {
       coingeckoPriceUsd: outAsset.priceUsd,
       diffPct: check.diffPct,
       feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
-      jupiterPriceUsd: spentUsd / received,
+      jupiterPriceUsd: jupPrice,
       mint: outputMint,
       payAmount,
       payMint: inputMint,
@@ -338,7 +346,8 @@ swap.post('/swap/order', async (c) => {
 
     const receiveAmount = rawToDecimal(order.outAmount, decimals)
     const received = Number(order.outAmount) / 10 ** decimals
-    const check = priceCheck(spentUsd / received, cgPrice)
+    const jupPrice = effectiveBuyPrice(spentUsd, received, order)
+    const check = priceCheck(jupPrice, cgPrice)
     if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
     if (!check.ok) {
       return fail(
@@ -374,7 +383,7 @@ swap.post('/swap/order', async (c) => {
       coingeckoPriceUsd: cgPrice,
       diffPct: check.diffPct,
       feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
-      jupiterPriceUsd: spentUsd / received,
+      jupiterPriceUsd: jupPrice,
       mint,
       payAmount: rawToDecimal(amountRaw.toString(), withSol ? 9 : 6),
       quoteAsset: withSol ? 'sol' : 'usdc',
@@ -440,7 +449,14 @@ swap.post('/swap/sell-order', async (c) => {
     // Sells use a high priority fee so they land in a crash (plan §07). If the fast build fails, Jupiter's normal
     // order (its own fee strategy) is used instead, so a sell is never blocked by it.
     const outputMint = toSol ? WRAPPED_SOL : USDC_MINT
-    let order: { outAmount: string; requestId: string; transaction: string; feeBps?: number; router?: string }
+    let order: {
+      outAmount: string
+      requestId: string
+      transaction: string
+      feeBps?: number
+      gasless?: boolean
+      router?: string
+    }
     let priorityFeeSol: number | null = null
     try {
       const fast = await buildFastSell({ amount: sellRaw.toString(), inputMint: mint, outputMint, taker })
@@ -463,7 +479,8 @@ swap.post('/swap/sell-order', async (c) => {
     const sellAmount = rawToDecimal(sellRaw.toString(), decimals)
     const receivedUsd = toSol ? lamportsToUsd(BigInt(order.outAmount), solUsd) : Number(order.outAmount) / 1_000_000
     const soldTokens = Number(sellRaw) / 10 ** decimals
-    const check = priceCheck(receivedUsd / soldTokens, cgPrice)
+    const jupSellPrice = effectiveSellPrice(receivedUsd, soldTokens, order)
+    const check = priceCheck(jupSellPrice, cgPrice)
     if (!check) return fail(c, 422, 'no_price', 'Pulse could not verify this price, so it stopped the swap.')
     if (!check.ok) {
       return fail(
@@ -499,7 +516,7 @@ swap.post('/swap/sell-order', async (c) => {
       coingeckoPriceUsd: cgPrice,
       diffPct: check.diffPct,
       feePct: typeof order.feeBps === 'number' ? order.feeBps / 100 : null,
-      jupiterPriceUsd: receivedUsd / soldTokens,
+      jupiterPriceUsd: jupSellPrice,
       mint,
       payAmount: sellAmount,
       quoteAsset: toSol ? 'sol' : 'usdc',
@@ -579,8 +596,16 @@ swap.post('/swap/execute', async (c) => {
         }).catch((error: unknown) => console.error('shadow start failed', String(error)))
       }
     }
+    if (!ok) {
+      console.error('swap execute rejected by jupiter', {
+        code: result.code,
+        error: result.error,
+        sig: result.signature,
+      })
+    }
+    const failReason = result.error ? ` (${result.error})` : ''
     return c.json({
-      message: ok ? null : 'The swap did not go through. Your funds were not spent.',
+      message: ok ? null : `The swap did not go through${failReason}. Your funds were not spent.`,
       outputAmountRaw: ok ? (result.outputAmountResult ?? result.totalOutputAmount ?? null) : null,
       signature: result.signature ?? null,
       status: ok ? 'success' : 'failed',
