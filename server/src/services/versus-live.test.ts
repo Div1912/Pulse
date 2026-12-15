@@ -10,8 +10,10 @@ import {
   DEFAULT_GUARD_PROGRAM_ID,
   encodeExecutePair,
   EXECUTE_PAIR_DISC,
+  isGuardDeployed,
   parseGuardLogs,
   receiptPda,
+  resetGuardDeployedCache,
   traderPda,
   VERSUS_SUBACCOUNT_A,
   VERSUS_SUBACCOUNT_B,
@@ -96,5 +98,28 @@ describe('versus-live codec and log parser', () => {
     const venue = parseGuardLogs(['Program log: OrderIocMinimumNotMet: IOC order does not meet minimum requirements'])
     expect(venue.status).toBe('failed')
     expect(venue.errorName).toContain('OrderIocMinimumNotMet')
+  })
+
+  it('verifies guardDeployed requires executable account owned by Solana BPF Loader (0.6)', async () => {
+    resetGuardDeployedCache()
+    expect(
+      await isGuardDeployed(DEFAULT_GUARD_PROGRAM_ID, async () => ({
+        executable: true,
+        owner: 'BPFLoaderUpgradeab1e11111111111111111111111',
+      })),
+    ).toBe(true)
+    expect(await isGuardDeployed(DEFAULT_GUARD_PROGRAM_ID, async () => null)).toBe(false)
+    expect(
+      await isGuardDeployed(DEFAULT_GUARD_PROGRAM_ID, async () => ({
+        executable: false,
+        owner: 'BPFLoaderUpgradeab1e11111111111111111111111',
+      })),
+    ).toBe(false)
+    expect(
+      await isGuardDeployed(DEFAULT_GUARD_PROGRAM_ID, async () => ({
+        executable: true,
+        owner: '11111111111111111111111111111111',
+      })),
+    ).toBe(false)
   })
 })

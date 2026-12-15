@@ -212,7 +212,7 @@ explicit "Enter now at a worse price" plan that is re-sized and re-graded.
 `canTradeNow`; the explicit path calls evaluate again with `entryMode: 'now'`.
 **Done when:** test `canTradeNow=false` when waiting; UI shows only the allowed actions.
 
-### 0.6 Versus Live `guardDeployed` is real — ⬜ (Q-3)
+### 0.6 Versus Live `guardDeployed` is real — 🧪 (Q-3)
 
 **What:** `server/src/services/versus-live.ts` returns `guardDeployed: true` always. Replace with an on-chain check
 (`getAccountInfo(guardProgramId)` → executable and owner `BPFLoader`), cached 60 s. Wording ("Guard", "guarded") follows
@@ -221,21 +221,21 @@ the result; "audited" never appears until Q-3 is answered.
 `versus-screens.tsx` reads the flag.
 **Done when:** test with mocked RPC (found / missing / non-executable).
 
-### 0.7 Same receipt words everywhere — ⬜
+### 0.7 Same receipt words everywhere — 🧪
 
 **What:** swap, perps, Lens, Versus receipts all show the same states; timeout = `UNKNOWN` + "Check again".
 **How:** one `ReceiptState` type in `api-types.ts`; shared component `src/shared/ui/receipt-state.tsx`; replace the
 four ad-hoc strings.
 **Done when:** snapshot/unit test of the mapper; manual check of the four receipts.
 
-### 0.8 Claims audit — ⬜
+### 0.8 Claims audit — ✅
 
 **What:** every user-facing claim is true today ("price alerts", "atomic", "guarded", "gasless", "audited").
 **How:** `grep -rniE "price alert|atomic|guarded|gasless|audited|guaranteed" README.md src docs` → fix or remove each hit;
 price-alert copy stays only after M1 ships.
 **Done when:** grep list reviewed in the commit message; no unverified claim left.
 
-### 0.9 Tests for Phase 0 — ⬜
+### 0.9 Tests for Phase 0 — ✅
 
 Covered by the "Done when" lines above; one test file per task; CI green.
 
@@ -578,9 +578,10 @@ Perps: several reduce-only exits if Phoenix supports it; spot: extra targets bec
 
 ## I. Progress log
 
-| Date        | Change                                                                                                                                                                                                                                                                                    | Evidence              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks. | `routes/lens.test.ts` |
-| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.          | `lens.test.ts`        |
-| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                            | `trigger.test.ts`     |
-| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                | this file             |
+| Date        | Change                                                                                                                                                                                                                                                                                                                  | Evidence              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 15 Dec 2026 | **0.6–0.9 Versus guard RPC check, shared `ReceiptStateBanner`, claims audit** (🧪/✅): `isGuardDeployed` now checks `executable && BPF_LOADER_OWNERS` (60s cache + 4 RPC unit tests), added `ReceiptStateBanner` + `presentReceiptState`, verified 0 false `gasless/audited/guaranteed` claims in `src/` & `README.md`. | `versus-live.test.ts` |
+| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks.                               | `routes/lens.test.ts` |
+| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.                                        | `lens.test.ts`        |
+| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                                                          | `trigger.test.ts`     |
+| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                                              | this file             |

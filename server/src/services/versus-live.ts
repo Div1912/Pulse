@@ -225,19 +225,44 @@ export function parseGuardLogs(logs: readonly string[]): {
 
 // ---- Guard deployment check & Exchange config cache ----
 
+const BPF_LOADER_OWNERS = new Set([
+  'BPFLoaderUpgradeab1e11111111111111111111111',
+  'BPFLoader2111111111111111111111111111111111',
+  'BPFLoader1111111111111111111111111111111111',
+  'LoaderV411111111111111111111111111111111111',
+])
+
 let deployedCache: { at: number; programId: string; deployed: boolean } | null = null
 
-export async function isGuardDeployed(): Promise<boolean> {
-  const pid = guardProgramId()
-  if (deployedCache && deployedCache.programId === pid && Date.now() - deployedCache.at < 30_000) {
+export function resetGuardDeployedCache() {
+  deployedCache = null
+}
+
+/** Verifies Spread Guard exists on-chain, is executable, and is owned by a Solana BPF loader (cached 60s). */
+export async function isGuardDeployed(
+  programId = guardProgramId(),
+  fetchAccount?: (pid: string) => Promise<{ executable?: boolean; owner?: string } | null>,
+): Promise<boolean> {
+  if (
+    !fetchAccount &&
+    deployedCache &&
+    deployedCache.programId === programId &&
+    Date.now() - deployedCache.at < 60_000
+  ) {
     return deployedCache.deployed
   }
-  const info = await rpc<{ value: { executable?: boolean } | null }>('getAccountInfo', [
-    pid,
-    { encoding: 'base64', dataSlice: { length: 0, offset: 0 } },
-  ]).catch(() => ({ value: null }))
-  const deployed = Boolean(info.value?.executable)
-  deployedCache = { at: Date.now(), deployed, programId: pid }
+  const account = fetchAccount
+    ? await fetchAccount(programId).catch(() => null)
+    : await rpc<{ value: { executable?: boolean; owner?: string } | null }>('getAccountInfo', [
+        programId,
+        { encoding: 'base64', dataSlice: { length: 0, offset: 0 } },
+      ])
+        .then((r) => r.value)
+        .catch(() => null)
+  const deployed = Boolean(account?.executable && account.owner && BPF_LOADER_OWNERS.has(account.owner))
+  if (!fetchAccount) {
+    deployedCache = { at: Date.now(), deployed, programId }
+  }
   return deployed
 }
 
