@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeEMA, computeSMA, computeVWAP, type OhlcvCandle } from '../../../src/shared/indicators'
+import { computeEMA, computeSMA, computeVWAP, type OhlcvCandle } from './indicators'
 
 describe('chart indicators (R2)', () => {
   it('computes exact SMA against known values', () => {
