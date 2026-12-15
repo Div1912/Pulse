@@ -1,13 +1,15 @@
 import { FlashList } from '@shopify/flash-list'
 import { useRouter } from 'expo-router'
-import { BellRing, ShieldAlert, ShieldCheck } from 'lucide-react-native'
+import { Bell, BellRing, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react-native'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { useAlerts } from '@/features/alerts/data-access/use-alerts'
+import { usePriceAlerts } from '@/features/alerts/data-access/use-price-alerts'
 import { AlertRow } from '@/features/alerts/ui/alerts-ui-row'
 import { ApiError } from '@/shared/api/client'
+import { formatUsdPrice } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { AnimatedHeaderBg } from '@/shared/ui/animated-header-bg'
@@ -15,6 +17,7 @@ import { BackButton } from '@/shared/ui/back-button'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { ConfirmModal, type ConfirmDialogState } from '@/shared/ui/confirm-modal'
 import { glass, GlassSurface } from '@/shared/ui/glass'
+import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
 import { PulseRefresh, renderPulseRefreshScroll } from '@/shared/ui/pulse-refresh'
 import { Screen } from '@/shared/ui/screen'
@@ -25,6 +28,7 @@ const ALERTS_HEADER_IMG = require('../../../assets/images/alerts-header.jpg') as
 export function AlertsFeatureHome() {
   const router = useRouter()
   const { query, readAll, signedIn, turnOn } = useAlerts()
+  const priceAlerts = usePriceAlerts()
   const [dialog, setDialog] = useState<ConfirmDialogState | null>(null)
   const data = query.data
 
@@ -165,6 +169,75 @@ export function AlertsFeatureHome() {
               contentContainerStyle={{ paddingBottom: 112, paddingTop: 6 }}
               data={data.alerts}
               keyExtractor={(item) => item.id}
+              ListHeaderComponent={
+                priceAlerts.alerts.length > 0 ? (
+                  <View style={{ gap: 8, paddingBottom: 14 }}>
+                    <Text style={[text.micro, { color: colors.textMuted, paddingHorizontal: 2 }]}>
+                      Price alerts ({priceAlerts.alerts.filter((a) => a.enabled).length} active)
+                    </Text>
+                    <GlassSurface radius={18} style={{ gap: 4, padding: 12 }}>
+                      {priceAlerts.alerts.map((pa, idx) => (
+                        <View
+                          key={pa.id}
+                          style={{
+                            alignItems: 'center',
+                            borderTopColor: colors.hairline,
+                            borderTopWidth: idx === 0 ? 0 : 1,
+                            flexDirection: 'row',
+                            gap: 10,
+                            paddingVertical: 8,
+                          }}
+                        >
+                          <AppPressable
+                            onPress={() => (pa.mint ? router.push(ROUTES.token(pa.mint)) : undefined)}
+                            style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}
+                            wrapperStyle={{ flex: 1 }}
+                          >
+                            <Bell color={pa.enabled ? colors.accent : colors.textFaint} size={16} />
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  text.bodyStrong,
+                                  { color: pa.enabled ? colors.text : colors.textMuted, fontSize: 14 },
+                                ]}
+                              >
+                                {pa.symbol}
+                              </Text>
+                              <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                                {pa.direction === 'move_pct'
+                                  ? `±${pa.pct}% in ${pa.windowMin ?? 15}m`
+                                  : `${pa.direction === 'above' ? 'Above' : 'Below'} ${formatUsdPrice(String(pa.targetPriceUsd ?? 0))}`}
+                                {pa.repeat ? ' · repeat' : pa.enabled ? ' · one-shot' : ' · triggered'}
+                              </Text>
+                            </View>
+                          </AppPressable>
+                          <AppPressable
+                            accessibilityLabel={pa.enabled ? 'Pause alert' : 'Enable alert'}
+                            onPress={() => priceAlerts.toggle.mutate({ enabled: !pa.enabled, id: pa.id })}
+                            style={{
+                              backgroundColor: pa.enabled ? colors.accentTint : colors.surface2,
+                              borderRadius: 8,
+                              paddingHorizontal: 9,
+                              paddingVertical: 5,
+                            }}
+                          >
+                            <Text style={[text.micro, { color: pa.enabled ? colors.accent : colors.textMuted }]}>
+                              {pa.enabled ? 'On' : 'Off'}
+                            </Text>
+                          </AppPressable>
+                          <AppPressable
+                            accessibilityLabel="Delete price alert"
+                            onPress={() => priceAlerts.remove.mutate(pa.id)}
+                            style={{ padding: 6 }}
+                          >
+                            <Trash2 color={colors.textMuted} size={15} />
+                          </AppPressable>
+                        </View>
+                      ))}
+                    </GlassSurface>
+                  </View>
+                ) : null
+              }
               ListEmptyComponent={
                 <GlassSurface radius={24} style={{ gap: 6, marginTop: 24, padding: 24 }}>
                   <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>

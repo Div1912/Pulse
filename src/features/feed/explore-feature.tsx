@@ -10,6 +10,7 @@ import {
   Laugh,
   Layers,
   Sparkles,
+  Star,
   TrendingUp,
   Users,
   X,
@@ -38,6 +39,7 @@ const ICON: Record<ExploreItem['id'], LucideIcon> = {
   stocks: Banknote,
   top: Coins,
   trending: TrendingUp,
+  watchlist: Star,
 }
 
 /** Every market category Pulse covers, with its 24-hour volume. A row opens that list (or the perps hub). */

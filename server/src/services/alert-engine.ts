@@ -9,12 +9,14 @@ import {
   MIN_HELD_USD,
   priceDrop,
 } from '../rules/alerts'
+import { evaluatePriceAlert } from '../rules/price-alerts'
 import { shortAddress } from '../rules/format'
 import { buildSummary, isSummaryTime, istDay } from '../rules/summary'
 import { followedBuys, smartTokensNow } from './smart-money'
 import { skrNameOf } from './seeker-identity'
 import { listFollows } from './user-store'
-import { tokenPools, walletBalances } from './coingecko/rest'
+import { multiTokens, tokenPools, walletBalances } from './coingecko/rest'
+import { allPriceAlertUsers, listPriceAlerts, updatePriceAlert, watchedPriceAlertMints } from './price-alert-store'
 import { liquidityChange1h, liquidityChangeLive, recordLiquidity } from './liquidity-history'
 import { startOhlcvStream } from './coingecko/ohlcv-stream'
 import { onCreditLevel } from './coingecko/usage'
@@ -135,9 +137,77 @@ export async function checkUser(user: string) {
   held.set(user, mine)
 }
 
+/** Evaluates every enabled spot price alert targeting `mint` on a live tick or 60s poll (M1). */
+export function checkPriceAlertsForMint(mint: string, priceUsd: number, tickAt: number, now = Date.now()) {
+  if (!Number.isFinite(priceUsd) || priceUsd <= 0) return
+  const samples = priceSamples(mint)
+  for (const user of allPriceAlertUsers()) {
+    for (const alert of listPriceAlerts(user)) {
+      if (!alert.enabled || alert.kind !== 'spot' || alert.mint !== mint) continue
+      const res = evaluatePriceAlert(alert, priceUsd, tickAt, samples, now)
+      if (
+        res.fired ||
+        res.nextLastPriceUsd !== alert.lastPriceUsd ||
+        res.nextEnabled !== alert.enabled ||
+        res.nextLastFiredAt !== alert.lastFiredAt
+      ) {
+        updatePriceAlert(user, alert.id, (cur) => ({
+          ...cur,
+          enabled: res.nextEnabled,
+          lastFiredAt: res.nextLastFiredAt,
+          lastPriceUsd: res.nextLastPriceUsd,
+        }))
+      }
+      if (res.fired && res.title && res.caption) {
+        addAlert({
+          at: now,
+          caption: res.caption,
+          mint,
+          symbol: alert.symbol,
+          title: res.title,
+          type: 'price_alert',
+          user,
+        })
+        const to = pushTokenOf(user)
+        if (to) {
+          void sendPush({
+            body: res.caption,
+            data: { mint, route: `/token/${mint}`, symbol: alert.symbol, type: 'price_alert' },
+            title: res.title,
+            to,
+          })
+        }
+      }
+    }
+  }
+}
+
+/** 60s backup poll for mints with active price alerts (covers tokens the user doesn't hold or demo-key setups). */
+async function pollPriceAlerts() {
+  const mints = watchedPriceAlertMints()
+  if (mints.length === 0) return
+  const now = Date.now()
+  for (let i = 0; i < mints.length; i += 30) {
+    const chunk = mints.slice(i, i + 30)
+    try {
+      const map = await multiTokens(chunk)
+      for (const [mint, item] of map) {
+        const price = item.priceUsd
+        if (price !== null && price > 0) {
+          recordPrice(mint, price, now)
+          checkPriceAlertsForMint(mint, price, now, now)
+        }
+      }
+    } catch {
+      // Fallback gracefully until next tick.
+    }
+  }
+}
+
 /** A live price from the CoinGecko stream: check every user who holds that token, right away. */
 export function onTick(tick: TokenTick) {
   recordPrice(tick.mint, tick.priceUsd, tick.at)
+  checkPriceAlertsForMint(tick.mint, tick.priceUsd, tick.at)
   let pullPct: number | null = null
   if (tick.pool && tick.reserveUsd !== null) {
     pullPct = liquidityChangeLive(tick.pool, tick.reserveUsd, tick.at)
@@ -329,8 +399,9 @@ async function tick() {
         console.error('alert check failed', user.slice(0, 6), error)
       }
     }
-    // Stream live prices for every token someone holds (up to 100).
-    stream?.setTokens([...held.values()].flatMap((m) => [...m.keys()]))
+    await pollPriceAlerts()
+    // Stream live prices for held tokens + price-alert tokens (up to 100).
+    stream?.setTokens([...new Set([...[...held.values()].flatMap((m) => [...m.keys()]), ...watchedPriceAlertMints()])])
     // Stream trades on held tokens' pools and on the pools smart wallets trade (up to 100).
     if (tradeStream) {
       await refreshSmartPools()

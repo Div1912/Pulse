@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react-native'
 import { memo } from 'react'
 import { Text, View } from 'react-native'
 
@@ -16,10 +17,14 @@ export const FeedRow = memo(function FeedRow({
   card,
   index = 0,
   onPress,
+  onToggleStar,
+  starred,
 }: {
   card: FeedCard
   index?: number
   onPress?: (card: FeedCard) => void
+  onToggleStar?: (mint: string) => void
+  starred?: boolean
 }) {
   const change = card.change1hPct
   const isUp = change !== null && change > 0
@@ -79,6 +84,19 @@ export const FeedRow = memo(function FeedRow({
           {formatChange(change)}
         </Text>
       </View>
+      {onToggleStar ? (
+        <AppPressable
+          accessibilityLabel={starred ? `Remove ${card.symbol} from watchlist` : `Star ${card.symbol}`}
+          onPress={() => onToggleStar(card.mint)}
+          style={{ padding: 4 }}
+        >
+          <Star
+            color={starred ? colors.accent : colors.textFaint}
+            fill={starred ? colors.accent : 'transparent'}
+            size={15}
+          />
+        </AppPressable>
+      ) : null}
     </AppPressable>
   )
 })

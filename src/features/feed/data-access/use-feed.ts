@@ -6,6 +6,7 @@ import type { FeedTab } from '@/shared/api/types'
 /** Feed stale time is 15 s (ARCHITECTURE §4). Refetches quietly while the screen is open. */
 export function useFeed(tab: FeedTab) {
   return useQuery({
+    enabled: tab !== 'watchlist',
     queryFn: () => fetchFeed(tab),
     queryKey: ['feed', tab],
     refetchInterval: 15_000,

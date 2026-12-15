@@ -246,7 +246,7 @@ Covered by the "Done when" lines above; one test file per task; CI green.
 **Gate (phone recording):** set a price alert and a watchlist star from the token page; the lock-screen alert fires
 once at the level and opens the token.
 
-### M1 Price alerts — ⬜ (F2, F6)
+### M1 Price alerts — 🧪 (F2, F6)
 
 **What:** alert when a token or perp crosses a price (above/below) or moves X % in a window. Create from the token
 page, chart long-press (R2), position row. List, edit, delete. One-shot or repeating (with cooldown).
@@ -270,7 +270,7 @@ page, chart long-press (R2), position row. List, edit, delete. One-shot or repea
 **Done when:** `price-alerts.test.ts` (cross up, cross down, no fire on create, stale data ignored, cooldown, one-shot
 disables); route tests; phone recording of the gate. 0.8 then re-enables the copy.
 
-### M2 Token watchlist — ⬜ (F2)
+### M2 Token watchlist — 🧪 (F2)
 
 **What:** star a token anywhere; Markets gets a "Watchlist" tab with live price and 24 h change.
 **How:** `server/src/services/watchlist-store.ts` + `routes/watchlist.ts` (`GET/PUT /watchlist`, max 100); app store
@@ -357,7 +357,7 @@ depth component; recent trades list.
 
 **Gate:** a pasted DexScreener link opens the token with candles, trades feed and my levels drawn.
 
-### R5 Link and CA intake — ⬜ (F2, F4)
+### R5 Link and CA intake — 🧪 (F2, F4)
 
 **What:** paste or share a DexScreener / Birdeye / jup.ag / pump.fun / Solscan / X link or a raw mint → token page (or
 Lens) with the mint resolved.
@@ -368,7 +368,7 @@ use-incoming-share.ts` and the header search call it; clipboard banner "Open <to
 **Done when:** `link-parse.test.ts` with ≥ 15 real-looking URLs per site (incl. tracking params, mobile links);
 unknown link → clear message.
 
-### R2 Candle chart with levels — ⬜ (F2, F5)
+### R2 Candle chart with levels — 🧪 (F2, F5)
 
 **What:** candles 1m–1D, volume, MA/EMA/VWAP toggles; horizontal lines for my entry, SL/TP, price alerts and Lens plan;
 long-press at a price → "Set alert here".
@@ -578,10 +578,14 @@ Perps: several reduce-only exits if Phoenix supports it; spot: extra targets bec
 
 ## I. Progress log
 
-| Date        | Change                                                                                                                                                                                                                                                                                                                  | Evidence              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 15 Dec 2026 | **0.6–0.9 Versus guard RPC check, shared `ReceiptStateBanner`, claims audit** (🧪/✅): `isGuardDeployed` now checks `executable && BPF_LOADER_OWNERS` (60s cache + 4 RPC unit tests), added `ReceiptStateBanner` + `presentReceiptState`, verified 0 false `gasless/audited/guaranteed` claims in `src/` & `README.md`. | `versus-live.test.ts` |
-| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks.                               | `routes/lens.test.ts` |
-| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.                                        | `lens.test.ts`        |
-| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                                                          | `trigger.test.ts`     |
-| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                                              | this file             |
+| Date        | Change                                                                                                                                                                                                                                                                                                                  | Evidence                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 15 Dec 2026 | **R2 Candle chart with levels** (🧪): `src/shared/indicators.ts` (MA/EMA/VWAP + tests), SVG candlestick + volume chart in `token-ui-chart.tsx` with `Candles                                                                                                                                                            | Line` toggle, ENTRY/TP/SL/ALERT horizontal level lines, and long-press at price to create a price alert. | `indicators.test.ts` |
+| 15 Dec 2026 | **R5 Link & CA intake** (🧪): `rules/link-parse.ts` (21 URL tests covering DexScreener, Birdeye, pump.fun, jup.ag, Solscan, GeckoTerminal, GMGN, Axiom, Photon, BullX, Raydium, X), `POST /resolve` endpoint, and Global Search auto-resolver card.                                                                     | `link-parse.test.ts`                                                                                     |
+| 15 Dec 2026 | **M2 Token watchlist** (🧪): `watchlist-store.ts` + `routes/watchlist.ts` (`GET/PUT /watchlist`, `/watchlist/cards`), MMKV + union-merge client sync, Star buttons on token header & market rows, and live `Watchlist` tab in Markets.                                                                                  | `watchlist.test.ts`                                                                                      |
+| 15 Dec 2026 | **M1 Price alerts** (🧪): `rules/price-alerts.ts`, `price-alert-store.ts`, `routes/price-alerts.ts` (`GET/POST/PATCH/DELETE /alerts/price`), hooked into `alert-engine.ts` live `onTick` + 60s poll + FCM push, token header bell + `PriceAlertSheet`, and Alerts screen section.                                       | `price-alerts.test.ts`                                                                                   |
+| 15 Dec 2026 | **0.6–0.9 Versus guard RPC check, shared `ReceiptStateBanner`, claims audit** (🧪/✅): `isGuardDeployed` now checks `executable && BPF_LOADER_OWNERS` (60s cache + 4 RPC unit tests), added `ReceiptStateBanner` + `presentReceiptState`, verified 0 false `gasless/audited/guaranteed` claims in `src/` & `README.md`. | `versus-live.test.ts`                                                                                    |
+| 15 Dec 2026 | **0.3 & 0.4 Honest Lens execution states + Watcher filter** (🧪): expanded `LensDecision` (`prepared/submitted/confirmed/cancelled/failed/unknown/legacy`), added `PATCH /lens/journal/:id`, lazy legacy migration, `isWatchableLensEntry` watcher gate, and spot review state callbacks.                               | `routes/lens.test.ts`                                                                                    |
+| 15 Dec 2026 | **0.2 & 0.5 Spot stop sizing + Waiting-for-entry guard** (🧪): added `walletBalanceUsd` clamping + `canTradeNow()` in `rules/lens.ts`, table-driven spot sizing tests, "If stopped out you lose ≈ $X (incl. fees)" copy, and blocked direct market-buy when `waiting_for_entry`.                                        | `lens.test.ts`                                                                                           |
+| 15 Dec 2026 | **0.1 Exact spot TP/SL** (🧪): `parseExactExit` + `parseExactAlertLevels`, `/trigger/craft` & `/exits/:mint` exact levels, removed `snapChoice` in Lens, review shows exact TP/SL prices & % without snapping.                                                                                                          | `trigger.test.ts`                                                                                        |
+| 15 Dec 2026 | Plan rewritten in the repo root with what / how / done-when per task. No task from this file is built yet.                                                                                                                                                                                                              | this file                                                                                                |

@@ -8,6 +8,7 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-nati
 import { $session } from '@/features/auth/session-store'
 import { useFeed } from '@/features/feed/data-access/use-feed'
 import { useTokenSearch } from '@/features/feed/data-access/use-token-search'
+import { useWatchlist } from '@/features/feed/watchlist-store'
 import {
   addRecentSearch,
   clearRecentSearches,
@@ -102,6 +103,7 @@ export function FeedFeatureMarkets() {
   const [searchFocused, setSearchFocused] = useState(false)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const feed = useFeed(tab)
+  const watchlist = useWatchlist(tab === 'watchlist')
   const search = useTokenSearch(query, feed.data?.cards)
   const searching = search.active
   const signedIn = session !== null
@@ -114,13 +116,21 @@ export function FeedFeatureMarkets() {
     [query, router],
   )
   const renderCard = useCallback(
-    ({ index, item }: { index: number; item: FeedCard }) => <FeedRow card={item} index={index} onPress={openToken} />,
-    [openToken],
+    ({ index, item }: { index: number; item: FeedCard }) => (
+      <FeedRow
+        card={item}
+        index={index}
+        onPress={openToken}
+        onToggleStar={watchlist.toggle}
+        starred={watchlist.mints.includes(item.mint)}
+      />
+    ),
+    [openToken, watchlist.mints, watchlist.toggle],
   )
 
   const cards = useMemo(
-    () => (searching ? search.cards : (feed.data?.cards ?? [])),
-    [feed.data?.cards, search.cards, searching],
+    () => (searching ? search.cards : tab === 'watchlist' ? watchlist.cards : (feed.data?.cards ?? [])),
+    [feed.data?.cards, search.cards, searching, tab, watchlist.cards],
   )
 
   const movers = useMemo(() => {
@@ -270,11 +280,17 @@ export function FeedFeatureMarkets() {
       </View>
 
       <View style={{ flex: 1 }}>
-        {(searching ? search.waiting && cards.length === 0 : feed.isPending) ? (
+        {(
+          searching
+            ? search.waiting && cards.length === 0
+            : tab === 'watchlist'
+              ? watchlist.cardsQuery.isPending && watchlist.mints.length > 0
+              : feed.isPending
+        ) ? (
           <Centered>
             <PulseLoader color={colors.accent} />
           </Centered>
-        ) : !searching && feed.isError && cards.length === 0 ? (
+        ) : !searching && tab !== 'watchlist' && feed.isError && cards.length === 0 ? (
           <Centered>
             <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
               {"Couldn't load markets"}
@@ -289,16 +305,25 @@ export function FeedFeatureMarkets() {
             <Text style={[text.bodyStrong, { color: colors.text, textAlign: 'center' }]}>
               {searching
                 ? `No token found for “${query.trim()}”`
-                : tab === 'smart'
-                  ? 'No tracked smart wallet holdings right now'
-                  : 'Nothing here right now'}
+                : tab === 'watchlist'
+                  ? 'Your watchlist is empty'
+                  : tab === 'smart'
+                    ? 'No tracked smart wallet holdings right now'
+                    : 'Nothing here right now'}
             </Text>
             <Text style={[text.body, { color: colors.textMuted, textAlign: 'center' }]}>
-              {searching ? 'Try the symbol, name, or Solana mint address.' : 'Pull down to refresh.'}
+              {searching
+                ? 'Try the symbol, name, or Solana mint address.'
+                : tab === 'watchlist'
+                  ? 'Tap the star on any token to track its live price here.'
+                  : 'Pull down to refresh.'}
             </Text>
           </Centered>
         ) : (
-          <PulseRefresh onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching}>
+          <PulseRefresh
+            onRefresh={() => void (tab === 'watchlist' ? watchlist.cardsQuery.refetch() : feed.refetch())}
+            refreshing={tab === 'watchlist' ? watchlist.cardsQuery.isRefetching : feed.isRefetching}
+          >
             <FlashList
               contentContainerStyle={{ paddingBottom: 112, paddingTop: 4 }}
               data={cards}

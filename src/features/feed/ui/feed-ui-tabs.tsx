@@ -8,6 +8,7 @@ import { AppPressable } from '@/shared/ui/pressable'
 
 export const FEED_TABS: { id: FeedTab; label: string }[] = [
   { id: 'top', label: 'Top' },
+  { id: 'watchlist', label: 'Watchlist' },
   { id: 'trending', label: 'Trending' },
   { id: 'new', label: 'New' },
   { id: 'memes', label: 'Memes' },

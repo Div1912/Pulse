@@ -1,7 +1,8 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
+import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowUpRight, Search, Wallet, X } from 'lucide-react-native'
+import { ArrowUpRight, Link2, Search, Wallet, X } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
 
@@ -16,6 +17,7 @@ import {
 } from '@/features/feed/util/elastic-search'
 import { $watched, unwatch, watch } from '@/features/lookup/watched-store'
 import { PortfolioView } from '@/features/portfolio/portfolio-feature-view'
+import { looksLikeSolanaLink, resolveSolanaLink } from '@/shared/api/resolve-link'
 import type { FeedCard } from '@/shared/api/types'
 import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
@@ -48,8 +50,16 @@ export function LookupFeatureWallet() {
   const watched = useStore($watched)
 
   const topFeed = useFeed('top')
-  const search = useTokenSearch(tab === 'tokens' ? query : '', topFeed.data?.cards)
   const trimmed = query.trim()
+  const isExternalLink = tab === 'tokens' && looksLikeSolanaLink(trimmed)
+  const linkResolve = useQuery({
+    enabled: isExternalLink,
+    queryFn: () => resolveSolanaLink(trimmed),
+    queryKey: ['resolve-link', trimmed],
+    retry: false,
+    staleTime: 60_000,
+  })
+  const search = useTokenSearch(tab === 'tokens' && !isExternalLink ? query : '', topFeed.data?.cards)
   const looksLikeAddress = SOLANA_ADDRESS.test(trimmed)
 
   const openToken = useCallback(
@@ -120,13 +130,17 @@ export function LookupFeatureWallet() {
               onSubmitEditing={() => {
                 if (tab === 'wallet') {
                   submitWallet()
+                } else if (linkResolve.data?.mint) {
+                  router.push(ROUTES.token(linkResolve.data.mint))
                 } else if (search.cards.length > 0) {
                   openToken(search.cards[0]!)
                 } else if (looksLikeAddress) {
                   inspectWallet(trimmed)
                 }
               }}
-              placeholder={tab === 'tokens' ? 'Search SOL, JUP, mint, or wallet' : 'Paste a Solana wallet address'}
+              placeholder={
+                tab === 'tokens' ? 'Search SOL, paste link, mint, or wallet' : 'Paste a Solana wallet address'
+              }
               placeholderTextColor={colors.textFaint}
               returnKeyType="search"
               style={[text.body, { color: colors.text, flex: 1, paddingVertical: 0 }]}
@@ -204,6 +218,70 @@ export function LookupFeatureWallet() {
 
       {tab === 'tokens' ? (
         <View style={{ flex: 1 }}>
+          {/* Smart DEX link resolver card (DexScreener / Birdeye / pump.fun / jup.ag / Solscan / Axiom) */}
+          {isExternalLink ? (
+            <View style={{ marginBottom: 10 }}>
+              {linkResolve.isFetching ? (
+                <View
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surface,
+                    borderColor: colors.hairline,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    flexDirection: 'row',
+                    gap: 10,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <ActivityIndicator color={colors.accent} size="small" />
+                  <Text style={[text.caption, { color: colors.textMuted }]}>Resolving Solana link…</Text>
+                </View>
+              ) : linkResolve.data ? (
+                <AppPressable
+                  accessibilityLabel={`Open ${linkResolve.data.symbol}`}
+                  onPress={() => router.push(ROUTES.token(linkResolve.data.mint))}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surface,
+                    borderColor: colors.accentTint,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    flexDirection: 'row',
+                    gap: 10,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <Link2 color={colors.accent} size={18} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[text.bodyStrong, { color: colors.text, fontSize: 14 }]}>
+                      Open {linkResolve.data.symbol} ({linkResolve.data.name})
+                    </Text>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>
+                      Resolved from {linkResolve.data.source} · {shortAddress(linkResolve.data.mint)}
+                    </Text>
+                  </View>
+                  <ArrowUpRight color={colors.accent} size={17} />
+                </AppPressable>
+              ) : linkResolve.isError ? (
+                <View
+                  style={{
+                    backgroundColor: colors.dangerBg,
+                    borderRadius: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Text style={[text.caption, { color: colors.dangerFg }]}>
+                    Could not find a Solana token in that link. Try a DexScreener, Birdeye, pump.fun, or jup.ag URL.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Smart 1-tap wallet shortcut when user pastes a Solana address */}
           {looksLikeAddress ? (
             <AppPressable

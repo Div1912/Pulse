@@ -2,9 +2,10 @@ import { Hono } from 'hono'
 
 import { fail, upstreamDown } from '../http'
 
-import type { ChartRange, ChartResponse, TokenDetail, TokenImagesResponse } from '../api-types'
+import type { ChartRange, ChartResponse, ResolveLinkResponse, TokenDetail, TokenImagesResponse } from '../api-types'
 import { buildChecklist } from '../rules/checklist'
-import { poolOhlcv, tokenInfo, tokenPools } from '../services/coingecko/rest'
+import { parseSolanaLink } from '../rules/link-parse'
+import { poolOhlcv, searchPools, tokenInfo, tokenPools } from '../services/coingecko/rest'
 import { pickMainPool } from '../rules/main-pool'
 import { assess, num } from '../services/token-safety'
 
@@ -26,6 +27,88 @@ async function mainPool(mint: string) {
 }
 
 export const tokens = new Hono()
+
+/** Resolve a DexScreener / Birdeye / pump.fun / jup.ag / Solscan / X link or raw CA into a Solana token mint (R5). */
+tokens.post('/resolve', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { input?: unknown } | null
+  const raw = typeof body?.input === 'string' ? body.input.trim() : ''
+  const parsed = parseSolanaLink(raw)
+  if (parsed.kind === 'unknown') {
+    return fail(c, 400, 'unknown_link', parsed.reason)
+  }
+
+  try {
+    if (parsed.kind === 'mint') {
+      const pools = await tokenPools(parsed.mint).catch(() => null)
+      const best = pools ? pickMainPool(pools.value.data, parsed.mint) : null
+      const tok = pools?.value.included?.find(
+        (t) => t.type === 'token' && t.attributes.address === parsed.mint,
+      )?.attributes
+      const info = tok ? null : await tokenInfo(parsed.mint).catch(() => null)
+      const symbol =
+        tok?.symbol ??
+        info?.value.data.attributes.symbol ??
+        best?.attributes.name.split('/')[0]?.trim() ??
+        parsed.mint.slice(0, 6)
+      const name = tok?.name ?? info?.value.data.attributes.name ?? best?.attributes.name ?? symbol
+      return c.json({
+        mint: parsed.mint,
+        name,
+        poolAddress: best?.attributes.address ?? null,
+        source: parsed.source,
+        symbol,
+      } satisfies ResolveLinkResponse)
+    }
+
+    const query = parsed.kind === 'pool' ? parsed.pool : parsed.symbol
+    const found = await searchPools(query)
+    const tokMap = new Map(
+      (found.value.included ?? []).filter((t) => t.type === 'token').map((t) => [t.id, t.attributes]),
+    )
+    const ranked = found.value.data
+      .map((p) => ({ pool: p.attributes, tok: tokMap.get(p.relationships.base_token.data.id) }))
+      .filter((x) => Boolean(x.tok))
+      .sort((a, b) => {
+        if (parsed.kind === 'pool') {
+          const aExact = a.pool.address === parsed.pool ? 1 : 0
+          const bExact = b.pool.address === parsed.pool ? 1 : 0
+          if (aExact !== bExact) return bExact - aExact
+        }
+        return (num(b.pool.reserve_in_usd) ?? 0) - (num(a.pool.reserve_in_usd) ?? 0)
+      })
+    const best = ranked[0]
+    if (!best?.tok) {
+      // Fallback: DexScreener/Axiom links sometimes put the mint directly in the URL path instead of the pool.
+      if (parsed.kind === 'pool') {
+        const direct = await tokenPools(parsed.pool).catch(() => null)
+        const directMain = direct ? pickMainPool(direct.value.data, parsed.pool) : null
+        if (directMain && direct) {
+          const tok = direct.value.included?.find(
+            (t) => t.type === 'token' && t.attributes.address === parsed.pool,
+          )?.attributes
+          return c.json({
+            mint: parsed.pool,
+            name: tok?.name ?? directMain.attributes.name,
+            poolAddress: directMain.attributes.address,
+            source: parsed.source,
+            symbol: tok?.symbol ?? directMain.attributes.name.split('/')[0]?.trim() ?? parsed.pool.slice(0, 6),
+          } satisfies ResolveLinkResponse)
+        }
+      }
+      return fail(c, 404, 'not_found', 'Could not resolve a Solana token from that link.')
+    }
+    return c.json({
+      mint: best.tok.address,
+      name: best.tok.name,
+      poolAddress: best.pool.address,
+      source: parsed.source,
+      symbol: best.tok.symbol,
+    } satisfies ResolveLinkResponse)
+  } catch (error) {
+    console.error('resolve link failed', error)
+    return upstreamDown(c)
+  }
+})
 
 /** Logos for up to 20 tokens from CoinGecko token info (cached 5 min). A token without one maps to null. */
 tokens.get('/tokens/images', async (c) => {

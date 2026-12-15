@@ -1,7 +1,8 @@
 /** Response shapes shared with the app (copied into src/shared/api/types.ts; keep in sync). */
 export type SafetyLabel = 'safe' | 'risky' | 'danger' | 'unknown'
 
-export type FeedTab = 'top' | 'trending' | 'new' | 'smart' | 'memes' | 'defi' | 'staking' | 'stables' | 'stocks'
+export type FeedTab =
+  'top' | 'watchlist' | 'trending' | 'new' | 'smart' | 'memes' | 'defi' | 'staking' | 'stables' | 'stocks'
 
 export interface FeedCard {
   mint: string
@@ -296,6 +297,7 @@ export type AlertType =
   | 'perp_funding'
   | 'lens_outcome'
   | 'transaction'
+  | 'price_alert'
 
 export interface AlertItem {
   id: string
@@ -419,6 +421,45 @@ export interface ExitAlert {
 
 export interface ExitsResponse {
   exits: ExitAlert[]
+}
+
+export type PriceAlertDirection = 'above' | 'below' | 'move_pct'
+
+/** User-defined level or % move price alert for a Solana token or perp market (M1). */
+export interface PriceAlert {
+  id: string
+  kind: 'spot' | 'perp'
+  mint: string | null
+  symbol: string
+  direction: PriceAlertDirection
+  targetPriceUsd: number | null
+  pct: number | null
+  windowMin: number | null
+  repeat: boolean
+  cooldownMin: number
+  enabled: boolean
+  createdAt: number
+  lastPriceUsd: number | null
+  lastFiredAt: number | null
+}
+
+export interface PriceAlertsResponse {
+  alerts: PriceAlert[]
+}
+
+/** Synced per-user token watchlist (M2). */
+export interface WatchlistResponse {
+  mints: string[]
+  cards?: FeedCard[]
+}
+
+/** Resolved token from a DexScreener / Birdeye / pump.fun / jup.ag / Solscan / X link (R5). */
+export interface ResolveLinkResponse {
+  mint: string
+  symbol: string
+  name: string
+  source: string
+  poolAddress: string | null
 }
 
 /** One trade by the wallet in a token Pulse is tracking (CoinGecko keeps the last 24 h). */

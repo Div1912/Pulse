@@ -5,6 +5,8 @@ import { env, rpcProvider } from './env'
 import { flushPersistence, startPersistence } from './persist'
 import { fcmProject } from './services/fcm'
 import { alerts } from './routes/alerts'
+import { priceAlerts } from './routes/price-alerts'
+import { watchlist } from './routes/watchlist'
 import { auth } from './routes/auth'
 import { googleAuth } from './routes/google-auth'
 import { exits } from './routes/exits'
@@ -63,6 +65,8 @@ app.route('/', perps)
 app.route('/', watch)
 app.route('/', smart)
 app.route('/', alerts)
+app.route('/', priceAlerts)
+app.route('/', watchlist)
 app.route('/', fx)
 app.route('/', exits)
 app.route('/', predict)
