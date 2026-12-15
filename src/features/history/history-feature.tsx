@@ -8,6 +8,7 @@ import {
   ChartCandlestick,
   CheckCircle2,
   CircleAlert,
+  Download,
   ExternalLink,
   Gift,
   Receipt,
@@ -19,11 +20,11 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
-import { Linking, Platform, ScrollView, SectionList, Text, View } from 'react-native'
+import { Linking, Platform, ScrollView, SectionList, Share, Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { $session } from '@/features/auth/session-store'
-import { api, ApiError } from '@/shared/api/client'
+import { api, ApiError, API_URL } from '@/shared/api/client'
 import type { HistoryItem, HistoryKind, HistoryResponse } from '@/shared/api/types'
 import { shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
@@ -126,7 +127,25 @@ export function HistoryFeature() {
   const money = useMoney()
   const [filter, setFilter] = useState<FilterId>('all')
   const [selected, setSelected] = useState<HistoryItem | null>(null)
+  const [exporting, setExporting] = useState(false)
   const signedIn = session !== null && !session.user.local
+
+  async function handleExportCsv() {
+    if (!session || exporting) return
+    setExporting(true)
+    try {
+      const res = await fetch(`${API_URL}/history/export.csv`, {
+        headers: { authorization: `Bearer ${session.token}` },
+      })
+      if (!res.ok) throw new Error('Could not export CSV right now.')
+      const csv = await res.text()
+      await Share.share({ message: csv, title: 'pulse-history.csv' })
+    } catch {
+      // Dismissed or failed quietly.
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const query = useQuery({
     enabled: signedIn,
@@ -156,6 +175,25 @@ export function HistoryFeature() {
       >
         <Text style={[text.title, { color: colors.text }]}>Activity</Text>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          {signedIn ? (
+            <AppPressable
+              accessibilityLabel="Export activity as CSV"
+              disabled={exporting}
+              onPress={() => void handleExportCsv()}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surface2,
+                borderColor: colors.hairline,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                height: 34,
+                justifyContent: 'center',
+                width: 34,
+              }}
+            >
+              <Download color={colors.textMuted} size={15} />
+            </AppPressable>
+          ) : null}
           {session ? (
             <AppPressable
               accessibilityLabel="Open wallet on Solscan"

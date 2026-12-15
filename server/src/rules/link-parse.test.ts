@@ -14,10 +14,15 @@ describe('parseSolanaLink (R5)', () => {
       pool: POOL,
       source: 'dexscreener',
     })
-    // 2. DexScreener mobile subdomain
+    // 2. DexScreener mobile subdomain & lowercase browser URL
     expect(parseSolanaLink(`https://m.dexscreener.com/solana/${POOL}`)).toEqual({
       kind: 'pool',
       pool: POOL,
+      source: 'dexscreener',
+    })
+    expect(parseSolanaLink(`https://dexscreener.com/solana/${POOL.toLowerCase()}`)).toEqual({
+      kind: 'pool',
+      pool: POOL.toLowerCase(),
       source: 'dexscreener',
     })
     // 3. Birdeye standard

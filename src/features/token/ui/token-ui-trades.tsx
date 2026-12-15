@@ -51,12 +51,12 @@ export function TokenTrades({ mint }: { mint: string }) {
         <Text style={[text.caption, { color: colors.textMuted }]}>No recent trades reported for this pool.</Text>
       ) : (
         <View style={{ gap: 8 }}>
-          {trades.map((tr) => {
+          {trades.map((tr, idx) => {
             const isBuy = tr.side === 'buy'
             const sideColor = isBuy ? colors.up : colors.down
             return (
               <View
-                key={`${tr.txHash}-${tr.at}`}
+                key={`${tr.txHash}-${tr.at}-${idx}`}
                 style={{
                   alignItems: 'center',
                   borderTopColor: colors.hairline,

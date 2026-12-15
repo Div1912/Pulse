@@ -1,7 +1,17 @@
 import { FlashList } from '@shopify/flash-list'
 import { useStore } from '@nanostores/react'
+import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Compass, Search, SlidersHorizontal, TrendingDown, TrendingUp, X } from 'lucide-react-native'
+import {
+  ArrowUpRight,
+  Compass,
+  Link2,
+  Search,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from 'lucide-react-native'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
 
@@ -22,8 +32,9 @@ import { FEED_TABS, FeedTabs } from '@/features/feed/ui/feed-ui-tabs'
 import { MarketsHeaderBg } from '@/features/feed/ui/markets-header-bg'
 import { PracticeBanner } from '@/features/practice/practice-banner'
 import { ApiError } from '@/shared/api/client'
+import { looksLikeSolanaLink, resolveSolanaLink } from '@/shared/api/resolve-link'
 import type { FeedCard, FeedTab } from '@/shared/api/types'
-import { formatChange, formatUsdPrice } from '@/shared/format'
+import { formatChange, formatUsdPrice, shortAddress } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, tabular, text } from '@/shared/tokens'
 import { AppHeader } from '@/shared/ui/app-header'
@@ -109,8 +120,17 @@ export function FeedFeatureMarkets() {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches())
   const feed = useFeed(tab)
   const watchlist = useWatchlist(tab === 'watchlist')
-  const search = useTokenSearch(query, feed.data?.cards)
-  const searching = search.active
+  const trimmedQuery = query.trim()
+  const isExternalLink = looksLikeSolanaLink(trimmedQuery)
+  const linkResolve = useQuery({
+    enabled: isExternalLink,
+    queryFn: () => resolveSolanaLink(trimmedQuery),
+    queryKey: ['markets-resolve-link', trimmedQuery],
+    retry: false,
+    staleTime: 60_000,
+  })
+  const search = useTokenSearch(isExternalLink ? '' : query, feed.data?.cards)
+  const searching = search.active || isExternalLink
   const signedIn = session !== null
 
   const openToken = useCallback(
@@ -176,7 +196,14 @@ export function FeedFeatureMarkets() {
               onBlur={() => setSearchFocused(false)}
               onChangeText={setQuery}
               onFocus={() => setSearchFocused(true)}
-              placeholder="Search SOL, JUP, BONK or paste mint"
+              onSubmitEditing={() => {
+                if (linkResolve.data?.mint) {
+                  router.push(ROUTES.token(linkResolve.data.mint))
+                } else if (search.cards.length > 0) {
+                  openToken(search.cards[0]!)
+                }
+              }}
+              placeholder="Search SOL, paste DexScreener link, or mint"
               placeholderTextColor={colors.textFaint}
               returnKeyType="search"
               style={[text.body, { color: colors.text, flex: 1, paddingVertical: 0 }]}
@@ -295,13 +322,74 @@ export function FeedFeatureMarkets() {
       </View>
 
       <View style={{ flex: 1 }}>
-        {(
-          searching
-            ? search.waiting && cards.length === 0
-            : tab === 'watchlist'
-              ? watchlist.cardsQuery.isPending && watchlist.mints.length > 0
-              : feed.isPending
-        ) ? (
+        {isExternalLink ? (
+          <View style={{ paddingTop: 6 }}>
+            {linkResolve.isFetching ? (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  flexDirection: 'row',
+                  gap: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 14,
+                }}
+              >
+                <ActivityIndicator color={colors.accent} size="small" />
+                <Text style={[text.caption, { color: colors.textMuted }]}>Resolving Solana link…</Text>
+              </View>
+            ) : linkResolve.data ? (
+              <AppPressable
+                accessibilityLabel={`Open ${linkResolve.data.symbol}`}
+                onPress={() => router.push(ROUTES.token(linkResolve.data.mint))}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.surface,
+                  borderColor: colors.accentTint,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  flexDirection: 'row',
+                  gap: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 14,
+                }}
+              >
+                <Link2 color={colors.accent} size={18} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[text.bodyStrong, { color: colors.text, fontSize: 15 }]}>
+                    Open {linkResolve.data.symbol} ({linkResolve.data.name})
+                  </Text>
+                  <Text style={[text.micro, { color: colors.textMuted }]}>
+                    Resolved from {linkResolve.data.source} · {shortAddress(linkResolve.data.mint)}
+                  </Text>
+                </View>
+                <ArrowUpRight color={colors.accent} size={18} />
+              </AppPressable>
+            ) : linkResolve.isError ? (
+              <View
+                style={{
+                  backgroundColor: colors.dangerBg,
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                }}
+              >
+                <Text style={[text.caption, { color: colors.dangerFg }]}>
+                  Could not find a Solana token in that link. Try a DexScreener, Birdeye, pump.fun, or jup.ag URL.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+            searching
+              ? search.waiting && cards.length === 0
+              : tab === 'watchlist'
+                ? watchlist.cardsQuery.isPending && watchlist.mints.length > 0
+                : feed.isPending
+          ) ? (
           <Centered>
             <PulseLoader color={colors.accent} />
           </Centered>

@@ -2,8 +2,9 @@ import { Hono } from 'hono'
 
 import { fail, upstreamDown } from '../http'
 
-import type { Holding, PortfolioResponse } from '../api-types'
+import type { Holding, PortfolioHistoryResponse, PortfolioResponse } from '../api-types'
 import { buildPositions } from '../rules/positions'
+import { getPortfolioHistory, recordPortfolioSnapshot } from '../services/portfolio-history-store'
 import { tradesOf } from '../services/trade-store'
 import { walletFromRequest } from './auth'
 import {
@@ -160,6 +161,8 @@ portfolio.get('/portfolio/:address', async (c) => {
           values,
         )
 
+    recordPortfolioSnapshot(address, totalValueUsd)
+
     return c.json({
       address,
       allTimePnlUsd: positions.length > 0 ? positions.reduce((sum, p) => sum + p.pnlUsd, 0) : null,
@@ -176,4 +179,14 @@ portfolio.get('/portfolio/:address', async (c) => {
     console.error('portfolio failed', error)
     return upstreamDown(c)
   }
+})
+
+/** H1: Daily portfolio net-worth history (up to 90 days). */
+portfolio.get('/portfolio/:address/history', (c) => {
+  const address = c.req.param('address')
+  if (!ADDRESS.test(address)) return fail(c, 400, 'bad_address', 'That is not a valid wallet address.')
+  return c.json({
+    address,
+    points: getPortfolioHistory(address),
+  } satisfies PortfolioHistoryResponse)
 })

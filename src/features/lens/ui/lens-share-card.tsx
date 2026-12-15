@@ -17,6 +17,7 @@ function fmtRR(v: number | null): string {
 }
 
 export function LensShareCardModal({
+  actualResult = false,
   ev,
   onClose,
   token,
@@ -25,6 +26,7 @@ export function LensShareCardModal({
   visible: boolean
   ev: LensEvaluateResponse
   token?: string | null
+  actualResult?: boolean
   onClose: () => void
 }) {
   const cardRef = useRef<ComponentRef<typeof View>>(null)
@@ -103,8 +105,38 @@ export function LensShareCardModal({
         }}
       >
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[text.label, { color: colors.accent }]}>Pulse · Trade Lens</Text>
-          <Text style={[text.micro, { color: toneColor }]}>{ev.lifecycle.headline}</Text>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            <Text style={[text.label, { color: colors.accent }]}>Pulse · Trade Lens</Text>
+            <View
+              style={{
+                backgroundColor: actualResult ? colors.safeBg : colors.riskyBg,
+                borderRadius: radius.pill,
+                paddingHorizontal: 7,
+                paddingVertical: 2,
+              }}
+            >
+              <Text style={[text.micro, { color: actualResult ? colors.safeFg : colors.riskyFg, fontSize: 10 }]}>
+                {actualResult ? 'ACTUAL' : 'SIMULATED · PLAN'}
+              </Text>
+            </View>
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            {ev.planCheck ? (
+              <View
+                style={{
+                  backgroundColor: colors.surface2,
+                  borderRadius: radius.pill,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                }}
+              >
+                <Text style={[text.micro, { color: colors.text, fontFamily: fonts.bold }]}>
+                  {`Grade ${ev.planCheck.grade}`}
+                </Text>
+              </View>
+            ) : null}
+            <Text style={[text.micro, { color: toneColor }]}>{ev.lifecycle.headline}</Text>
+          </View>
         </View>
 
         <Text style={{ color: colors.text, fontFamily: fonts.serif, fontSize: 34, lineHeight: 38 }}>

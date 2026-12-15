@@ -25,6 +25,7 @@ import { useIncomingSharedImage } from '@/features/lens/use-incoming-share'
 import { useLensExecute } from '@/features/lens/use-lens-execute'
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import { $perpMode } from '@/features/perps/perp-mode-store'
+import { setPracticeOn } from '@/features/practice/practice-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import type { LensDraftView, LensSizeView, LensVenue } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
@@ -198,11 +199,25 @@ export function LensFeature() {
         Alert.alert(
           'Added to Practice',
           `Opened paper ${activeDraft.side.toUpperCase()} on ${ev?.asset.symbol ?? activeDraft.symbolOrMint} with your targets attached.`,
+          [
+            { style: 'cancel', text: 'Stay' },
+            {
+              onPress: () => {
+                setPracticeOn(true)
+                router.push(ev?.asset.activeVenue === 'perp' ? ROUTES.perps : ROUTES.portfolio)
+              },
+              text: 'View position',
+            },
+          ],
         )
       } else {
         Alert.alert(
           'Tracking this setup',
           'For 48 hours Pulse watches whether target or stop loss is hit first and how far price moves, then sends you the result with what you would have made or lost.',
+          [
+            { style: 'cancel', text: 'Stay' },
+            { onPress: () => router.push(ROUTES.lensHistory), text: 'Open Journal' },
+          ],
         )
       }
     } catch (error) {
@@ -715,16 +730,21 @@ export function LensFeature() {
             <LensVerdictCard ev={ev} header={assetHeader} />
 
             {activeDraft && activeDraft.signalTimestampMs === null ? (
-              <GroupCard style={{ gap: 8 }}>
-                <Text style={[text.micro, { color: colors.riskyFg }]}>
-                  Signal time unknown · when was this call posted?
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <View
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 2,
+                }}
+              >
+                <Text style={[text.micro, { color: colors.textMuted }]}>Posted</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
                   {(
                     [
-                      { label: 'Just now', ms: 0 },
-                      { label: '15m ago', ms: 15 * 60_000 },
-                      { label: '1h ago', ms: 60 * 60_000 },
+                      { label: 'Now', ms: 0 },
+                      { label: '15m', ms: 15 * 60_000 },
+                      { label: '1h', ms: 60 * 60_000 },
                       { label: 'Today', ms: 6 * 3_600_000 },
                     ] as const
                   ).map((opt) => (
@@ -732,19 +752,19 @@ export function LensFeature() {
                       key={opt.label}
                       onPress={() => setDraft({ ...activeDraft, signalTimestampMs: Date.now() - opt.ms })}
                       style={{
-                        backgroundColor: colors.surface2,
+                        backgroundColor: colors.surface,
                         borderColor: colors.hairline,
-                        borderRadius: 999,
+                        borderRadius: 8,
                         borderWidth: 1,
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
+                        paddingHorizontal: 9,
+                        paddingVertical: 4,
                       }}
                     >
-                      <Text style={[text.micro, { color: colors.text }]}>{opt.label}</Text>
+                      <Text style={[text.micro, { color: colors.textMuted }]}>{opt.label}</Text>
                     </AppPressable>
                   ))}
                 </View>
-              </GroupCard>
+              </View>
             ) : null}
 
             {ev.planCheck ? (

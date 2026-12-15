@@ -10,8 +10,8 @@ import { $session } from '@/features/auth/session-store'
 import { fetchLensJournal } from '@/features/lens/data-access/lens-api'
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import { WatchTogglePill } from '@/features/watch/watch-button'
-import { isBackendConfigured } from '@/shared/api/client'
-import type { LensCallerScore, LensJournalEntry } from '@/shared/api/types'
+import { api, isBackendConfigured } from '@/shared/api/client'
+import type { LensCallerScore, LensJournalEntry, WeeklyDisciplineReport } from '@/shared/api/types'
 import { timeAgo } from '@/shared/format'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
@@ -104,6 +104,7 @@ function TrackBlock({
 }
 
 const CallerRow = memo(function CallerRow({
+  expectancyR,
   importedCount,
   lateSharePct,
   medianImportRR,
@@ -125,15 +126,36 @@ const CallerRow = memo(function CallerRow({
           </Text>
         </View>
         <View style={{ gap: 2 }}>
-          <Text style={[text.micro, { color: colors.textFaint }]}>Median R:R at import</Text>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Median R:R</Text>
           <Text style={[text.caption, tabular, { color: colors.text }]}>
             {medianImportRR !== null ? `${medianImportRR.toFixed(2)}x` : '—'}
           </Text>
         </View>
+        <View style={{ gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Exp. R</Text>
+          <Text
+            style={[
+              text.caption,
+              tabular,
+              {
+                color:
+                  expectancyR === null || expectancyR === undefined
+                    ? colors.textFaint
+                    : expectancyR >= 0
+                      ? colors.safeFg
+                      : colors.dangerFg,
+              },
+            ]}
+          >
+            {expectancyR !== null && expectancyR !== undefined
+              ? `${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R`
+              : `${resolvedCount}/5`}
+          </Text>
+        </View>
         <View style={{ alignItems: 'flex-end', gap: 2 }}>
-          <Text style={[text.micro, { color: colors.textFaint }]}>Caller win rate</Text>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Win rate</Text>
           <Text style={[text.caption, tabular, { color: winPct !== null ? colors.text : colors.textFaint }]}>
-            {winPct !== null ? `${winPct}%` : `${resolvedCount}/5 settled`}
+            {winPct !== null ? `${winPct}%` : `${resolvedCount}/5`}
           </Text>
         </View>
       </View>
@@ -221,6 +243,22 @@ const JournalEntryCard = memo(function JournalEntryCard({
         </View>
       </View>
 
+      {entry.reconciledR !== null && entry.reconciledR !== undefined ? (
+        <Text
+          style={[
+            text.micro,
+            tabular,
+            { color: entry.reconciledR >= 0 ? colors.safeFg : colors.dangerFg, fontFamily: fonts.semibold },
+          ]}
+        >
+          {`Reconciled outcome: ${entry.reconciledR >= 0 ? '+' : ''}${entry.reconciledR.toFixed(2)}R${
+            entry.reconciledPnlUsd !== null && entry.reconciledPnlUsd !== undefined
+              ? ` (${formatSigned(entry.reconciledPnlUsd) ?? ''})`
+              : ''
+          }`}
+        </Text>
+      ) : null}
+
       <TrackBlock entry={entry} formatSigned={formatSigned} />
 
       {entry.resolvedAt === null ? (
@@ -251,6 +289,12 @@ export function LensHistoryFeature() {
     queryFn: () => fetchLensJournal(session?.token ?? ''),
     queryKey: ['lens-journal', session?.user.wallet],
     refetchInterval: 30_000,
+  })
+  const weekly = useQuery({
+    enabled: signedIn,
+    queryFn: () => api<WeeklyDisciplineReport>('/lens/weekly', { token: session?.token ?? '' }),
+    queryKey: ['lens-weekly', session?.user.wallet],
+    staleTime: 60_000,
   })
 
   const close = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.lens))
@@ -314,26 +358,45 @@ export function LensHistoryFeature() {
           }
           ListHeaderComponent={
             journal.data ? (
-              <GroupCard style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
-                <View style={{ gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Saved</Text>
-                  <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
-                    {money(journal.data.summary.skippedSavedUsd ?? 0)}
-                  </Text>
-                </View>
-                <View style={{ gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Checked</Text>
-                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
-                    {journal.data.summary.totalImported}
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                  <Text style={[text.micro, { color: colors.textMuted }]}>Watching</Text>
-                  <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
-                    {journal.data.summary.activeCount}
-                  </Text>
-                </View>
-              </GroupCard>
+              <View style={{ gap: 10, marginBottom: 14 }}>
+                <GroupCard style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <View style={{ gap: 2 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Saved</Text>
+                    <Text style={[tabular, { color: colors.safeFg, fontFamily: fonts.bold, fontSize: 22 }]}>
+                      {money(journal.data.summary.skippedSavedUsd ?? 0)}
+                    </Text>
+                  </View>
+                  <View style={{ gap: 2 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Checked</Text>
+                    <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
+                      {journal.data.summary.totalImported}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={[text.micro, { color: colors.textMuted }]}>Watching</Text>
+                    <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 22 }]}>
+                      {journal.data.summary.activeCount}
+                    </Text>
+                  </View>
+                </GroupCard>
+                {weekly.data && weekly.data.totalSetups > 0 ? (
+                  <GroupCard style={{ gap: 6 }}>
+                    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={[text.label, { color: colors.text }]}>7-day discipline report</Text>
+                      <Text style={[text.bodyStrong, tabular, { color: colors.accent }]}>
+                        {`${weekly.data.disciplineScore}/100`}
+                      </Text>
+                    </View>
+                    <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                      {`${weekly.data.followedCount} traded · ${weekly.data.skippedCount} skipped · ${
+                        weekly.data.avgR !== null
+                          ? `avg ${weekly.data.avgR >= 0 ? '+' : ''}${weekly.data.avgR.toFixed(2)}R`
+                          : 'no settled R yet'
+                      }`}
+                    </Text>
+                  </GroupCard>
+                ) : null}
+              </View>
             ) : null
           }
           renderItem={({ item }) =>

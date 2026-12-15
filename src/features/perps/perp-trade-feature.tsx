@@ -33,7 +33,7 @@ import type { ChartRange, PerpMode, PerpOpenQuote, PerpSide } from '@/shared/api
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
 import { PrimaryButton, TextButton } from '@/shared/ui/button'
-import { TokenChart } from '@/features/token/ui/token-ui-chart'
+import { TokenChart, type ChartLevelLine } from '@/features/token/ui/token-ui-chart'
 import { ChoiceChips, type Choice } from '@/shared/ui/choice-chips'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
@@ -134,26 +134,39 @@ export function PerpTradeFeature() {
 
   const data = markets.data
   const m = data?.markets.find((x) => x.symbol.toLowerCase() === String(symbol).toLowerCase()) ?? null
+  const marketSymbol = m?.symbol ?? String(symbol ?? '')
   const chart = useQuery({
-    enabled: Boolean(symbol),
-    queryFn: () => fetchPerpCandles(String(symbol), range),
-    queryKey: ['perp-candles', String(symbol).toLowerCase(), range],
+    enabled: Boolean(marketSymbol),
+    queryFn: () => fetchPerpCandles(marketSymbol, range),
+    queryKey: ['perp-candles', marketSymbol.toLowerCase(), range],
     refetchInterval: 30_000,
   })
-  const baseCloses = chart.data?.candles.map((c) => c[4]) ?? []
-  const baseTimes = chart.data?.candles.map((c) => c[0]) ?? []
+  const rawCandles = chart.data?.candles ?? []
   const liveNow = m ? liveMark(live, m.symbol, m.markPrice) : null
-  // The chart's last point follows the live price, so the line moves between candle refreshes.
-  const closes = liveNow && baseCloses.length > 1 ? [...baseCloses.slice(0, -1), liveNow.mark] : baseCloses
-  const times = baseTimes
-  const openPx = chart.data?.candles[0]?.[1]
+  const liveCandles = (() => {
+    if (rawCandles.length === 0) return rawCandles
+    if (!liveNow || !(liveNow.mark > 0)) return rawCandles
+    const last = rawCandles[rawCandles.length - 1]!
+    const nextLast: [number, number, number, number, number, number] = [
+      last[0],
+      last[1],
+      Math.max(last[2], liveNow.mark),
+      Math.min(last[3], liveNow.mark),
+      liveNow.mark,
+      last[5],
+    ]
+    return [...rawCandles.slice(0, -1), nextLast]
+  })()
+  const closes = liveCandles.map((c) => c[4])
+  const times = liveCandles.map((c) => c[0])
+  const openPx = liveCandles[0]?.[1]
   const lastPx = closes[closes.length - 1]
   const rangeChange = openPx && lastPx !== undefined && openPx > 0 ? ((lastPx - openPx) / openPx) * 100 : null
   const chartColor = (rangeChange ?? 0) >= 0 ? colors.up : colors.down
   const chartEmpty = chart.isPending
-    ? 'Loading chart…'
-    : closes.length < 2
-      ? 'No chart for this range right now.'
+    ? 'Loading candles…'
+    : liveCandles.length < 2
+      ? 'No candle data for this range right now.'
       : null
   const cap = m && data ? Math.min(data.modes[mode].maxLeverage ?? m.maxLeverage, m.maxLeverage) : 1
   const levChoices: Choice<number>[] = LEVERAGES.filter((l) => l <= cap).map((l) => ({
@@ -501,117 +514,187 @@ export function PerpTradeFeature() {
       ? riskValid && previewData?.ok === true && !previewBusy
       : okMargin && !(stopRequired && stopLoss === null)
 
+  const activeSl = sizing === 'risk' && previewData?.ok ? previewData.plan.stopLoss : stopLoss
+  const activeTp = sizing === 'risk' && previewData?.ok ? previewData.plan.takeProfit : takeProfit
+  const chartLevels: ChartLevelLine[] = []
+  if (activeTp && activeTp > 0) chartLevels.push({ color: colors.up, id: 'tp', label: 'TP', priceUsd: activeTp })
+  if (activeSl && activeSl > 0) chartLevels.push({ color: colors.down, id: 'sl', label: 'SL', priceUsd: activeSl })
+
+  const estNotional =
+    sizing === 'risk' && previewData?.ok ? previewData.plan.notionalUsd : okMargin ? marginUsd * lev : 0
+  const estFunding8h =
+    m.fundingPerInterval !== null && m.fundingIntervalHours > 0 && estNotional > 0
+      ? estNotional * (side === 'long' ? m.fundingPerInterval : -m.fundingPerInterval) * (8 / m.fundingIntervalHours)
+      : null
+  const change24h = now?.change24h ?? m.change24hPct
+  const changeUp = (change24h ?? 0) >= 0
+
+  const cycleMode = () => {
+    const order: PerpMode[] = ['protect', 'smart', 'pro']
+    const next = order[(order.indexOf(mode) + 1) % order.length]!
+    setPerpMode(next)
+  }
+
   return (
     <Screen>
       {Header}
       <PracticeBanner />
-      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 30 }]}>
-            {formatPerpPrice(mark)}
-          </Text>
-          {rangeChange === null ? null : (
-            <View
-              style={{
-                backgroundColor: chartColor + '26',
-                borderRadius: radius.pill,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-              }}
+      <ScrollView
+        contentContainerStyle={{ gap: 14, paddingBottom: 20 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Clean frameless price header + single-line market metadata */}
+        <View style={{ gap: 4 }}>
+          <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 10 }}>
+            <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 30 }]}>
+              {formatPerpPrice(mark)}
+            </Text>
+            <Text
+              style={[text.label, tabular, { color: changeUp ? colors.up : colors.down, fontFamily: fonts.semibold }]}
             >
-              <Text style={[text.label, tabular, { color: chartColor }]}>{`${signedPct(rangeChange)} (${range})`}</Text>
-            </View>
-          )}
+              {signedPct(change24h)}
+            </Text>
+          </View>
+          <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+            {`Funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)} · Max ${cap}x${
+              estFunding8h !== null ? ` · 8h est. ${estFunding8h >= 0 ? '−' : '+'}${money(Math.abs(estFunding8h))}` : ''
+            }`}
+          </Text>
         </View>
 
+        {/* Full interactive Candlestick / Line chart with TP & SL lines */}
         <TokenChart
+          candles={liveCandles}
           closes={closes}
           color={chartColor}
           empty={chartEmpty}
+          levels={chartLevels}
           onRange={setRange}
           range={range}
           times={times}
         />
 
-        <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-          {`24h ${signedPct(now?.change24h ?? m.change24hPct)} · funding ${formatFunding(m.fundingPerInterval, m.fundingIntervalHours)}`}
-        </Text>
-        {m.fundingPerInterval !== null && m.fundingIntervalHours > 0
-          ? (() => {
-              const estNotional =
-                sizing === 'risk' && previewData?.ok ? previewData.plan.notionalUsd : okMargin ? marginUsd * lev : 0
-              if (!(estNotional > 0)) return null
-              const signedRate = side === 'long' ? m.fundingPerInterval : -m.fundingPerInterval
-              const cost8h = estNotional * signedRate * (8 / m.fundingIntervalHours)
-              return (
-                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
-                  {cost8h >= 0
-                    ? `Holding 8h costs ≈ ${money(Math.abs(cost8h))} (estimate)`
-                    : `Holding 8h receives ≈ ${money(Math.abs(cost8h))} (estimate)`}
-                </Text>
-              )
-            })()
-          : null}
-
-        <PerpBookCard symbol={m.symbol} />
-
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {(['long', 'short'] as const).map((s) => (
-            <AppPressable
-              accessibilityState={{ selected: side === s }}
-              key={s}
-              onPress={() => setSide(s)}
-              style={{
-                alignItems: 'center',
-                backgroundColor: side === s ? (s === 'long' ? colors.safeBg : colors.dangerBg) : colors.surface2,
-                borderRadius: radius.button,
-                height: 48,
-                justifyContent: 'center',
-              }}
-              wrapperStyle={{ flex: 1 }}
-            >
-              <Text
-                style={[
-                  text.label,
-                  { color: side === s ? (s === 'long' ? colors.safeFg : colors.dangerFg) : colors.text },
-                ]}
+        {/* Sleek Long / Short Toggle (restrained tint, no neon clutter) */}
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: colors.hairline,
+            borderRadius: 12,
+            borderWidth: 1,
+            flexDirection: 'row',
+            padding: 3,
+          }}
+        >
+          {(['long', 'short'] as const).map((s) => {
+            const active = side === s
+            const tint = s === 'long' ? colors.safeBg : colors.dangerBg
+            const fg = s === 'long' ? colors.up : colors.down
+            return (
+              <AppPressable
+                accessibilityState={{ selected: active }}
+                key={s}
+                onPress={() => setSide(s)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: active ? tint : 'transparent',
+                  borderRadius: 9,
+                  height: 38,
+                  justifyContent: 'center',
+                }}
+                wrapperStyle={{ flex: 1 }}
               >
-                {s === 'long' ? 'Long · price up' : 'Short · price down'}
-              </Text>
-            </AppPressable>
-          ))}
+                <Text
+                  style={[
+                    text.label,
+                    {
+                      color: active ? fg : colors.textMuted,
+                      fontFamily: active ? fonts.semibold : fonts.medium,
+                      fontSize: 13.5,
+                    },
+                  ]}
+                >
+                  {s === 'long' ? 'Long' : 'Short'}
+                </Text>
+              </AppPressable>
+            )
+          })}
         </View>
 
-        <ChoiceChips choices={SIZINGS} onChange={switchSizing} value={sizing} />
+        {/* Clean underline Sizing tabs + single tap-to-cycle Mode pill */}
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', gap: 18 }}>
+            {SIZINGS.map((item) => {
+              const active = sizing === item.value
+              return (
+                <AppPressable
+                  key={item.id}
+                  onPress={() => switchSizing(item.value)}
+                  style={{
+                    borderBottomColor: active ? colors.text : 'transparent',
+                    borderBottomWidth: 2,
+                    paddingBottom: 6,
+                  }}
+                >
+                  <Text
+                    style={[
+                      text.label,
+                      {
+                        color: active ? colors.text : colors.textFaint,
+                        fontFamily: active ? fonts.semibold : fonts.medium,
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </AppPressable>
+              )
+            })}
+          </View>
+          <AppPressable
+            accessibilityLabel={`Switch risk mode, currently ${mode}`}
+            onPress={cycleMode}
+            style={{
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderRadius: 8,
+              borderWidth: 1,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+            }}
+          >
+            <Text style={[text.micro, { color: colors.textMuted, fontFamily: fonts.medium }]}>
+              {`${MODES.find((x) => x.value === mode)?.label ?? 'Protect'} · ${cap}x`}
+            </Text>
+          </AppPressable>
+        </View>
 
         {sizing === 'risk' ? (
-          <>
-            <GroupCard style={{ gap: 10 }}>
-              <Text style={[text.label, { color: colors.textMuted }]}>Mode</Text>
-              <ChoiceChips choices={MODES} onChange={setPerpMode} value={mode} />
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {`${data?.modes[mode].label ?? ''} allows up to ${cap}x leverage on this market.`}
-              </Text>
-            </GroupCard>
-            <RiskFirstForm
-              loading={previewBusy}
-              maxMargin={maxMargin}
-              onMaxMargin={setMaxMargin}
-              onPlannedLoss={setPlannedLoss}
-              onStopText={changeStopText}
-              onTargetText={changeTargetText}
-              onUseLoss={(usd) => setPlannedLoss(String(usd))}
-              plannedLoss={plannedLoss}
-              preview={previewData}
-              stopRequired={stopRequired}
-              stopText={stopText}
-              targetText={targetText}
-            />
-          </>
+          <RiskFirstForm
+            loading={previewBusy}
+            maxMargin={maxMargin}
+            onMaxMargin={setMaxMargin}
+            onPlannedLoss={setPlannedLoss}
+            onStopText={changeStopText}
+            onTargetText={changeTargetText}
+            onUseLoss={(usd) => setPlannedLoss(String(usd))}
+            plannedLoss={plannedLoss}
+            preview={previewData}
+            stopRequired={stopRequired}
+            stopText={stopText}
+            targetText={targetText}
+          />
         ) : (
-          <>
-            <GroupCard style={{ gap: 10 }}>
-              <Text style={[text.label, { color: colors.textMuted }]}>Margin (USDC)</Text>
+          <GroupCard style={{ gap: 12 }}>
+            <View style={{ gap: 6 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[text.micro, { color: colors.textMuted }]}>Margin (USDC)</Text>
+                <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                  {okMargin
+                    ? `Notional ${money(marginUsd * lev)}`
+                    : `$${data?.minMarginUsd ?? 5}–$${data?.maxMarginUsd ?? 5000}`}
+                </Text>
+              </View>
               <TextInput
                 accessibilityLabel="Margin in USDC"
                 keyboardType="decimal-pad"
@@ -621,41 +704,52 @@ export function PerpTradeFeature() {
                   tabular,
                   {
                     backgroundColor: colors.surface2,
-                    borderRadius: radius.button,
+                    borderColor: colors.hairline,
+                    borderRadius: 12,
+                    borderWidth: 1,
                     color: colors.text,
-                    height: 52,
+                    height: 48,
                     paddingHorizontal: 14,
                   },
                 ]}
                 value={margin}
               />
-              <ChoiceChips choices={MODES} onChange={setPerpMode} value={mode} />
-              <Text style={[text.label, { color: colors.textMuted }]}>{`Leverage · up to ${cap}x`}</Text>
-              <ChoiceChips choices={levChoices} onChange={setLeverage} value={lev} />
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {okMargin
-                  ? `Position size ${money(marginUsd * lev)}`
-                  : `Margin between $${data?.minMarginUsd ?? 5} and $${data?.maxMarginUsd ?? 5000}`}
-              </Text>
-            </GroupCard>
+            </View>
 
-            <GroupCard style={{ gap: 10 }}>
-              <Text
-                style={[text.label, { color: colors.textMuted }]}
-              >{`Stop loss${stopRequired ? ' · required in Protect' : ''}`}</Text>
+            <View style={{ gap: 6 }}>
+              <Text style={[text.micro, { color: colors.textMuted }]}>{`Leverage (up to ${cap}x)`}</Text>
+              <ChoiceChips choices={levChoices} onChange={setLeverage} value={lev} />
+            </View>
+
+            <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 8, paddingTop: 10 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[text.micro, { color: colors.textMuted }]}>
+                  {`Stop loss${stopRequired ? ' · required' : ''}`}
+                </Text>
+                <Text style={[text.micro, tabular, { color: colors.down }]}>{formatPerpPrice(stopLoss)}</Text>
+              </View>
               <ChoiceChips choices={stopChoices} onChange={changeStop} value={stopPct} />
-              <Text style={[text.label, { color: colors.textMuted }]}>Take profit</Text>
+              <View
+                style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}
+              >
+                <Text style={[text.micro, { color: colors.textMuted }]}>Take profit</Text>
+                <Text style={[text.micro, tabular, { color: colors.up }]}>{formatPerpPrice(takeProfit)}</Text>
+              </View>
               <ChoiceChips choices={takeChoices} onChange={changeTake} value={takePct} />
-              <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                {`Stop at ${formatPerpPrice(stopLoss)} · take profit at ${formatPerpPrice(takeProfit)}`}
-              </Text>
-            </GroupCard>
-          </>
+            </View>
+          </GroupCard>
         )}
+
+        {/* Live L2 Order Book + Recent Fills */}
+        <PerpBookCard symbol={m.symbol} />
       </ScrollView>
       <PrimaryButton
         disabled={!canReview}
-        label={practice ? 'Open practice position' : 'Review order'}
+        label={
+          practice
+            ? `Practice ${side === 'long' ? 'Long' : 'Short'} ${m.symbol}`
+            : `Review ${side === 'long' ? 'Long' : 'Short'} ${m.symbol}`
+        }
         loading={loading}
         onPress={() => void review()}
       />

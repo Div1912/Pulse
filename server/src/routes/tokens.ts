@@ -38,6 +38,45 @@ async function mainPool(mint: string) {
 
 export const tokens = new Hono()
 
+/** Resolves DexScreener pair or token IDs (including lowercase browser URLs!) via DexScreener's public API. */
+async function resolveViaDexScreener(
+  id: string,
+): Promise<{ mint: string; name: string; poolAddress: string | null; symbol: string } | null> {
+  interface DsPair {
+    chainId?: string
+    pairAddress?: string
+    baseToken?: { address?: string; name?: string; symbol?: string }
+    liquidity?: { usd?: number }
+  }
+  const endpoints = [
+    `https://api.dexscreener.com/latest/dex/pairs/solana/${encodeURIComponent(id)}`,
+    `https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(id)}`,
+  ]
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(5_000) })
+      if (!res.ok) continue
+      const json = (await res.json()) as { pair?: DsPair | null; pairs?: DsPair[] | null }
+      const list = [...(json.pairs ?? []), ...(json.pair ? [json.pair] : [])].filter(
+        (p) => p && p.chainId === 'solana' && p.baseToken?.address,
+      )
+      list.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))
+      const best = list[0]
+      if (best?.baseToken?.address) {
+        return {
+          mint: best.baseToken.address,
+          name: best.baseToken.name ?? best.baseToken.symbol ?? best.baseToken.address.slice(0, 6),
+          poolAddress: best.pairAddress ?? null,
+          symbol: best.baseToken.symbol ?? best.baseToken.address.slice(0, 6),
+        }
+      }
+    } catch {
+      // Try next endpoint / CoinGecko fallback.
+    }
+  }
+  return null
+}
+
 /** Resolve a DexScreener / Birdeye / pump.fun / jup.ag / Solscan / X link or raw CA into a Solana token mint (R5). */
 tokens.post('/resolve', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { input?: unknown } | null
@@ -48,6 +87,19 @@ tokens.post('/resolve', async (c) => {
   }
 
   try {
+    if (parsed.kind === 'pool' && parsed.source === 'dexscreener') {
+      const ds = await resolveViaDexScreener(parsed.pool)
+      if (ds) {
+        return c.json({
+          mint: ds.mint,
+          name: ds.name,
+          poolAddress: ds.poolAddress,
+          source: parsed.source,
+          symbol: ds.symbol,
+        } satisfies ResolveLinkResponse)
+      }
+    }
+
     if (parsed.kind === 'mint') {
       const pools = await tokenPools(parsed.mint).catch(() => null)
       const best = pools ? pickMainPool(pools.value.data, parsed.mint) : null
@@ -90,6 +142,16 @@ tokens.post('/resolve', async (c) => {
     if (!best?.tok) {
       // Fallback: DexScreener/Axiom links sometimes put the mint directly in the URL path instead of the pool.
       if (parsed.kind === 'pool') {
+        const dsFallback = await resolveViaDexScreener(parsed.pool)
+        if (dsFallback) {
+          return c.json({
+            mint: dsFallback.mint,
+            name: dsFallback.name,
+            poolAddress: dsFallback.poolAddress,
+            source: parsed.source,
+            symbol: dsFallback.symbol,
+          } satisfies ResolveLinkResponse)
+        }
         const direct = await tokenPools(parsed.pool).catch(() => null)
         const directMain = direct ? pickMainPool(direct.value.data, parsed.pool) : null
         if (directMain && direct) {

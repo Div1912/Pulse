@@ -1,6 +1,7 @@
 import type { LensCallerScore, LensEntryWatch, LensJournalEntry, LensShareSnapshot } from '../api-types'
 import { dataFile } from '../data-dir'
 import { readJson, writeJson } from '../persist'
+import { computeRMultiple } from '../rules/lens-journal'
 
 const FILE = dataFile('lens.json', process.env.LENS_FILE)
 const MAX_ENTRIES_PER_WALLET = 200
@@ -11,6 +12,7 @@ interface LensDb {
   journals: Record<string, LensJournalEntry[]>
   shares: LensShareSnapshot[]
   watches?: Record<string, LensEntryWatch[]>
+  weeklyOptOut?: Record<string, boolean>
 }
 
 let db: LensDb | null = null
@@ -23,9 +25,10 @@ function load(): LensDb {
       journals: parsed.journals ?? {},
       shares: Array.isArray(parsed.shares) ? parsed.shares : [],
       watches: parsed.watches ?? {},
+      weeklyOptOut: parsed.weeklyOptOut ?? {},
     }
   } catch {
-    db = { journals: {}, shares: [], watches: {} }
+    db = { journals: {}, shares: [], watches: {}, weeklyOptOut: {} }
   }
   return db
 }
@@ -35,7 +38,19 @@ function save() {
 }
 
 export function resetLensStore() {
-  db = { journals: {}, shares: [], watches: {} }
+  db = { journals: {}, shares: [], watches: {}, weeklyOptOut: {} }
+}
+
+export function isWeeklyReportOptedOut(wallet: string): boolean {
+  return Boolean(load().weeklyOptOut?.[wallet])
+}
+
+export function setWeeklyReportOptOut(wallet: string, optOut: boolean): boolean {
+  const state = load()
+  state.weeklyOptOut ??= {}
+  state.weeklyOptOut[wallet] = optOut
+  save()
+  return optOut
 }
 
 export function journalOf(wallet: string): LensJournalEntry[] {
@@ -156,7 +171,24 @@ export function buildCallerScorecards(entries: LensJournalEntry[]): LensCallerSc
     const rrs = list.map((e) => e.arrivalRR).filter((v): v is number => v !== null && Number.isFinite(v))
     const decided = list.filter((e) => e.callerPlan.state === 'tp' || e.callerPlan.state === 'sl')
     const wins = decided.filter((e) => e.callerPlan.state === 'tp').length
+    const rSamples = decided
+      .map((e) =>
+        computeRMultiple({
+          entryUsd: e.callerPlan.entryUsd ?? e.arrivalPriceUsd,
+          exitUsd: e.callerPlan.exitUsd,
+          pnlUsd: e.callerPlan.pnlUsd,
+          riskBudgetUsd: e.riskBudgetUsd,
+          side: e.draft.side,
+          stopLossUsd: e.draft.stopLoss,
+        }),
+      )
+      .filter((v): v is number => v !== null && Number.isFinite(v))
+    const expectancyR =
+      decided.length >= MIN_CALLER_RESOLVED && rSamples.length > 0
+        ? Math.round((rSamples.reduce((a, b) => a + b, 0) / rSamples.length) * 100) / 100
+        : null
     out.push({
+      expectancyR,
       importedCount,
       lateSharePct: Math.round((lateCount / importedCount) * 100),
       medianImportRR: medianOf(rrs),

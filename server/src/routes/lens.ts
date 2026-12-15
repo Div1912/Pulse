@@ -25,6 +25,7 @@ import {
   sizeForRisk,
 } from '../rules/lens'
 import { buildPlanV2, compareApprovalSnapshot, computePositionPlan, runPlanCheck } from '../rules/lens-check'
+import { buildWeeklyDisciplineReport, enrichJournalOutcome } from '../rules/lens-journal'
 import { estimateFundingHoldCost } from '../rules/perp-risk'
 import { baseSymbol } from '../rules/logos'
 import { realizedToday } from '../rules/loss-limit'
@@ -42,9 +43,11 @@ import {
   buildCallerScorecards,
   deleteEntryWatch,
   findShareSnapshot,
+  isWeeklyReportOptedOut,
   journalOf,
   listEntryWatches,
   saveShareSnapshot,
+  setWeeklyReportOptOut,
   updateJournalEntry,
 } from '../services/lens-store'
 import { perpCandles, perpMarkets, type PerpMarket } from '../services/phoenix'
@@ -664,9 +667,9 @@ lens.get('/lens/journal', async (c) => {
   const wallet = await walletFromRequest(c.req.header('authorization'))
   if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to view your Trade Lens journal.')
 
-  const entries = journalOf(wallet).map((e) =>
-    e.decision === 'executed' && !e.txSignature ? { ...e, decision: 'legacy' as const } : e,
-  )
+  const entries = journalOf(wallet)
+    .map((e) => (e.decision === 'executed' && !e.txSignature ? { ...e, decision: 'legacy' as const } : e))
+    .map(enrichJournalOutcome)
   const callers = buildCallerScorecards(entries)
   const skippedSavedUsd = entries.reduce(
     (sum, e) => sum + (e.savedBySkipUsd && e.savedBySkipUsd > 0 ? e.savedBySkipUsd : 0),
@@ -862,4 +865,20 @@ lens.post('/lens/position-plan', async (c) => {
   const res = await runEvaluation(draft, riskBudgetUsd, venuePref, wallet)
   if (!res.ok) return fail(c, res.status, res.code, res.message)
   return c.json({ computed, evaluation: res.value })
+})
+
+/** J3: Weekly discipline report + opt-out toggle. */
+lens.get('/lens/weekly', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to view your weekly report.')
+  return c.json(buildWeeklyDisciplineReport(journalOf(wallet), Date.now(), isWeeklyReportOptedOut(wallet)))
+})
+
+lens.put('/lens/weekly/prefs', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  const body = (await c.req.json().catch(() => null)) as { optOut?: unknown } | null
+  const optOut = Boolean(body?.optOut)
+  setWeeklyReportOptOut(wallet, optOut)
+  return c.json({ optOut })
 })

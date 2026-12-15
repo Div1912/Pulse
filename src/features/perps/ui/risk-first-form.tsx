@@ -2,20 +2,21 @@ import { Text, TextInput, View } from 'react-native'
 
 import { formatPerpPrice } from '@/features/perps/perp-format'
 import type { PerpRiskPlan, PerpRiskPreview } from '@/shared/api/types'
-import { colors, radius, tabular, text } from '@/shared/tokens'
+import { colors, fonts, tabular, text } from '@/shared/tokens'
 import { SecondaryButton } from '@/shared/ui/button'
-import { GroupCard } from '@/shared/ui/group-card'
 import { useMoney } from '@/shared/use-money'
 
 const fieldStyle = [
-  text.title,
+  text.bodyStrong,
   tabular,
   {
-    backgroundColor: colors.surface2,
-    borderRadius: radius.button,
+    backgroundColor: colors.surface,
+    borderColor: colors.hairline,
+    borderRadius: 10,
+    borderWidth: 1,
     color: colors.text,
-    height: 52,
-    paddingHorizontal: 14,
+    height: 42,
+    paddingHorizontal: 12,
   },
 ] as const
 
@@ -23,18 +24,16 @@ function Field({
   label,
   onChange,
   placeholder,
-  suffix,
   value,
 }: {
   label: string
   onChange: (v: string) => void
   placeholder?: string
-  suffix?: string
   value: string
 }) {
   return (
-    <View style={{ flex: 1, gap: 6 }}>
-      <Text style={[text.label, { color: colors.textMuted }]}>{suffix ? `${label} (${suffix})` : label}</Text>
+    <View style={{ flex: 1, gap: 5 }}>
+      <Text style={[text.micro, { color: colors.textMuted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         keyboardType="decimal-pad"
@@ -50,53 +49,38 @@ function Field({
 
 function Row({ label, tone, value }: { label: string; tone?: string; value: string }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 }}>
-      <Text style={[text.body, { color: colors.textMuted }]}>{label}</Text>
-      <Text style={[text.body, tabular, { color: tone ?? colors.text }]}>{value}</Text>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 26 }}>
+      <Text style={[text.caption, { color: colors.textMuted }]}>{label}</Text>
+      <Text style={[text.caption, tabular, { color: tone ?? colors.text, fontFamily: fonts.medium }]}>{value}</Text>
     </View>
   )
 }
 
 const signed = (n: number, fmt: (v: number) => string) => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`
 
-/**
- * The numbers of a Risk-first plan, as estimates: the loss is what the stop would cost if it fills at its price, fees
- * included, and says so. Used by the order form and again on the review screen.
- */
 export function RiskPlanRows({ plan }: { plan: PerpRiskPlan }) {
   const money = useMoney()
   return (
     <>
-      <Row label="Planned loss at stop (est.)" tone={colors.dangerFg} value={`−${money(plan.lossAtStopUsd)}`} />
+      <Row label="Loss at stop (est.)" tone={colors.dangerFg} value={`−${money(plan.lossAtStopUsd)}`} />
       {plan.profitAtTargetUsd !== null ? (
-        <Row
-          label="Profit at target (est., after fees)"
-          tone={colors.safeFg}
-          value={signed(plan.profitAtTargetUsd, money)}
-        />
+        <Row label="Profit at target (est.)" tone={colors.safeFg} value={signed(plan.profitAtTargetUsd, money)} />
       ) : null}
       {plan.grossRR !== null && plan.netRR !== null ? (
-        <Row label="Reward/risk" value={`${plan.grossRR.toFixed(2)}x gross · ${plan.netRR.toFixed(2)}x net`} />
+        <Row label="Net R:R" value={`${plan.netRR.toFixed(2)}x (${plan.grossRR.toFixed(2)}x gross)`} />
       ) : null}
       <Row label="Position size" value={money(plan.notionalUsd)} />
       <Row label="Margin" value={money(plan.marginUsd)} />
-      <Row label="Leverage" value={`${plan.leverage.toFixed(1)}x (up to ${plan.leverageCap}x)`} />
-      <Row label="Stop-loss" value={formatPerpPrice(plan.stopLoss)} />
-      {plan.takeProfit !== null ? <Row label="Take-profit" value={formatPerpPrice(plan.takeProfit)} /> : null}
-      <Row label="Fees (est.)" value={`${money(plan.entryFeeUsd)} entry · ${money(plan.exitFeeUsd)} exit at stop`} />
-      <Row
-        label="Liquidation (est.)"
-        tone={colors.dangerFg}
-        value={`${formatPerpPrice(plan.liquidationPrice)} · ${plan.stopToLiquidationPct.toFixed(1)}% past stop`}
-      />
+      <Row label="Leverage" value={`${plan.leverage.toFixed(1)}x`} />
+      <Row label="Stop / Target" value={`${formatPerpPrice(plan.stopLoss)} / ${formatPerpPrice(plan.takeProfit)}`} />
+      <Row label="Liquidation (est.)" tone={colors.dangerFg} value={formatPerpPrice(plan.liquidationPrice)} />
     </>
   )
 }
 
-export const RISK_DISCLAIMER =
-  'Planned loss is an estimate at your stop price, with Phoenix fees included. Funding, slippage and price gaps are not, so a real stop-loss fill can be worse. A stop-loss cannot guarantee a maximum loss.'
+export const RISK_DISCLAIMER = 'Estimates include Phoenix fees; funding, slippage and gaps are not guaranteed.'
 
-/** Risk-first entry: plan the loss, set the stop and target, and see the position Pulse sizes for it. */
+/** Compact exchange-grade Risk-first order ticket. */
 export function RiskFirstForm({
   loading,
   maxMargin,
@@ -126,50 +110,85 @@ export function RiskFirstForm({
 }) {
   const money = useMoney()
   return (
-    <>
-      <GroupCard style={{ gap: 12 }}>
-        <Field label="Planned loss at stop" onChange={onPlannedLoss} suffix="USDC" value={plannedLoss} />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Field
-            label={stopRequired ? 'Stop loss · required' : 'Stop loss'}
-            onChange={onStopText}
-            suffix="%"
-            value={stopText}
-          />
-          <Field label="Take profit" onChange={onTargetText} placeholder="Off" suffix="%" value={targetText} />
-        </View>
-        <Field
-          label="Margin limit · optional"
-          onChange={onMaxMargin}
-          placeholder="All free collateral"
-          suffix="USDC"
-          value={maxMargin}
-        />
-      </GroupCard>
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Field label="Risk ($)" onChange={onPlannedLoss} placeholder="5" value={plannedLoss} />
+        <Field label={stopRequired ? 'SL % *' : 'SL %'} onChange={onStopText} placeholder="5" value={stopText} />
+        <Field label="TP %" onChange={onTargetText} placeholder="Off" value={targetText} />
+      </View>
 
-      <GroupCard style={{ gap: 2, opacity: loading ? 0.7 : 1 }}>
-        <Text style={[text.label, { color: colors.textMuted, marginBottom: 6 }]}>Estimated position</Text>
+      <Field label="Max margin (optional, USDC)" onChange={onMaxMargin} placeholder="Auto" value={maxMargin} />
+
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.hairline,
+          borderRadius: 12,
+          borderWidth: 1,
+          gap: 8,
+          opacity: loading ? 0.65 : 1,
+          padding: 12,
+        }}
+      >
         {!preview ? (
-          <Text style={[text.body, { color: colors.textMuted }]}>
-            {loading ? 'Calculating…' : 'Enter a planned loss and a stop loss distance.'}
+          <Text style={[text.caption, { color: colors.textMuted }]}>
+            {loading ? 'Sizing position…' : 'Enter risk and stop distance to size.'}
           </Text>
         ) : preview.ok ? (
-          <RiskPlanRows plan={preview.plan} />
-        ) : (
-          <View style={{ gap: 10 }}>
-            <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.chip, padding: 12 }}>
-              <Text style={[text.caption, { color: colors.riskyFg }]}>{preview.message}</Text>
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <View style={{ gap: 1 }}>
+                <Text style={[text.micro, { color: colors.textFaint }]}>Size</Text>
+                <Text style={[text.label, tabular, { color: colors.text }]}>{money(preview.plan.notionalUsd)}</Text>
+              </View>
+              <View style={{ gap: 1 }}>
+                <Text style={[text.micro, { color: colors.textFaint }]}>Margin</Text>
+                <Text style={[text.label, tabular, { color: colors.text }]}>{money(preview.plan.marginUsd)}</Text>
+              </View>
+              <View style={{ gap: 1 }}>
+                <Text style={[text.micro, { color: colors.textFaint }]}>Leverage</Text>
+                <Text
+                  style={[text.label, tabular, { color: colors.text }]}
+                >{`${preview.plan.leverage.toFixed(1)}x`}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 1 }}>
+                <Text style={[text.micro, { color: colors.textFaint }]}>Est. Liq</Text>
+                <Text style={[text.label, tabular, { color: colors.dangerFg }]}>
+                  {formatPerpPrice(preview.plan.liquidationPrice)}
+                </Text>
+              </View>
             </View>
+            <View
+              style={{
+                borderTopColor: colors.hairline,
+                borderTopWidth: 1,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingTop: 8,
+              }}
+            >
+              <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                {`SL ${formatPerpPrice(preview.plan.stopLoss)} (−${money(preview.plan.lossAtStopUsd)})`}
+              </Text>
+              <Text style={[text.micro, tabular, { color: colors.safeFg }]}>
+                {preview.plan.takeProfit !== null && preview.plan.profitAtTargetUsd !== null
+                  ? `TP ${formatPerpPrice(preview.plan.takeProfit)} (+${money(preview.plan.profitAtTargetUsd)})`
+                  : 'No TP'}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View style={{ gap: 8 }}>
+            <Text style={[text.caption, { color: colors.riskyFg }]}>{preview.message}</Text>
             {preview.maxPlannedLossUsd !== null ? (
               <SecondaryButton
-                label={`Use ${money(preview.maxPlannedLossUsd)} planned loss`}
+                label={`Use ${money(preview.maxPlannedLossUsd)} risk`}
                 onPress={() => onUseLoss(preview.maxPlannedLossUsd as number)}
               />
             ) : null}
           </View>
         )}
-      </GroupCard>
-      <Text style={[text.caption, { color: colors.textMuted }]}>{RISK_DISCLAIMER}</Text>
-    </>
+      </View>
+    </View>
   )
 }

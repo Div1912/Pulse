@@ -7,6 +7,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useExits } from '@/features/exits/data-access/use-exits'
 import { usePortfolio } from '@/features/portfolio/data-access/use-portfolio'
 import { useTokenImages } from '@/features/trade/use-token-images'
+import { PortfolioHistoryChart } from '@/features/portfolio/ui/portfolio-history-chart'
 import { PositionRow } from '@/features/portfolio/ui/portfolio-ui-position'
 import { HoldingRow } from '@/features/portfolio/ui/portfolio-ui-row'
 import { openDrawer } from '@/features/shell/drawer-store'
@@ -151,6 +152,7 @@ export function PortfolioView({ address, readOnly = false }: { address: string; 
             ) : null}
 
             <AllocationBar holdings={data.holdings} totalUsd={data.totalValueUsd} />
+            <PortfolioHistoryChart address={address} />
 
             {data.note ? (
               <Text style={[text.caption, { color: colors.riskyFg, paddingTop: 4 }]}>{data.note}</Text>

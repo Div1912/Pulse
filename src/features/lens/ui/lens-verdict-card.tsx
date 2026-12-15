@@ -14,7 +14,7 @@ const toUiSafety = (s: ApiSafetyLabel): UiSafetyLabel =>
 
 const rr = (v: number | null) => (v === null || !Number.isFinite(v) ? null : `${v.toFixed(2)}x`)
 
-/** The verdict: one status, entry vs now, R:R then and now, the range bar, and a one-line safety note. */
+/** Clean, compact setup verdict: status, entry vs live price, range bar, R:R, and on-chain safety. */
 export function LensVerdictCard({ ev, header }: { ev: LensEvaluateResponse; header?: ReactNode }) {
   const { asset, draft, lifecycle, marketSizing, math, onChain } = ev
 
@@ -31,54 +31,46 @@ export function LensVerdictCard({ ev, header }: { ev: LensEvaluateResponse; head
     draft.entry === null
       ? 'Market'
       : Array.isArray(draft.entry)
-        ? `${formatPerpPrice(draft.entry[0])} – ${formatPerpPrice(draft.entry[1])}`
+        ? `${formatPerpPrice(draft.entry[0])}–${formatPerpPrice(draft.entry[1])}`
         : formatPerpPrice(draft.entry)
 
-  const drift = math.driftPct === null ? null : `${math.driftPct >= 0 ? '+' : ''}${math.driftPct.toFixed(1)}% vs entry`
-  const original = rr(math.originalRR)
+  const drift = math.driftPct === null ? null : `${math.driftPct >= 0 ? '+' : ''}${math.driftPct.toFixed(1)}%`
   const current = rr(math.currentRR)
   const dead = lifecycle.status === 'already_played_out' || lifecycle.status === 'incomplete'
-  const rrLine =
-    original && current && !dead ? `Gross R:R ${original} → ${current}` : original ? `Gross R:R ${original}` : null
-  const currentColor =
-    math.currentRR === null
-      ? colors.textMuted
-      : math.currentRR >= 1.5
-        ? colors.safeFg
-        : math.currentRR >= 0.8
-          ? colors.riskyFg
-          : colors.dangerFg
-
-  const showSafety = onChain.safetyLabel !== null || onChain.liquidityUsd !== null
-  const highSlippage = onChain.estimatedExitSlippagePct !== null && onChain.estimatedExitSlippagePct >= 1.5
+  const showReason = dead || lifecycle.status === 'late_drifted'
 
   return (
-    <GroupCard style={{ gap: 14 }}>
+    <GroupCard style={{ gap: 12 }}>
       {header}
 
-      <View style={{ gap: 6 }}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <View
           style={{
-            alignSelf: 'flex-start',
             backgroundColor: badgeBg,
             borderRadius: radius.pill,
-            paddingHorizontal: 10,
-            paddingVertical: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 3,
           }}
         >
-          <Text style={[text.label, { color: badgeFg }]}>{lifecycle.headline}</Text>
+          <Text style={[text.micro, { color: badgeFg, fontFamily: fonts.semibold }]}>{lifecycle.headline}</Text>
         </View>
-        <Text style={[text.caption, { color: colors.textMuted }]}>{lifecycle.reason}</Text>
+        {current && !dead ? (
+          <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+            {`R:R ${current}${drift ? ` · ${drift}` : ''}`}
+          </Text>
+        ) : null}
       </View>
 
-      <View style={{ flexDirection: 'row' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[text.micro, { color: colors.textMuted }]}>Entry</Text>
-          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 20 }]}>{entryLabel}</Text>
+      {showReason ? <Text style={[text.caption, { color: colors.textMuted }]}>{lifecycle.reason}</Text> : null}
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ gap: 1 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Entry</Text>
+          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 19 }]}>{entryLabel}</Text>
         </View>
-        <View style={{ alignItems: 'flex-end', flex: 1, gap: 2 }}>
-          <Text style={[text.micro, { color: colors.textMuted }]}>Now</Text>
-          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 20 }]}>
+        <View style={{ alignItems: 'flex-end', gap: 1 }}>
+          <Text style={[text.micro, { color: colors.textFaint }]}>Now</Text>
+          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 19 }]}>
             {formatPerpPrice(asset.priceUsd)}
           </Text>
         </View>
@@ -92,41 +84,30 @@ export function LensVerdictCard({ ev, header }: { ev: LensEvaluateResponse; head
         targetUsd={math.activeTarget}
       />
 
-      {rrLine || drift ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[text.caption, tabular, { color: dead ? colors.textMuted : currentColor }]}>{rrLine ?? ''}</Text>
-          {drift ? <Text style={[text.caption, tabular, { color: colors.textMuted }]}>{drift}</Text> : null}
-        </View>
-      ) : null}
-
       {marketSizing.leverageWarning && !dead ? (
-        <View style={{ backgroundColor: colors.riskyBg, borderRadius: radius.chip, padding: 10 }}>
-          <Text style={[text.caption, { color: colors.riskyFg }]}>{marketSizing.leverageWarning}</Text>
-        </View>
+        <Text style={[text.micro, { color: colors.riskyFg }]}>{marketSizing.leverageWarning}</Text>
       ) : null}
 
-      {showSafety || onChain.smartMoneyNote ? (
-        <View style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 12 }}>
-          {showSafety ? (
-            <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {onChain.safetyLabel ? <SafetyPill compact label={toUiSafety(onChain.safetyLabel)} /> : null}
-              {onChain.liquidityUsd !== null ? (
-                <Text style={[text.caption, tabular, { color: colors.textMuted }]}>
-                  {`Liquidity ${formatCompactUsd(onChain.liquidityUsd)}`}
-                </Text>
-              ) : null}
-              {highSlippage ? (
-                <Text style={[text.caption, tabular, { color: colors.riskyFg }]}>
-                  {`Est. exit cost ~${onChain.estimatedExitSlippagePct!.toFixed(1)}%`}
-                </Text>
-              ) : null}
-            </View>
+      {onChain.safetyLabel !== null || onChain.liquidityUsd !== null ? (
+        <View
+          style={{
+            alignItems: 'center',
+            borderTopColor: colors.hairline,
+            borderTopWidth: 1,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 8,
+            paddingTop: 10,
+          }}
+        >
+          {onChain.safetyLabel ? <SafetyPill compact label={toUiSafety(onChain.safetyLabel)} /> : null}
+          {onChain.liquidityUsd !== null ? (
+            <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+              {`Liq ${formatCompactUsd(onChain.liquidityUsd)}`}
+            </Text>
           ) : null}
-          {onChain.safetyLabel === 'danger' && onChain.safetyReason ? (
-            <Text style={[text.micro, { color: colors.dangerFg }]}>{onChain.safetyReason}</Text>
-          ) : null}
-          {onChain.smartMoneyNote ? (
-            <Text style={[text.caption, { color: colors.safeFg }]}>{onChain.smartMoneyNote}</Text>
+          {onChain.smartHolders && onChain.smartHolders > 0 ? (
+            <Text style={[text.micro, tabular, { color: colors.safeFg }]}>{`${onChain.smartHolders} smart`}</Text>
           ) : null}
         </View>
       ) : null}

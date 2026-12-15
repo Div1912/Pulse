@@ -2,11 +2,13 @@ import { Hono } from 'hono'
 
 import type { HistoryItem, HistoryResponse } from '../api-types'
 import { fail } from '../http'
+import { buildHistoryCsv } from '../rules/csv'
 import { mergeHistory, type ChainSignatureEntry } from '../rules/history'
 import { activityLogsOf } from '../services/activity-store'
 import { solPriceUsd } from '../services/coingecko/rest'
 import { perpLogsOf } from '../services/perp-store'
 import { isPulseMarketsConfigured, pulseMarketsEnv } from '../services/pulse-markets/client'
+import { listReconciliations } from '../services/reconciliation'
 import { recentSignatures } from '../services/transfer-build'
 import { transfersOf } from '../services/transfer-store'
 import { tradesOf } from '../services/trade-store'
@@ -172,4 +174,81 @@ history.get('/history', async (c) => {
     chainMissing = true
   }
   return c.json({ chainMissing, items: mergeHistory(pulse, chain) } satisfies HistoryResponse)
+})
+
+/** H2: CSV export of the user's Pulse trade, transfer, perp, and activity ledger. */
+history.get('/history/export.csv', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in to export your trade history.')
+
+  const rows: HistoryItem[] = []
+  for (const t of tradesOf(wallet)) {
+    rows.push({
+      at: t.at,
+      cluster: 'mainnet',
+      id: `trade:${t.at}:${t.mint}`,
+      kind: t.side,
+      ok: true,
+      signature: t.signature,
+      subtitle: 'Jupiter Swap',
+      title: `${t.side === 'buy' ? 'Bought' : 'Sold'} ${amountText(t.tokens)} ${t.symbol}`,
+      tokenAmount: `${t.side === 'buy' ? '+' : '-'}${amountText(t.tokens)} ${t.symbol}`,
+      usd: t.usd,
+    })
+  }
+  for (const t of transfersOf(wallet)) {
+    const out = t.from === wallet
+    rows.push({
+      at: t.at,
+      cluster: 'mainnet',
+      id: `transfer:${t.signature}`,
+      kind: out ? (t.pay ? 'paid' : 'sent') : 'received',
+      ok: true,
+      signature: t.signature,
+      subtitle: out ? `To ${nameOf(t.to)}` : `From ${nameOf(t.from)}`,
+      title: `${out ? 'Sent' : 'Received'} ${t.amount} ${t.symbol}`,
+      tokenAmount: `${out ? '-' : '+'}${t.amount} ${t.symbol}`,
+      usd: t.usd,
+    })
+  }
+  for (const p of perpLogsOf(wallet)) {
+    rows.push({
+      at: p.at,
+      cluster: 'mainnet',
+      id: `perp:${p.signature ?? p.at}`,
+      kind: 'perp',
+      ok: true,
+      signature: p.signature,
+      subtitle: 'Phoenix Perps',
+      title: p.title,
+      usd: p.usd,
+    })
+  }
+  for (const a of activityLogsOf(wallet)) {
+    rows.push({
+      at: a.at,
+      cluster: a.cluster,
+      feeSol: a.feeSol,
+      id: `activity:${a.signature ?? a.at}`,
+      kind: a.kind,
+      ok: a.ok,
+      signature: a.signature,
+      subtitle: a.subtitle,
+      title: a.title,
+      tokenAmount: a.tokenAmount,
+      usd: a.usd,
+    })
+  }
+  rows.sort((a, b) => b.at - a.at)
+  const csv = buildHistoryCsv(rows)
+  c.header('content-type', 'text/csv; charset=utf-8')
+  c.header('content-disposition', 'attachment; filename="pulse-history.csv"')
+  return c.body(csv)
+})
+
+/** H3: Current unified reconciliation records across swaps, exits, perps, and Versus. */
+history.get('/history/reconciliations', async (c) => {
+  const wallet = await walletFromRequest(c.req.header('authorization'))
+  if (!wallet) return fail(c, 401, 'unauthorized', 'Sign in first.')
+  return c.json({ records: listReconciliations(wallet) })
 })

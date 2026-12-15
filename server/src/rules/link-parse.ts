@@ -1,4 +1,5 @@
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const DEXSCREENER_ID = /^[A-Za-z0-9]{32,48}$/
 const BASE58_IN_TEXT = /\b([1-9A-HJ-NP-Za-km-z]{32,44})\b/g
 const TICKER_IN_TEXT = /\$([A-Za-z][A-Za-z0-9]{1,11})\b/
 const STABLE_OR_SOL_MINTS = new Set([
@@ -53,8 +54,13 @@ export function parseSolanaLink(rawInput: string): ParsedSolanaLink {
       .map((s) => decodeURIComponent(s).trim())
       .filter(Boolean)
 
-    // DexScreener: dexscreener.com/solana/<pairOrMint>
-    if (host === 'dexscreener.com' && parts[0]?.toLowerCase() === 'solana' && parts[1] && BASE58.test(parts[1])) {
+    // DexScreener: dexscreener.com/solana/<pairOrMint> (browser URLs often lowercase Base58 chars like L -> l, I -> i)
+    if (
+      host === 'dexscreener.com' &&
+      parts[0]?.toLowerCase() === 'solana' &&
+      parts[1] &&
+      DEXSCREENER_ID.test(parts[1])
+    ) {
       return { kind: 'pool', pool: parts[1], source: 'dexscreener' }
     }
 

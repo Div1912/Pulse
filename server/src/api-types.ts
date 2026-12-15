@@ -1504,6 +1504,11 @@ export interface LensJournalEntry {
   estimatedCostsUsd?: number | null
   /** Progress of the 1-minute candle scan, so each tick only reads candles it has not seen. */
   scan?: LensScanState | null
+  /** J1: Actual reconciled fill prices and realized outcome in USD and R-multiples. */
+  actualEntryUsd?: number | null
+  actualExitUsd?: number | null
+  reconciledPnlUsd?: number | null
+  reconciledR?: number | null
 }
 
 export interface LensScanState {
@@ -1523,6 +1528,49 @@ export interface LensCallerScore {
   medianImportRR: number | null
   /** Null until at least 5 setups from this caller have resolved. */
   winPct: number | null
+  /** J2: Expectancy in R-multiples (null until at least 5 resolved setups). */
+  expectancyR?: number | null
+}
+
+/** J3: Weekly discipline coach report. */
+export interface WeeklyDisciplineReport {
+  weekStartIso: string
+  totalSetups: number
+  followedCount: number
+  skippedCount: number
+  practiceCount: number
+  savedBySkipUsd: number
+  avgR: number | null
+  disciplineScore: number
+  optOut: boolean
+}
+
+/** H1: Daily portfolio value snapshot for time-series chart. */
+export interface PortfolioSnapshot {
+  day: string
+  totalValueUsd: number
+  at: number
+}
+
+export interface PortfolioHistoryResponse {
+  address: string
+  points: PortfolioSnapshot[]
+}
+
+/** H3: Unified reconciliation state across swaps, exits, perps, and Versus. */
+export type ReconcileVenue = 'swap' | 'exit' | 'perp' | 'versus'
+export type ReconcileStatus = 'matched' | 'manual_change' | 'pending' | 'unknown' | 'mismatch'
+
+export interface ReconcileRecord {
+  id: string
+  venue: ReconcileVenue
+  instrumentKey: string
+  intendedSummary: string
+  actualSummary: string | null
+  status: ReconcileStatus
+  manualChangeDetected: boolean
+  blocksConflictingActions: boolean
+  updatedAt: number
 }
 
 export interface LensJournalResponse {

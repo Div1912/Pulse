@@ -23,12 +23,12 @@ import { liveMark, usePhoenixLive, type LiveMark } from '@/features/perps/phoeni
 import { usePerpTx } from '@/features/perps/use-perp-tx'
 import { WatchTogglePill } from '@/features/watch/watch-button'
 import { PracticeBanner } from '@/features/practice/practice-banner'
-import { $practiceOn } from '@/features/practice/practice-store'
+import { $practiceOn, setPracticeOn } from '@/features/practice/practice-store'
 import { ApiError, isBackendConfigured } from '@/shared/api/client'
 import type { PerpMarketView } from '@/shared/api/types'
 import { ROUTES } from '@/shared/routes'
 import { colors, fonts, radius, tabular, text } from '@/shared/tokens'
-import { PrimaryButton, SecondaryButton, TextButton } from '@/shared/ui/button'
+import { PrimaryButton, TextButton } from '@/shared/ui/button'
 import { GroupCard } from '@/shared/ui/group-card'
 import { AppPressable } from '@/shared/ui/pressable'
 import { PulseLoader } from '@/shared/ui/pulse-loader'
@@ -36,16 +36,76 @@ import { Screen } from '@/shared/ui/screen'
 import { TokenAvatar } from '@/shared/ui/token-avatar'
 import { useMoney } from '@/shared/use-money'
 
-/** One line of small label-over-value columns. */
+/** Evenly spaced label-over-value metric strip. */
 function Stats({ items }: { items: [string, string][] }) {
   return (
-    <View style={{ flexDirection: 'row', gap: 16 }}>
-      {items.map(([label, value]) => (
-        <View key={label} style={{ gap: 1 }}>
-          <Text style={[text.micro, { color: colors.textFaint }]}>{label}</Text>
-          <Text style={[text.caption, tabular, { color: colors.text }]}>{value}</Text>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+      {items.map(([label, value], i) => (
+        <View key={label} style={{ alignItems: i === items.length - 1 ? 'flex-end' : 'flex-start', flex: 1, gap: 2 }}>
+          <Text style={[text.micro, { color: colors.textFaint, fontSize: 10.5 }]}>{label}</Text>
+          <Text numberOfLines={1} style={[text.caption, tabular, { color: colors.text, fontFamily: fonts.medium }]}>
+            {value}
+          </Text>
         </View>
       ))}
+    </View>
+  )
+}
+
+function ActionPill({
+  danger = false,
+  disabled = false,
+  label,
+  onPress,
+}: {
+  danger?: boolean
+  disabled?: boolean
+  label: string
+  onPress: () => void
+}) {
+  return (
+    <AppPressable
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        backgroundColor: danger ? colors.dangerBg : colors.surface2,
+        borderColor: danger ? 'rgba(248,98,116,0.28)' : colors.hairline,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        height: 32,
+        justifyContent: 'center',
+        opacity: disabled ? 0.5 : 1,
+        paddingHorizontal: 14,
+      }}
+    >
+      <Text
+        style={[
+          text.micro,
+          { color: danger ? colors.dangerFg : colors.text, fontFamily: fonts.semibold, fontSize: 12 },
+        ]}
+      >
+        {label}
+      </Text>
+    </AppPressable>
+  )
+}
+
+function SideTag({ side }: { side: 'long' | 'short' }) {
+  const long = side === 'long'
+  return (
+    <View
+      style={{
+        backgroundColor: long ? colors.safeBg : colors.dangerBg,
+        borderRadius: 6,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+      }}
+    >
+      <Text style={[text.micro, { color: long ? colors.up : colors.down, fontFamily: fonts.bold, fontSize: 10 }]}>
+        {long ? 'LONG' : 'SHORT'}
+      </Text>
     </View>
   )
 }
@@ -108,6 +168,7 @@ export function PerpsFeature() {
   const tx = usePerpTx()
   const live = usePhoenixLive()
   const [amount, setAmount] = useState('')
+  const [transferMode, setTransferMode] = useState<'deposit' | 'withdraw' | null>(null)
   const signedIn = session !== null && !session.user.local && isBackendConfigured
 
   const markets = useQuery({ queryFn: fetchPerpMarkets, queryKey: ['perp-markets'], refetchInterval: 20_000 })
@@ -144,49 +205,133 @@ export function PerpsFeature() {
           <PrimaryButton label="Sign up or sign in" onPress={() => router.push(ROUTES.start)} />
         </GroupCard>
       ) : practice ? (
-        <GroupCard style={{ gap: 8 }}>
-          <Text style={[text.label, { color: colors.textMuted }]}>Practice cash</Text>
-          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 26 }]}>
-            {paper.data ? money(paper.data.cashUsd) : '—'}
-          </Text>
-          {(paper.data?.positions ?? []).map((p) => (
-            <View key={p.id} style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[text.bodyStrong, { color: colors.text }]}>
-                  {`${p.side === 'long' ? 'Long' : 'Short'} ${p.symbol} ${p.leverage}x`}
-                </Text>
-                <Text style={[text.bodyStrong, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
-                  {p.pnlUsd === null ? '—' : `${p.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(p.pnlUsd))}`}
+        <View style={{ gap: 12 }}>
+          <GroupCard style={{ gap: 6 }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <View style={{ gap: 2 }}>
+                <Text style={[text.micro, { color: colors.textMuted }]}>Practice cash</Text>
+                <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 28 }]}>
+                  {paper.data ? money(paper.data.cashUsd) : '—'}
                 </Text>
               </View>
-              <Stats
-                items={[
-                  ['Entry', formatPerpPrice(p.entry)],
-                  ['Now', formatPerpPrice(liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice)],
-                  ['Liq.', formatPerpPrice(p.liquidation)],
-                ]}
-              />
-              {p.fundingUsd !== 0 ? (
-                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
-                  {`Funding ${p.fundingUsd >= 0 ? 'paid' : 'received'} ${money(Math.abs(p.fundingUsd))}${p.fundingGap ? ' · some hours had no rate' : ''}`}
-                </Text>
-              ) : null}
-              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                <TextButton
-                  label="Close"
-                  onPress={() => void closePaper(p.id)}
-                  style={{ alignItems: 'flex-start', height: 36 }}
-                />
-                <WatchTogglePill kind="practice_perp" targetId={p.id} />
-              </View>
+              <ActionPill label="Exit practice" onPress={() => setPracticeOn(false)} />
             </View>
-          ))}
-          {(paper.data?.closed ?? []).slice(0, 3).map((c) => (
-            <Text key={`${c.id}-${c.at}`} style={[text.caption, { color: colors.textFaint }]}>
-              {`${c.symbol} ${c.side} closed (${c.reason.replace('_', ' ')}): ${c.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(c.pnlUsd))}`}
-            </Text>
-          ))}
-        </GroupCard>
+            {(() => {
+              const openPositions = paper.data?.positions ?? []
+              if (openPositions.length === 0) return null
+              const totalPnl = openPositions.reduce((sum, p) => sum + (p.pnlUsd ?? 0), 0)
+              return (
+                <Text
+                  style={[
+                    text.micro,
+                    tabular,
+                    { color: totalPnl >= 0 ? colors.up : colors.down, fontFamily: fonts.medium },
+                  ]}
+                >
+                  {`${openPositions.length} open · ${totalPnl >= 0 ? '+' : '−'}${money(Math.abs(totalPnl))} unrealized`}
+                </Text>
+              )
+            })()}
+          </GroupCard>
+
+          {(paper.data?.positions ?? []).length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <Text style={[text.label, { color: colors.textMuted }]}>
+                {`Open positions (${paper.data?.positions.length ?? 0})`}
+              </Text>
+              {(paper.data?.positions ?? []).map((p) => {
+                const livePx = liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice
+                const roiPct = p.pnlUsd !== null && p.marginUsd > 0 ? (p.pnlUsd / p.marginUsd) * 100 : null
+                const pnlPos = (p.pnlUsd ?? 0) >= 0
+                return (
+                  <GroupCard key={p.id} style={{ gap: 10 }}>
+                    <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 7 }}>
+                        <SideTag side={p.side} />
+                        <Text style={[text.bodyStrong, { color: colors.text }]}>{p.symbol}</Text>
+                        <Text style={[text.micro, tabular, { color: colors.textMuted }]}>{`${p.leverage}x`}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[text.bodyStrong, tabular, { color: pnlPos ? colors.up : colors.down }]}>
+                          {p.pnlUsd === null ? '—' : `${pnlPos ? '+' : '−'}${money(Math.abs(p.pnlUsd))}`}
+                        </Text>
+                        {roiPct !== null ? (
+                          <Text
+                            style={[text.micro, tabular, { color: pnlPos ? colors.up : colors.down, fontSize: 10.5 }]}
+                          >
+                            {`${roiPct >= 0 ? '+' : ''}${roiPct.toFixed(1)}%`}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+
+                    <Stats
+                      items={[
+                        ['Entry', formatPerpPrice(p.entry)],
+                        ['Mark', formatPerpPrice(livePx)],
+                        ['Liq.', formatPerpPrice(p.liquidation)],
+                        ['Margin', money(p.marginUsd)],
+                      ]}
+                    />
+
+                    {p.takeProfit !== null || p.stopLoss !== null || p.fundingUsd !== 0 ? (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                        {p.takeProfit !== null ? (
+                          <Text style={[text.micro, tabular, { color: colors.safeFg }]}>
+                            {`TP ${formatPerpPrice(p.takeProfit)}`}
+                          </Text>
+                        ) : null}
+                        {p.stopLoss !== null ? (
+                          <Text style={[text.micro, tabular, { color: colors.dangerFg }]}>
+                            {`SL ${formatPerpPrice(p.stopLoss)}`}
+                          </Text>
+                        ) : null}
+                        {p.fundingUsd !== 0 ? (
+                          <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                            {`Funding ${p.fundingUsd >= 0 ? '−' : '+'}${money(Math.abs(p.fundingUsd))}`}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+
+                    <View
+                      style={{
+                        alignItems: 'center',
+                        borderTopColor: colors.hairline,
+                        borderTopWidth: 1,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        paddingTop: 10,
+                      }}
+                    >
+                      <ActionPill danger label="Close" onPress={() => void closePaper(p.id)} />
+                      <WatchTogglePill kind="practice_perp" targetId={p.id} />
+                    </View>
+                  </GroupCard>
+                )
+              })}
+            </View>
+          ) : null}
+
+          {(paper.data?.closed ?? []).length > 0 ? (
+            <GroupCard style={{ gap: 6 }}>
+              <Text style={[text.micro, { color: colors.textMuted }]}>Recent closed</Text>
+              {(paper.data?.closed ?? []).slice(0, 3).map((c) => (
+                <View
+                  key={`${c.id}-${c.at}`}
+                  style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}
+                >
+                  <Text style={[text.caption, { color: colors.textMuted }]}>
+                    {`${c.symbol} ${c.side} · ${c.reason.replace('_', ' ')}`}
+                  </Text>
+                  <Text style={[text.caption, tabular, { color: c.pnlUsd >= 0 ? colors.up : colors.down }]}>
+                    {`${c.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(c.pnlUsd))}`}
+                  </Text>
+                </View>
+              ))}
+            </GroupCard>
+          ) : null}
+        </View>
       ) : account.isPending ? (
         <GroupCard style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }}>
           <PulseLoader color={colors.accent} />
@@ -213,77 +358,147 @@ export function PerpsFeature() {
           />
         </GroupCard>
       ) : (
-        <GroupCard style={{ gap: 10 }}>
-          <Text style={[text.label, { color: colors.textMuted }]}>Free USDC on Phoenix</Text>
-          <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 26 }]}>
-            {account.data.freeUsd === null ? '—' : money(account.data.freeUsd)}
-          </Text>
-          {account.data.walletUsdc === null ? null : (
-            <Text
-              style={[text.micro, { color: colors.textFaint }]}
-            >{`Wallet ${account.data.walletUsdc.toFixed(2)} USDC`}</Text>
-          )}
-          <TextInput
-            accessibilityLabel="USDC amount"
-            keyboardType="decimal-pad"
-            onChangeText={setAmount}
-            placeholder="Amount in USDC"
-            placeholderTextColor={colors.textFaint}
-            style={[
-              text.body,
-              {
-                backgroundColor: colors.surface2,
-                borderRadius: radius.button,
-                color: colors.text,
-                height: 46,
-                paddingHorizontal: 14,
-              },
-            ]}
-            value={amount}
-          />
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <PrimaryButton
-                disabled={!amountOk}
-                label="Add"
-                loading={tx.busy === 'Add USDC'}
-                onPress={() => void tx.run('Add USDC', (t) => buildDeposit(t, usd)).then((r) => r && setAmount(''))}
-              />
+        <GroupCard style={{ gap: 12 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View style={{ gap: 2 }}>
+              <Text style={[text.micro, { color: colors.textMuted }]}>Margin balance</Text>
+              <Text style={[tabular, { color: colors.text, fontFamily: fonts.bold, fontSize: 28 }]}>
+                {account.data.freeUsd === null ? '—' : money(account.data.freeUsd)}
+              </Text>
+              {account.data.walletUsdc !== null ? (
+                <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
+                  {`Wallet ${account.data.walletUsdc.toFixed(2)} USDC`}
+                </Text>
+              ) : null}
             </View>
-            <View style={{ flex: 1 }}>
-              <SecondaryButton
-                disabled={!amountOk || tx.busy !== null}
-                label="Withdraw"
-                onPress={() =>
-                  void tx.run('Withdraw USDC', (t) => buildWithdraw(t, usd)).then((r) => r && setAmount(''))
-                }
-              />
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <AppPressable
+                onPress={() => setTransferMode((m) => (m === 'deposit' ? null : 'deposit'))}
+                style={{
+                  backgroundColor: transferMode === 'deposit' ? colors.accent : colors.accentTint,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}
+              >
+                <Text
+                  style={[
+                    text.micro,
+                    { color: transferMode === 'deposit' ? colors.bg : colors.accent, fontFamily: fonts.semibold },
+                  ]}
+                >
+                  Deposit
+                </Text>
+              </AppPressable>
+              <AppPressable
+                onPress={() => setTransferMode((m) => (m === 'withdraw' ? null : 'withdraw'))}
+                style={{
+                  backgroundColor: transferMode === 'withdraw' ? colors.surface2 : colors.surface,
+                  borderColor: colors.hairline,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}
+              >
+                <Text style={[text.micro, { color: colors.text, fontFamily: fonts.semibold }]}>Withdraw</Text>
+              </AppPressable>
             </View>
           </View>
+
+          {transferMode !== null ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                accessibilityLabel="USDC amount"
+                keyboardType="decimal-pad"
+                onChangeText={setAmount}
+                placeholder="Amount (USDC)"
+                placeholderTextColor={colors.textFaint}
+                style={[
+                  text.body,
+                  tabular,
+                  {
+                    backgroundColor: colors.surface2,
+                    borderColor: colors.hairline,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    color: colors.text,
+                    flex: 1,
+                    height: 44,
+                    paddingHorizontal: 12,
+                  },
+                ]}
+                value={amount}
+              />
+              <AppPressable
+                disabled={!amountOk || tx.busy !== null}
+                onPress={() =>
+                  void tx
+                    .run(transferMode === 'deposit' ? 'Add USDC' : 'Withdraw USDC', (t) =>
+                      transferMode === 'deposit' ? buildDeposit(t, usd) : buildWithdraw(t, usd),
+                    )
+                    .then((r) => {
+                      if (r) {
+                        setAmount('')
+                        setTransferMode(null)
+                      }
+                    })
+                }
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: amountOk ? colors.accent : colors.surface2,
+                  borderRadius: 12,
+                  height: 44,
+                  justifyContent: 'center',
+                  opacity: amountOk ? 1 : 0.5,
+                  paddingHorizontal: 16,
+                }}
+              >
+                <Text style={[text.label, { color: amountOk ? colors.bg : colors.textMuted }]}>
+                  {tx.busy !== null ? '…' : transferMode === 'deposit' ? 'Add' : 'Send'}
+                </Text>
+              </AppPressable>
+            </View>
+          ) : null}
           {account.data.orders.map((o) => (
             <View
               key={`${o.symbol}-${o.subaccountIndex}-${o.priceUsd}`}
-              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 2, paddingTop: 8 }}
+              style={{
+                alignItems: 'center',
+                borderTopColor: colors.hairline,
+                borderTopWidth: 1,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingTop: 10,
+              }}
             >
-              <Text style={[text.label, { color: colors.text }]}>
-                {`Limit ${o.side} ${o.symbol} · ${o.size} at ${formatPerpPrice(o.priceUsd)}`}
-              </Text>
-              <TextButton
-                label={tx.busy === `Cancel ${o.symbol}` ? 'Cancelling…' : 'Cancel order'}
+              <View style={{ gap: 2 }}>
+                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                  <SideTag side={o.side} />
+                  <Text style={[text.label, { color: colors.text }]}>{`Limit ${o.symbol}`}</Text>
+                </View>
+                <Text style={[text.micro, tabular, { color: colors.textMuted }]}>
+                  {`${o.size} @ ${formatPerpPrice(o.priceUsd)}`}
+                </Text>
+              </View>
+              <ActionPill
+                danger
+                disabled={tx.busy !== null}
+                label={tx.busy === `Cancel ${o.symbol}` ? 'Cancelling…' : 'Cancel'}
                 onPress={() => void tx.run(`Cancel ${o.symbol}`, (t) => buildCancel(t, o.symbol, o.subaccountIndex))}
-                style={{ alignItems: 'flex-start', height: 36 }}
               />
             </View>
           ))}
           {account.data.positions.map((p) => (
             <View
               key={`${p.symbol}-${p.subaccountIndex}`}
-              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 6, paddingTop: 10 }}
+              style={{ borderTopColor: colors.hairline, borderTopWidth: 1, gap: 10, paddingTop: 12 }}
             >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text
-                  style={[text.bodyStrong, { color: colors.text }]}
-                >{`${p.side === 'long' ? 'Long' : 'Short'} ${p.symbol}`}</Text>
+              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <View style={{ alignItems: 'center', flexDirection: 'row', gap: 7 }}>
+                  <SideTag side={p.side} />
+                  <Text style={[text.bodyStrong, { color: colors.text }]}>{p.symbol}</Text>
+                </View>
                 <Text style={[text.bodyStrong, tabular, { color: (p.pnlUsd ?? 0) >= 0 ? colors.up : colors.down }]}>
                   {p.pnlUsd === null ? '—' : `${p.pnlUsd >= 0 ? '+' : '−'}${money(Math.abs(p.pnlUsd))}`}
                 </Text>
@@ -291,35 +506,42 @@ export function PerpsFeature() {
               <Stats
                 items={[
                   ['Entry', formatPerpPrice(p.entryPrice)],
-                  ['Now', formatPerpPrice(liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice)],
+                  ['Mark', formatPerpPrice(liveMark(live, p.symbol, p.markPrice ?? 0).mark || p.markPrice)],
                   ['Liq.', formatPerpPrice(p.liquidationPrice)],
                 ]}
               />
               {p.takeProfit !== null || p.stopLoss !== null ? (
-                <Stats
-                  items={[
-                    ['Take profit', formatPerpPrice(p.takeProfit)],
-                    ['Stop loss', formatPerpPrice(p.stopLoss)],
-                  ]}
-                />
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  {p.takeProfit !== null ? (
+                    <Text style={[text.micro, tabular, { color: colors.safeFg }]}>
+                      {`TP ${formatPerpPrice(p.takeProfit)}`}
+                    </Text>
+                  ) : null}
+                  {p.stopLoss !== null ? (
+                    <Text style={[text.micro, tabular, { color: colors.dangerFg }]}>
+                      {`SL ${formatPerpPrice(p.stopLoss)}`}
+                    </Text>
+                  ) : null}
+                </View>
               ) : null}
               {p.fundingEstimate ? (
                 <Text style={[text.micro, tabular, { color: colors.textFaint }]}>
                   {p.fundingEstimate.direction === 'receive'
-                    ? `Holding 8h receives ≈ ${money(Math.abs(p.fundingEstimate.cost8hUsd))} (estimate · 24h ${p.fundingEstimate.rate24hPct.toFixed(3)}%)`
-                    : `Holding 8h costs ≈ ${money(Math.abs(p.fundingEstimate.cost8hUsd))} (estimate · 24h ${p.fundingEstimate.rate24hPct.toFixed(3)}%)`}
+                    ? `8h funding est. +${money(Math.abs(p.fundingEstimate.cost8hUsd))}`
+                    : `8h funding est. −${money(Math.abs(p.fundingEstimate.cost8hUsd))}`}
                 </Text>
               ) : null}
               {p.funding?.alert ? (
                 <Text style={[text.micro, tabular, { color: colors.riskyFg }]}>
-                  {`Funding ${p.funding.against ? 'costs' : 'pays'} about ${money(Math.abs(p.funding.dailyUsd))} a day · over your alert line`}
+                  {`Funding ${p.funding.against ? 'costs' : 'pays'} ~${money(Math.abs(p.funding.dailyUsd))}/day`}
                 </Text>
               ) : null}
               <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                <TextButton
-                  label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close position'}
+                <ActionPill
+                  danger
+                  disabled={tx.busy !== null}
+                  label={tx.busy === `Close ${p.symbol}` ? 'Closing…' : 'Close'}
                   onPress={() => void tx.run(`Close ${p.symbol}`, (t) => buildClose(t, p.symbol, p.subaccountIndex))}
-                  style={{ alignItems: 'flex-start', height: 36 }}
                 />
                 <WatchTogglePill kind="perp" targetId={`${p.symbol}:${p.subaccountIndex}`} />
               </View>
