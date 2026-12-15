@@ -462,7 +462,6 @@ Pulse/
 ├── eas.json                          # EAS build profiles
 ├── metro.config.js                   # Metro bundler configuration
 ├── package.json                      # Mobile app dependencies & verification scripts
-├── planning.md                       # Feature parity checklist & live verification tracker
 └── tsconfig.json                     # TypeScript strict configuration
 ```
 
