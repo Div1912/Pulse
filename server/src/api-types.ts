@@ -1448,3 +1448,154 @@ export interface VersusEvidence {
   riseSdkCommit: string
   receipts: VersusReceipt[]
 }
+
+/** Live Mainnet Versus: real Phoenix Eternal + on-chain Spread Guard program. */
+export type VersusRange = '1h' | '1d' | '7d' | '30d'
+
+export interface VersusMarketInfo {
+  symbol: string
+  name: string
+  imageUrl: string | null
+  markPrice: number
+  change24hPct: number | null
+  baseLotsDecimals: number
+  tickSize: number
+  takerFee: number
+  maxLeverage: number
+  assetId: number
+  minLotUsd: number
+}
+
+export interface VersusLiveMarketsResponse {
+  guardProgramId: string
+  guardDeployed: boolean
+  pilotMinMarginPerLegUsd: number
+  pilotMaxMarginPerLegUsd: number
+  pilotMaxLeverage: number
+  subaccounts: [number, number]
+  markets: VersusMarketInfo[]
+}
+
+export interface VersusChartResponse {
+  longSymbol: string
+  shortSymbol: string
+  range: VersusRange
+  currentRatio: number
+  ratioChangePct: number | null
+  longPrice: number
+  shortPrice: number
+  longChangePct: number | null
+  shortChangePct: number | null
+  ratioPoints: [number, number][]
+  perfPoints: [number, number][]
+  source: string
+}
+
+export interface VersusLiveOpenPair {
+  longSymbol: string
+  shortSymbol: string
+  longSubaccount: number
+  shortSubaccount: number
+  longLots: number
+  shortLots: number
+  longUnits: number
+  shortUnits: number
+  longEntryPrice: number
+  shortEntryPrice: number
+  longMarkPrice: number
+  shortMarkPrice: number
+  longPnlUsd: number
+  shortPnlUsd: number
+  longPnlPct: number
+  shortPnlPct: number
+  longMarginUsd: number
+  shortMarginUsd: number
+  totalCollateralUsd: number
+  totalPnlUsd: number
+  totalPnlPct: number
+  entryRatio: number
+  currentRatio: number
+  estimatedFeesUsd: number
+  entrySignature: string | null
+}
+
+export interface VersusLiveLegQuote {
+  symbol: string
+  side: 'buy' | 'sell'
+  baseLots: number
+  units: number
+  expectedAvgPriceUsd: number
+  expectedNotionalUsd: number
+  limitPriceUsd: number
+  limitTicks: number
+  estimatedFeeUsd: number
+  subaccount: number
+}
+
+export interface VersusLiveQuote {
+  quoteId: string
+  operation: 'open' | 'close'
+  longSymbol: string
+  shortSymbol: string
+  totalCollateralUsd: number
+  marginUsdPerLeg: number
+  leverage: number
+  grossNotionalUsd: number
+  legs: [VersusLiveLegQuote, VersusLiveLegQuote]
+  expectedRatio: number
+  ratioBound: number
+  ratioBoundE9: number
+  expectedResidualUsd: number
+  residualCapUsd: number
+  residualCapQuoteLots: number
+  estimatedTotalFeesUsd: number
+  slippageBps: number
+  tightBoundTest: boolean
+  expiresAtMs: number
+  guardProgramId: string
+  priceSource: string
+}
+
+export interface VersusLiveTxResponse {
+  requestId: string
+  transaction: string
+  quoteId: string
+  simulatedComputeUnits: number | null
+  txBytes: number
+  warning: string | null
+}
+
+export interface VersusLiveReceipt {
+  kind: 'open' | 'close'
+  atMs: number
+  environment: 'mainnet'
+  guardProgram: string
+  status: 'pass' | 'rejected' | 'failed'
+  errorCode: number | null
+  errorName: string | null
+  errorDetail: string | null
+  signature: string | null
+  solscanUrl: string | null
+  longSymbol: string
+  shortSymbol: string
+  executedRatio: number | null
+  approvedRatioBound: number
+  computeUnits: number | null
+  estimatedFeesUsd: number
+  before: { symbol: string; units: number }[]
+  after: { symbol: string; units: number }[]
+  positionsUnchanged: boolean
+  logs: string[]
+}
+
+export interface VersusLiveStateResponse {
+  wallet: string
+  registered: boolean
+  subaccountsReady: boolean
+  missingSubaccounts: number[]
+  freeUsd: number
+  guardProgramId: string
+  guardDeployed: boolean
+  openPair: VersusLiveOpenPair | null
+  lastReceipt: VersusLiveReceipt | null
+}

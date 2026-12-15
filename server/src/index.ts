@@ -32,6 +32,7 @@ import { startWatchEngine } from './services/watch-engine'
 import { startPerpShadowEngine } from './services/perp-shadow-engine'
 import { startLensWatcher } from './services/lens-watcher'
 import { tokens } from './routes/tokens'
+import { versusLive } from './routes/versus-live'
 import { versusSandbox } from './routes/versus-sandbox'
 import { sandboxConfig } from './services/versus-sandbox'
 import { startAlertEngine } from './services/alert-engine'
@@ -67,6 +68,7 @@ app.route('/', predict)
 app.route('/', predictGlobal)
 app.route('/', predictPulse)
 app.route('/', trigger)
+app.route('/', versusLive)
 
 // Versus Sandbox: demo processes only. Off unless VERSUS_SANDBOX_ENABLED=true; production never sets it.
 const sandbox = sandboxConfig()
